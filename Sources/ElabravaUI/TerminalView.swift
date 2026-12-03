@@ -14,20 +14,14 @@ public final class TerminalView: NSView {
     private let environment: [String: String]
     private let terminal: Terminal
     private var pty: Pty?
-    private let font: NSFont
-    private let boldFont: NSFont
+    private let fonts: TerminalFonts
     private let cell: CGSize
 
     public init(settings: Settings, environment: [String: String]) {
         self.settings = settings
         self.environment = environment
-        let size = CGFloat(settings.fontSize)
-        font =
-            (settings.fontFamily.isEmpty ? nil : NSFont(name: settings.fontFamily, size: size))
-            ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        boldFont = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
-        let advance = ("M" as NSString).size(withAttributes: [.font: font]).width
-        cell = CGSize(width: ceil(advance), height: ceil(font.ascender - font.descender + font.leading))
+        fonts = TerminalFonts(family: settings.fontFamily, size: CGFloat(settings.fontSize))
+        cell = fonts.cell
         terminal = Terminal(columns: 80, rows: 24, settings: settings)
         super.init(frame: .zero)
         terminal.onReply = { [weak self] in self?.pty?.write($0) }
@@ -139,7 +133,7 @@ public final class TerminalView: NSView {
     }
 
     private func attributes(_ item: ElabravaCore.Cell) -> [NSAttributedString.Key: Any] {
-        [.font: item.bold ? boldFont : font, .foregroundColor: NSColor(item.foreground)]
+        [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: NSColor(item.foreground)]
     }
 
     public override func becomeFirstResponder() -> Bool {

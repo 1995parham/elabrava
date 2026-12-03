@@ -24,6 +24,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        TerminalFonts.register()
         let environment = ProcessInfo.processInfo.environment
         let url = ConfigFile.url(environment: environment)
         // A file that is there and cannot be read is said, never written over.
