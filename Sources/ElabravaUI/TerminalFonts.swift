@@ -21,7 +21,11 @@ struct TerminalFonts {
         cell = CGSize(
             width: ceil(mainAdvance), height: ceil(CTFontGetAscent(main) + CTFontGetDescent(main) + CTFontGetLeading(main)))
 
-        let persian = CTFontCreateWithName(Typeface.persian as CFString, size, nil)
+        // By its family, as the main face: `CTFontCreateWithName` wants a
+        // font's own name, and on the CI runner it gave a fallback with no
+        // Persian letters, so the scale stayed 1.
+        let persian = CTFontCreateWithFontDescriptor(
+            CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: Typeface.persian] as CFDictionary), size, nil)
         let scale = Typeface.persianScale(
             cellWidth: cell.width, advance: Self.advance(of: "\u{0627}", in: persian), mainAdvance: mainAdvance)
         let matrix = CGAffineTransform(scaleX: scale.x, y: scale.y)

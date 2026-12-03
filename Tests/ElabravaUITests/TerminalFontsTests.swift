@@ -41,7 +41,7 @@ import Testing
     @Test func persianLettersFillTheirCells() {
         let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
         let text = NSAttributedString(string: "\u{0633}\u{0644}\u{0627}\u{0645}", attributes: [.font: fonts.regular])
-        #expect(abs(text.size().width - 4 * fonts.cell.width) < 0.5)
+        #expect(abs(text.size().width - 4 * fonts.cell.width) < 0.5, "\(text.size().width) for cells of \(fonts.cell.width)")
     }
 
     private func faces(for text: String, in font: NSFont) -> [String] {
