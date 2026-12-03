@@ -152,7 +152,9 @@ final class QuickTerminalController {
         observers = [
             center.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.options.hideOnBlur else { return }
+                    // A sheet on the panel (FolderGuard's alert) takes the
+                    // keys; hiding would hide the sheet with the panel.
+                    guard let self, self.options.hideOnBlur, self.panel?.attachedSheet == nil else { return }
                     self.hide()
                 }
             },
