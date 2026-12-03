@@ -19,8 +19,11 @@ import Testing
         return view
     }
 
+    /// A picture with the cursor of the key window, or with none: the off
+    /// half of its blink, since a window behind shows a hollow one.
     private func picture(_ view: TerminalView, cursor: Bool, name: String) -> NSBitmapImageRep {
-        view.drawsCursor = cursor
+        view.drawsCursor = true
+        view.cursorBlink.on = cursor
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
         if let folder = ProcessInfo.processInfo.environment["ELABRAVA_TEST_PICTURES"], !folder.isEmpty {

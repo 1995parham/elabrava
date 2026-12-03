@@ -10,9 +10,11 @@ public final class TerminalView: NSView {
     var onExit: (() -> Void)?
     /// After the program's output reached the screen.
     var onChange: (() -> Void)?
-    /// For the tests: draws the cursor as in the key window, which a view
-    /// with no window is not.
-    var drawsCursor = false
+    /// For the tests: draws the cursor as in the key window (true) or as in
+    /// a window behind (false), whatever the window is; nil follows it.
+    var drawsCursor: Bool?
+    /// The cursor's blink (`TerminalView+Cursor`).
+    var cursorBlink = CursorBlinkState()
     /// A program printed that macOS refused it a folder (`[folders] ask_again`).
     var onDenial: (() -> Void)?
 
@@ -98,6 +100,7 @@ public final class TerminalView: NSView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        updateBlink()
         guard window != nil, pty == nil else { return }
         let (columns, rows) = grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: Int(cell.width), cellHeight: Int(cell.height))
@@ -108,7 +111,10 @@ public final class TerminalView: NSView {
                 onOutput: { [weak self] data in
                     guard let self else { return }
                     terminal.write(data)
-                    if !holdsDrawing { redraw(terminal.changedRows()) }
+                    if !holdsDrawing {
+                        redraw(terminal.changedRows())
+                        updateBlink()
+                    }
                     findBar?.terminalChanged()
                     // The output may have moved the link under the pointer.
                     if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
@@ -210,17 +216,8 @@ public final class TerminalView: NSView {
         drawImages(images, layer: .aboveText, clip: grid)
 
         // Inside a right-to-left run the cursor shows on its cell's letter,
-        // which is mirrored: the block and the composed text both go there.
-        if let cursor = screen.cursor, let shown = screen.cursorPlace, drawsCursor || window?.isKeyWindow == true {
-            let row = screen.rows.indices.contains(cursor.row) ? screen.rows[cursor.row] : []
-            let place = CGRect(
-                x: origin.x + CGFloat(shown.column) * cell.width, y: origin.y + CGFloat(shown.row) * cell.height,
-                width: cell.width, height: cell.height)
-            NSColor(settings.cursor).withAlphaComponent(0.75).setFill()
-            place.fill()
-            coverBackground(place, with: screen.background)
-            drawUnderCursor(row, column: cursor.column, in: place, left: origin.x, on: screen.background)
-        }
+        // which is mirrored: the cursor and the composed text both go there.
+        drawCursor(screen, origin: origin)
         if let shown = screen.cursorPlace { drawMarkedText(at: origin, column: shown.column, row: shown.row) }
     }
 

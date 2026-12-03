@@ -18,6 +18,12 @@ extension TerminalView {
         if new.theme != old.theme { terminal.apply(new.theme) }
         terminal.clipboard = new.clipboard
         if new.images != old.images { terminal.apply(new.images) }
+        if new.cursorOptions != old.cursorOptions {
+            terminal.apply(new.cursorOptions)
+            // The render state learns the new blink, and the timer follows it.
+            _ = terminal.changedRows()
+            updateBlink()
+        }
         setFrameSize(frame.size)
         needsDisplay = true
     }

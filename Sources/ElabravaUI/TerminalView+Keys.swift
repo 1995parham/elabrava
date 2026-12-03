@@ -6,6 +6,7 @@ import ElabravaCore
 /// core, which follows the modes the program set.
 extension TerminalView {
     public override func keyDown(with event: NSEvent) {
+        cursorTyped()
         let mods = KeyMods(macFlags: event.modifierFlags.rawValue)
         // ⌘↑ and ⌘↓ go to the previous and the next prompt.
         if promptKey(event) { return }
@@ -139,6 +140,7 @@ extension TerminalView {
     }
 
     @objc private func windowFocusChanged(_ notification: Notification) {
+        updateBlink()
         guard let window, window.firstResponder === self else { return }
         needsDisplay = true
         reportFocus(notification.name == NSWindow.didBecomeKeyNotification)

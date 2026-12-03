@@ -101,6 +101,8 @@ public struct Settings: Sendable, Equatable {
     public var restoreSession = true
     /// The kitty graphics protocol (`[images]`).
     public var images = Settings.imageDefaults
+    /// The cursor's shape and blink until a program sets its own (`[cursor]`).
+    public var cursorOptions = Settings.cursorDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -171,6 +173,12 @@ public struct Settings: Sendable, Equatable {
             enabled: take("images.enabled", config.bool, else: pictures.enabled),
             memoryLimit: take(
                 "images.memory_limit", config.int, { ImageOptions.memoryLimits.contains($0) }, else: pictures.memoryLimit))
+        let caret = fallback.cursorOptions
+        cursorOptions = CursorOptions(
+            style: take(
+                "cursor.style", { config.string($0).flatMap(CursorShape.init(rawValue:)) },
+                { CursorOptions.styles.contains($0) }, else: caret.style),
+            blink: take("cursor.blink", config.bool, else: caret.blink))
         self.refused = refused
     }
 
@@ -223,4 +231,6 @@ public struct Settings: Sendable, Equatable {
     static let clipboardDefaults = Clipboard.Options(write: .allow, read: .deny, copyOnSelect: false, notice: false)
     /// `[images]`'s defaults, as the template writes them.
     static let imageDefaults = ImageOptions(enabled: true, memoryLimit: 320)
+    /// `[cursor]`'s defaults, as the template writes them.
+    static let cursorDefaults = CursorOptions(style: .block, blink: true)
 }
