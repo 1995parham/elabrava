@@ -47,7 +47,6 @@ final class Terminals {
         let id = lastID
         let (window, view) = makeWindow(id, command, directory)
         window.isReleasedWhenClosed = false
-        if let front { front.addTabbedWindow(window, ordered: .above) }
         let observer = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.closed(id) } }
@@ -59,6 +58,8 @@ final class Terminals {
         }
         entries[id] = Entry(window: window, view: view, observer: observer, layout: layout)
         view.onChange = { [weak self] in self?.check(id) }
+        // After the observers: the tab bar may come inside this call.
+        if let front { front.addTabbedWindow(window, ordered: .above) }
         return (id, window, view)
     }
 
