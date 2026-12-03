@@ -8,16 +8,32 @@ The terminal engine is [libghostty-vt](https://github.com/ghostty-org/ghostty), 
 
 ## Status
 
-Version 0.1.0 is a first working window: one shell, the Costa Brava colours, a config file, desktop notifications from programs, and right-to-left runs. It is not ready for daily use yet.
+Version 0.1.0 is a first working terminal: native tabs, the Costa Brava colours, a config file, desktop notifications from programs, and right-to-left runs. It is not ready for daily use yet.
 
 ## The plan
 
-- **Tabs only.** Elabrava is for use with tmux, so it has tabs and no splits.
+- **Tabs only.** Elabrava is for use with tmux, so it has tabs and no splits. The tabs are native macOS window tabs (done).
 - **Persian first.** An embedded monospaced font with Persian letters, Vazir Code, so the letters join at the width of the grid (done).
 - **Notifications.** OSC 9 and OSC 777 as macOS notifications (done), and a notification when a long command finishes in a tab that is not in front.
 - **Permissions that come back.** When a program in a tab cannot read a protected folder (`ls ~/Documents` gives "Operation not permitted"), Elabrava asks macOS again, instead of failing without a word (done). A stable signing identity keeps a permission across updates.
 - **Agent friendly.** A local control socket and an MCP server, so an agent such as Claude can open a tab, type in it and read the screen.
 - **Fast and colourful.** A glyph cache and a Metal renderer, with a frame budget of 8.3 ms at 120 Hz.
+
+## Tabs
+
+Each terminal is a native macOS tab, and the tab shows the title that the program sets (OSC 0 or OSC 2). The tab bar shows when a window has two tabs or more; **Window › Show Tab Bar** shows it always.
+
+| Key | What it does |
+| --- | --- |
+| ⌘T | A new tab in the window in front, with the shell in the home folder |
+| ⌘N | A new window |
+| ⌘W | Close the tab |
+| ⇧⌘W | Close the window and all its tabs |
+| ⇧⌘] and ⇧⌘[ | The next and the previous tab, round from the last to the first |
+| ⌘1 to ⌘8 | That tab |
+| ⌘9 | The last tab |
+
+When the last tab of the last window closes, Elabrava quits.
 
 ## Configuration
 
@@ -38,7 +54,7 @@ macOS asks once before a program in Elabrava reads Desktop, Documents or Downloa
 
 An agent such as Claude Code can open a terminal in Elabrava, type in it and read its screen, with no Accessibility permission and no screenshots.
 
-- **The control socket.** The running app listens on a Unix socket: `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else `~/.local/state/elabrava/control.sock`. Its folder is `0700` and the socket is `0600`. Each shell in Elabrava gets `ELABRAVA_SOCKET` and `ELABRAVA_TAB`. `[agent] socket = false` in the config turns it off.
+- **The control socket.** `open` adds a tab to the window in front, `list` lists the tabs and `close` closes one; a tab keeps its id while it is open. The running app listens on a Unix socket: `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else `~/.local/state/elabrava/control.sock`. Its folder is `0700` and the socket is `0600`. Each shell in Elabrava gets `ELABRAVA_SOCKET` and `ELABRAVA_TAB`. `[agent] socket = false` in the config turns it off.
 - **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait` and `close`. For example, `Elabrava ctl send tab=1 'text="ls\r"'` and `Elabrava ctl wait tab=1 text=done timeout_ms=5000`. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
 - **`Elabrava mcp`** is an MCP server over stdio with the tools `elabrava_open`, `elabrava_send`, `elabrava_keys`, `elabrava_screen`, `elabrava_wait`, `elabrava_list` and `elabrava_close`. It speaks MCP 2026-07-28 (`server/discover`) and the older versions with `initialize`. `elabrava_open` starts the app when it does not run.
 
