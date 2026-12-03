@@ -131,6 +131,18 @@ import Testing
         #expect(String(decoding: down, as: UTF8.self) == "\u{1b}OB")
     }
 
+    @Test func theWheelSendsWhatTheArrowKeysSend() {
+        let terminal = terminal(lines: 10)
+        // The alternate screen with the kitty protocol's flags 1 and 8
+        // (report all keys as escape codes), as a modern program asks.
+        terminal.write("\u{1b}[?1049h\u{1b}[>9u")
+        let up = terminal.encode(KeyPress(keyCode: 0x7E), optionAsAlt: .none)
+        let down = terminal.encode(KeyPress(keyCode: 0x7D), optionAsAlt: .none)
+        #expect(!up.isEmpty && up != down)
+        #expect(terminal.wheel(rows: -2, at: GridLocation(x: 0, y: 0)) == up + up)
+        #expect(terminal.wheel(rows: 1, at: GridLocation(x: 0, y: 0)) == down)
+    }
+
     @Test func noMouseNoReport() {
         let terminal = terminal(lines: 1)
         #expect(terminal.mouse(.press, button: .left, at: GridLocation(x: 0, y: 0)).isEmpty)
