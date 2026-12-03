@@ -21,7 +21,7 @@ public enum Control {
         case list
         case open(command: String?, directory: String?)
         case send(tab: Int, text: String)
-        case keys(tab: Int, bytes: String)
+        case keys(tab: Int, keys: [KeyChord])
         case screen(tab: Int)
         case wait(tab: Int, pattern: Pattern, timeoutMilliseconds: Int)
         case close(tab: Int)
@@ -114,14 +114,14 @@ public enum Control {
             guard let names = params["keys"]?.array, !names.isEmpty else {
                 throw Failure(.badRequest, "`keys` is a list of key names, such as [\"ctrl+c\"].")
             }
-            var bytes = ""
+            var chords: [KeyChord] = []
             for name in names {
-                guard let text = name.string.flatMap(Key.bytes(named:)) else {
+                guard let chord = name.string.flatMap(KeyChord.init(named:)) else {
                     throw Failure(.badRequest, "\(name.line) is not a key name. \(keyNames)")
                 }
-                bytes += text
+                chords.append(chord)
             }
-            return .keys(tab: try tab(), bytes: bytes)
+            return .keys(tab: try tab(), keys: chords)
         case "screen":
             return .screen(tab: try tab())
         case "wait":
@@ -153,7 +153,7 @@ public enum Control {
 
     static var keyNames: String {
         "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")
-            + ", and ctrl+ with a letter (ctrl+c)."
+            + ", or a character, after ctrl+, alt+, shift+ or cmd+ (ctrl+c, alt+b, shift+f5)."
     }
 
     /// One response line's content: a result or an error. It is an `Error`

@@ -22,7 +22,7 @@ import Testing
         let open = try Control.parse(#"{"id":3,"method":"open","params":{"directory":"/tmp"}}"#).get()
         #expect(open.call == .open(command: nil, directory: "/tmp"))
         let keys = try Control.parse(#"{"id":4,"method":"keys","params":{"tab":1,"keys":["ctrl+c","Up","enter"]}}"#).get()
-        #expect(keys.call == .keys(tab: 1, bytes: "\u{03}\u{1b}[A\r"))
+        #expect(keys.call == .keys(tab: 1, keys: ["ctrl+c", "up", "enter"].compactMap(KeyChord.init(named:))))
         let wait = try Control.parse(#"{"id":5,"method":"wait","params":{"tab":1,"regex":"^\\$ $"}}"#).get()
         #expect(wait.call == .wait(tab: 1, pattern: .regex("^\\$ $"), timeoutMilliseconds: Control.defaultWait))
     }
@@ -69,18 +69,31 @@ import Testing
     }
 
     @Test func keyNamesSendWhatTheKeyboardSends() {
-        #expect(Key.bytes(named: "enter") == "\r")
-        #expect(Key.bytes(named: "return") == "\r")
-        #expect(Key.bytes(named: "ESC") == "\u{1b}")
-        #expect(Key.bytes(named: "backspace") == "\u{7f}")
-        #expect(Key.bytes(named: "pageup") == "\u{1b}[5~")
-        #expect(Key.bytes(named: "ctrl+c") == "\u{03}")
-        #expect(Key.bytes(named: "ctrl+d") == "\u{04}")
-        #expect(Key.bytes(named: "ctrl+z") == "\u{1a}")
-        #expect(Key.bytes(named: "ctrl+l") == "\u{0c}")
-        #expect(Key.bytes(named: "ctrl+[") == "\u{1b}")
-        #expect(Key.bytes(named: "ctrl+1") == nil)
-        #expect(Key.bytes(named: "ctrl+") == nil)
-        #expect(Key.bytes(named: "f13") == nil)
+        let terminal = Terminal(columns: 20, rows: 3)
+        func bytes(_ name: String) -> String? {
+            KeyChord(named: name).map { String(decoding: $0.bytes(in: terminal), as: UTF8.self) }
+        }
+        #expect(bytes("enter") == "\r")
+        #expect(bytes("return") == "\r")
+        #expect(bytes("ESC") == "\u{1b}")
+        #expect(bytes("backspace") == "\u{7f}")
+        #expect(bytes("space") == " ")
+        #expect(bytes("pageup") == "\u{1b}[5~")
+        #expect(bytes("shift+f5") == "\u{1b}[15;2~")
+        #expect(bytes("ctrl+c") == "\u{03}")
+        #expect(bytes("ctrl+d") == "\u{04}")
+        #expect(bytes("ctrl+z") == "\u{1a}")
+        #expect(bytes("ctrl+l") == "\u{0c}")
+        #expect(bytes("ctrl+[") == "\u{1b}")
+        #expect(bytes("alt+b") == "\u{1b}b")
+        #expect(bytes("shift+a") == "A")
+        #expect(bytes("up") == "\u{1b}[A")
+        // The program's modes count: vim's application cursor keys.
+        terminal.write("\u{1b}[?1h")
+        #expect(bytes("up") == "\u{1b}OA")
+        #expect(KeyChord(named: "ctrl+") == nil)
+        #expect(KeyChord(named: "hyper+q") == nil)
+        #expect(KeyChord(named: "f13") == nil)
+        #expect(KeyChord(named: "ctrl+é") == nil)
     }
 }

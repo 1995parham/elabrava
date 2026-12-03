@@ -212,7 +212,7 @@ public struct MCPServer {
         Tool(
             name: "elabrava_keys", method: "keys",
             description:
-                "Press named keys in a tab, in order: \(Key.allCases.map(\.rawValue).joined(separator: ", ")), and ctrl+ with a letter (ctrl+c, ctrl+d, ctrl+z, ctrl+l).",
+                "Press named keys in a tab, in order: \(Key.allCases.map(\.rawValue).joined(separator: ", ")), or one character, each after any of ctrl+, alt+, shift+ and cmd+ (ctrl+c, ctrl+d, alt+b, shift+f5). A key sends what the keyboard sends in that program, such as ESC O A for up in vim.",
             properties: [
                 "tab": tab,
                 "keys": [
