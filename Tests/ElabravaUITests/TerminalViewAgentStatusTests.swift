@@ -34,7 +34,7 @@ import Testing
         // A view with no window is not in front, so blocked notifies.
         view.terminal.write(osc("state=blocked:kind=permission:app=claude-code"))
         #expect(titles().last == "✋ agent")
-        #expect(notices() == ["claude-code asks for permission"])
+        #expect(notices() == ["\u{2068}claude-code\u{2069} asks for permission"])
         #expect(changes == 2)
         // The shell's next prompt ends it.
         view.terminal.write("\u{1b}]133;A\u{07}")

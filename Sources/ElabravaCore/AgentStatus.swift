@@ -143,7 +143,9 @@ public struct AgentReport: Sendable, Equatable {
 public struct AgentStatusWatch: Sendable, Equatable {
     /// The most records a tab keeps; the protocol asks for 64 to 256.
     public static let limit = 256
-    /// The least time between two notifications of one tab.
+    /// The least time between two notifications of one tab; a blocked
+    /// record waits only for an earlier blocked one, so a done does not
+    /// hide it.
     public static let notifyInterval: TimeInterval = 3
 
     /// What to tell the person: a program became blocked or done in a tab
@@ -153,8 +155,10 @@ public struct AgentStatusWatch: Sendable, Equatable {
 
         /// The notification's title and body. The text comes from the
         /// program, so the body says which tab of Elabrava it came from.
+        /// The program's name and the tab's title are isolated (FSI, PDI):
+        /// a right-to-left name does not turn the whole line right to left.
         public func text(tab: String) -> (title: String, body: String) {
-            let name = [report.title, report.app].first { !$0.isEmpty } ?? "A program"
+            let name = [report.title, report.app].first { !$0.isEmpty }.map(Self.isolated) ?? "A program"
             let title =
                 switch (report.state, report.kind) {
                 case (.blocked, .permission?): "\(name) asks for permission"
@@ -164,9 +168,13 @@ public struct AgentStatusWatch: Sendable, Equatable {
                 default: "\(name) is done"
                 }
             let message = report.message.count > 200 ? report.message.prefix(199) + "…" : report.message
-            let place = tab.isEmpty ? "In an Elabrava tab." : "In the Elabrava tab “\(tab)”."
+            let place = tab.isEmpty ? "In an Elabrava tab." : "In the Elabrava tab “\(Self.isolated(tab))”."
             return (title, [message, place].filter { !$0.isEmpty }.joined(separator: "\n"))
         }
+
+        /// The text in a first strong isolate: its direction comes from its
+        /// own first letter and does not reach the words around it.
+        static func isolated(_ text: String) -> String { "\u{2068}\(text)\u{2069}" }
     }
 
     /// What one report did.
@@ -185,7 +193,13 @@ public struct AgentStatusWatch: Sendable, Equatable {
     private var records: [String: Record] = [:]
     /// Counts the reports, to order the records by their last update.
     private var sequence = 0
-    private var lastNotice: TimeInterval?
+    /// When the last notice came, and its state.
+    private struct Sent: Sendable, Equatable {
+        var at: TimeInterval
+        var state: AgentReport.State
+    }
+
+    private var lastNotice: Sent?
 
     public init() {}
 
@@ -202,7 +216,8 @@ public struct AgentStatusWatch: Sendable, Equatable {
     /// A report from the program. `inFront` when the tab is the one the
     /// person sees; `notify` from `[agent_status] notify`. A record that
     /// becomes blocked or done (or says a new kind or message while it is)
-    /// notifies once, at most once in `notifyInterval`, and only behind.
+    /// notifies once, at most once in `notifyInterval` (a blocked record
+    /// only after an earlier blocked one), and only behind.
     public mutating func receive(_ report: AgentReport, at now: TimeInterval, inFront: Bool, notify: Bool) -> Change {
         let before = (all, current)
         if report.state == .clear {
@@ -219,10 +234,12 @@ public struct AgentStatusWatch: Sendable, Equatable {
         guard notify, !inFront, report.state == .blocked || report.state == .done,
             old?.state != report.state || old?.kind != report.kind || old?.message != report.message
         else { return Change(changed: changed, notice: nil) }
-        if let lastNotice, now - lastNotice < Self.notifyInterval, now >= lastNotice {
+        if let lastNotice, now - lastNotice.at < Self.notifyInterval, now >= lastNotice.at,
+            report.state == .done || lastNotice.state == .blocked
+        {
             return Change(changed: changed, notice: nil)
         }
-        lastNotice = now
+        lastNotice = Sent(at: now, state: report.state)
         return Change(changed: changed, notice: Notice(report: self.report(report.id) ?? report))
     }
 

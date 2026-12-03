@@ -171,17 +171,42 @@ import Testing
     @Test func aNoticeNamesTheProgramAndTheTab() {
         let ask = AgentStatusWatch.Notice(
             report: AgentReport(.blocked, kind: .permission, app: "claude-code", message: "Edit main.swift?"))
-        #expect(ask.text(tab: "~/src") == ("claude-code asks for permission", "Edit main.swift?\nIn the Elabrava tab “~/src”."))
+        #expect(
+            ask.text(tab: "~/src")
+                == (
+                    "\u{2068}claude-code\u{2069} asks for permission",
+                    "Edit main.swift?\nIn the Elabrava tab “\u{2068}~/src\u{2069}”."
+                ))
         let question = AgentStatusWatch.Notice(report: AgentReport(.blocked, kind: .question, app: "a", title: "Plan"))
-        #expect(question.text(tab: "").title == "Plan asks a question")
+        #expect(question.text(tab: "").title == "\u{2068}Plan\u{2069} asks a question")
         #expect(question.text(tab: "").body == "In an Elabrava tab.")
         #expect(
             AgentStatusWatch.Notice(report: AgentReport(.blocked, kind: .auth)).text(tab: "").title
                 == "A program needs you to log in")
         #expect(AgentStatusWatch.Notice(report: AgentReport(.blocked)).text(tab: "").title == "A program needs you")
-        #expect(AgentStatusWatch.Notice(report: AgentReport(.done, app: "cargo")).text(tab: "").title == "cargo is done")
+        #expect(
+            AgentStatusWatch.Notice(report: AgentReport(.done, app: "cargo")).text(tab: "").title
+                == "\u{2068}cargo\u{2069} is done")
         let long = AgentStatusWatch.Notice(report: AgentReport(.done, message: String(repeating: "a", count: 300)))
         #expect(long.text(tab: "t").body.hasPrefix(String(repeating: "a", count: 199) + "…\n"))
+        // A right-to-left name keeps the line left to right: the first
+        // strong letter outside the isolate is the "a" of "asks".
+        let persian = AgentStatusWatch.Notice(report: AgentReport(.blocked, kind: .permission, title: "دستیار"))
+        #expect(persian.text(tab: "").title == "\u{2068}دستیار\u{2069} asks for permission")
+    }
+
+    @Test func aDoneNoticeDoesNotHideABlockedOne() {
+        var watch = AgentStatusWatch()
+        let done = AgentReport(.done, id: "subtask", app: "agent")
+        let blocked = AgentReport(.blocked, kind: .permission, app: "agent", message: "Push?")
+        #expect(watch.receive(done, at: 0, inFront: false, notify: true).notice != nil)
+        // Within the interval, a blocked record still notifies after a done one.
+        #expect(watch.receive(blocked, at: 1, inFront: false, notify: true).notice?.report == blocked)
+        // But not a second blocked one, nor a done one, within the interval.
+        let other = AgentReport(.blocked, kind: .question, id: "b", app: "agent")
+        #expect(watch.receive(other, at: 2, inFront: false, notify: true).notice == nil)
+        #expect(watch.receive(AgentReport(.done, id: "c"), at: 3, inFront: false, notify: true).notice == nil)
+        #expect(watch.receive(AgentReport(.done, id: "d"), at: 4.5, inFront: false, notify: true).notice != nil)
     }
 
     @Test func theTitleShowsTheMark() {
