@@ -49,6 +49,14 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **The `GHOSTTY_STYLE_FLAG_*` macros do not reach Swift** (they are casts). `Terminal.cell` reads the bits directly: bold is bit 0, italic bit 1.
 - **A C callback is set with `unsafeBitCast(fn, to: UnsafeRawPointer.self)`**, and the `Terminal` reaches itself through `GHOSTTY_TERMINAL_OPT_USERDATA`.
 
+## Keyboard
+
+- **libghostty-vt's key encoder makes every key's bytes** (`KeyEncoder`, `Terminal.encode`, core). Before each key it reads the terminal's modes (`ghostty_key_encoder_set_from_terminal`): application cursor keys, the keypad, modifyOtherKeys, the kitty protocol. That call puts option-as-alt back to false, so it is set after.
+- **A key is its macOS key code** (`KeyPress.keyCode`), and `MacKeyCode.keys` maps it to the library's `GhosttyKey` by its place, so ⌃C works with a Persian input source. The text goes without Control, control characters and the function keys' U+F700–U+F8FF, as key/event.h asks; the event borrows the text, so it is cleared before `encode` returns.
+- **The encoder follows fixterms: ⌃[, ⌃I and ⌃M are CSI u even without the kitty protocol.** `Terminal.encode` turns them back into ESC, Tab and Return when the kitty flags are 0, because a shell does not read CSI u.
+- **The application keypad needs mode 1035 off too:** with 1035 on (the default), the library keeps the keypad numeric, as xterm does.
+- **`TerminalView+Keys.swift`** (UI) runs `interpretKeyEvents` for dead keys and input methods, collects `insertText` while it runs, and draws the marked text at the cursor. The Option key that `keyboard.option_as_alt` names is taken out of the event before AppKit looks up the characters, so Option-B gives "b" and the encoder sends ESC b. Focus reports (mode 1004) go on the window's key changes and on the first responder's.
+
 ## Right-to-left text
 
 `Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
@@ -65,7 +73,7 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 ## Agent control
 
-- **The socket** (`ControlSocket`, core) speaks JSON Lines: one request per line (`{"id":1,"method":"send","params":{"tab":1,"text":"ls\r"}}`), one answer per line with the same `id`, either `result` or `error` with a fixed `code` (`no_such_tab`, `bad_request`, `timeout`). The methods and their parameters are in `Control.swift`; the named keys in `Key.swift`, which `TerminalView` uses too.
+- **The socket** (`ControlSocket`, core) speaks JSON Lines: one request per line (`{"id":1,"method":"send","params":{"tab":1,"text":"ls\r"}}`), one answer per line with the same `id`, either `result` or `error` with a fixed `code` (`no_such_tab`, `bad_request`, `timeout`). The methods and their parameters are in `Control.swift`; the key names in `Key.swift` (`KeyChord`: `shift+f5`, `ctrl+c`, `alt+b`), which go through the same key encoder as the keyboard, with Alt always as Meta.
 - **`Terminals`** (UI) maps a tab id to its terminal view and serves the methods on the main queue. A tab is a window until tabs exist.
 - **`Elabrava ctl`** (`ControlCommand`) and **`Elabrava mcp`** (`MCPServer`) are modes of the app's own binary, chosen in `main` before AppKit starts. `MCPServer` is a pure function from a request line to answer lines with the socket call injected, so its tests need no app. It serves MCP 2026-07-28 (`server/discover`, the version in each request's `_meta`) and the `initialize` versions before it; the spec allows a server for both eras.
 - **`open -n` does not pass the caller's environment** to the app, so `MCPServer` passes `ELABRAVA_SOCKET` and the XDG folders with `--env` when it starts Elabrava.
@@ -91,4 +99,4 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 - Desktop notifications in the built app (the tests prove only that OSC 9 and OSC 777 reach `onNotification`).
 - The macOS permission prompts that the usage descriptions in `Info.plist` allow.
-- Keys beyond the table in `TerminalView` (application cursor mode, the kitty keyboard protocol); the libghostty-vt key encoder replaces the table next.
+- Input methods that compose more than one character (Japanese, Chinese, Korean) in the window; dead keys are tried (Option-E then E gives é), and the encoder's modes are tried with `cat -v` and vim.
