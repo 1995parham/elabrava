@@ -130,7 +130,10 @@ public final class Terminal {
     /// The key encoder of every key the program gets: the keyboard, the
     /// control socket's `keys` and the wheel on the alternate screen.
     let keys = KeyEncoder()
-    private let render: GhosttyRenderState
+    /// The render state of the last `screen()`; its image list is read in `Terminal+Images`.
+    let render: GhosttyRenderState
+    /// The image list and the images' pixels between frames (`Terminal+Images`).
+    let imageState = ImageState()
     private var rowIterator: GhosttyRenderStateRowIterator?
     private var cells: GhosttyRenderStateRowCells?
     /// The state of a click, a double click and a drag (`Terminal+Selection`).
@@ -142,6 +145,7 @@ public final class Terminal {
     private var palette: [RGB] = []
 
     public init(columns: Int, rows: Int, settings: Settings = .standard) {
+        _ = Terminal.installDecoder
         var made: GhosttyTerminal?
         precondition(ghostty_terminal_new(nil, &made, UInt16(columns), UInt16(rows)) == GHOSTTY_SUCCESS && made != nil)
         terminal = made!
@@ -307,7 +311,7 @@ public final class Terminal {
         palette.withUnsafeBytes { _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, $0.baseAddress) }
     }
 
-    /// The colours and the history's limit from the settings.
+    /// The colours, the history's limit and the images from the settings.
     private func apply(_ settings: Settings) {
         apply(settings.theme)
         // The history: no byte limit (the library's default is one page), so
@@ -316,6 +320,7 @@ public final class Terminal {
         var lines = UInt(settings.scrollback)
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &bytes)
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines)
+        apply(settings.images)
     }
 
     /// The library calls back with this object as its userdata, during `write`.
