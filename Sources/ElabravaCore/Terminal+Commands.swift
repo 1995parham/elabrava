@@ -1,0 +1,246 @@
+import Foundation
+import GhosttyVt
+
+/// The commands a tab's shell ran, the last `limit` of them, from its
+/// OSC 133 reports (`Terminal.PromptEvent`). Each keeps three cells that
+/// libghostty-vt tracks (`grid_ref_tracked.h`) as the rows scroll, leave
+/// the history or rewrap: the row its command is typed on (B, else A), where its output
+/// starts (C) and where it ends (D). So its output is read from the
+/// terminal when asked, not copied as it comes. Use it from the terminal's
+/// thread.
+public final class CommandLog {
+    /// How many finished commands a tab keeps.
+    public static let limit = 100
+
+    /// One command, from its prompt to its end.
+    private final class Entry {
+        var prompt: GhosttyTrackedGridRef?
+        var outputStart: GhosttyTrackedGridRef?
+        var outputEnd: GhosttyTrackedGridRef?
+        /// The cursor waited to wrap at the end: the last cell is its own.
+        var endWrapped = false
+        /// Nil until the command starts (C).
+        var command: String?
+        var folder: String?
+        var started = 0.0
+        var exitCode: Int32?
+        var seconds = 0.0
+
+        deinit {
+            ghostty_tracked_grid_ref_free(prompt)
+            ghostty_tracked_grid_ref_free(outputStart)
+            ghostty_tracked_grid_ref_free(outputEnd)
+        }
+    }
+
+    private let limit: Int
+    /// The prompt shown now, or the command that runs.
+    private var current: Entry?
+    /// The finished commands, the oldest first.
+    private var finished: [Entry] = []
+
+    public init(limit: Int = CommandLog.limit) {
+        self.limit = max(limit, 1)
+    }
+
+    /// How many finished commands it keeps.
+    public var count: Int { finished.count }
+
+    /// The command that runs now and for how long at `time`; nil at a prompt.
+    public func running(at time: Double) -> (command: String, seconds: Double)? {
+        guard let current, let command = current.command else { return nil }
+        return (command, max(time - current.started, 0))
+    }
+
+    /// One step the shell reported in `terminal`, at `time` in seconds on a
+    /// clock that only goes forward (`systemUptime`). The cursor is where
+    /// the step happened, since the library calls back after it updated the
+    /// screen. Steps on the alternate screen are not commands of the shell.
+    public func record(_ step: Terminal.PromptEvent, in terminal: Terminal, at time: Double) {
+        guard !terminal.isAlternateScreen else { return }
+        switch step {
+        case .promptStart:
+            // A prompt drawn again (a resize, an empty line) moves the
+            // mark. A command that never reported its end ends here.
+            if let current, current.command != nil { finish(current, exitCode: nil, in: terminal, at: time) }
+            let entry = current ?? Entry()
+            terminal.trackCursor(&entry.prompt, rowStart: true)
+            current = entry
+        case .inputStart:
+            // The prompt's row is the one the command is typed on: the last
+            // of a prompt of many lines.
+            let entry = current ?? Entry()
+            guard entry.command == nil else { return }
+            terminal.trackCursor(&entry.prompt, rowStart: true)
+            current = entry
+        case .commandStart(let command):
+            if let current, let running = current.command {
+                // A second integration (a prompt theme's own marks) sends a
+                // C of its own, often with no command line: it is the same
+                // command, and the one with a command line names it.
+                if running.isEmpty || command.isEmpty {
+                    if running.isEmpty { current.command = command }
+                    return
+                }
+                finish(current, exitCode: nil, in: terminal, at: time)
+            }
+            let entry = current ?? Entry()
+            entry.command = command
+            entry.folder = terminal.folder
+            entry.started = time
+            terminal.trackCursor(&entry.outputStart, rowStart: false)
+            current = entry
+        case .commandEnd(let exitCode):
+            // A D with no C (an empty line) ends nothing.
+            guard let current, current.command != nil else { return }
+            finish(current, exitCode: exitCode, in: terminal, at: time)
+        }
+    }
+
+    private func finish(_ entry: Entry, exitCode: Int32?, in terminal: Terminal, at time: Double) {
+        entry.exitCode = exitCode
+        entry.seconds = max(time - entry.started, 0)
+        terminal.trackCursor(&entry.outputEnd, rowStart: false)
+        entry.endWrapped = terminal.cursorWaitsToWrap
+        finished.append(entry)
+        if finished.count > limit { finished.removeFirst(finished.count - limit) }
+        current = nil
+    }
+
+    /// The finished command `index` back: 0 is the last one, 1 the one
+    /// before. Nil when there is none.
+    public func command(_ index: Int, in terminal: Terminal) -> CommandOutput? {
+        guard index >= 0, index < finished.count else { return nil }
+        let entry = finished[finished.count - 1 - index]
+        let (output, complete) = read(entry, in: terminal)
+        return CommandOutput(
+            command: entry.command ?? "", output: output, complete: complete, exitCode: entry.exitCode,
+            seconds: entry.seconds, folder: entry.folder)
+    }
+
+    /// Every finished command, the last first; `output` is not read.
+    public var commands: [CommandOutput] {
+        finished.reversed().map {
+            CommandOutput(
+                command: $0.command ?? "", output: nil, exitCode: $0.exitCode, seconds: $0.seconds, folder: $0.folder)
+        }
+    }
+
+    /// The cells of the output of the command `index` back, in the whole
+    /// screen; nil when it printed nothing or its rows left the history.
+    public func outputCells(_ index: Int, in terminal: Terminal) -> SelectionRange? {
+        guard index >= 0, index < finished.count else { return nil }
+        return cells(of: finished[finished.count - 1 - index], in: terminal).range
+    }
+
+    /// A mark for each prompt row in the viewport: the finished commands'
+    /// and the current one's. None on the alternate screen, whose rows are
+    /// not the shell's.
+    public func marks(in terminal: Terminal) -> [PromptMark] {
+        guard !terminal.isAlternateScreen, let top = terminal.viewportTop else { return [] }
+        var marks: [PromptMark] = []
+        for entry in finished + (current.map { [$0] } ?? []) {
+            guard let prompt = entry.prompt, let row = terminal.screenPoint(tracked: prompt)?.row else { continue }
+            let shown = row - top
+            guard (0..<terminal.rowCount).contains(shown) else { continue }
+            let state: PromptMark.State =
+                entry === current ? .current : (entry.exitCode ?? 0) != 0 ? .failed : .succeeded
+            marks.removeAll { $0.row == shown }
+            marks.append(PromptMark(row: shown, state: state))
+        }
+        return marks
+    }
+
+    /// The cells between an entry's C and D, as they are now: `complete`
+    /// is false when the history dropped the first rows, and the cells then
+    /// start at the oldest row; `kept` is false when it dropped them all.
+    private func cells(of entry: Entry, in terminal: Terminal) -> (range: SelectionRange?, complete: Bool, kept: Bool) {
+        let place = { (ref: GhosttyTrackedGridRef?) in ref.flatMap(terminal.screenPoint(tracked:)) }
+        let prompt = place(entry.prompt)
+        // A full history drops a row's tracked cells; with no history at
+        // all, the library moves the cells of a row that scrolls away to
+        // the top left instead. So a cell that is no longer after the
+        // prompt above it left too.
+        let after = { (point: GridPoint?) in point.flatMap { point in prompt.map { point > $0 } ?? true } ?? false }
+        let start = place(entry.outputStart)
+        guard let end = place(entry.outputEnd), after(end) else { return (nil, false, false) }
+        let whole = after(start)
+        let range = CommandOutput.cells(
+            from: whole ? start ?? end : GridPoint(column: 0, row: 0), to: end, endWrapped: entry.endWrapped,
+            columns: terminal.columns)
+        return (range, whole, true)
+    }
+
+    /// The text of an entry's output and whether it is whole.
+    private func read(_ entry: Entry, in terminal: Terminal) -> (String?, Bool) {
+        let cells = cells(of: entry, in: terminal)
+        guard cells.kept else { return (nil, false) }
+        guard let range = cells.range else { return ("", cells.complete) }
+        return (terminal.text(range), cells.complete)
+    }
+}
+
+extension Terminal {
+    /// Selects the output of the command `index` back in `log`, and scrolls
+    /// the viewport to its first row when that row is not in view. False
+    /// when it has no output on the screen or in the history.
+    @discardableResult
+    public func selectOutput(_ index: Int, in log: CommandLog) -> Bool {
+        guard let range = log.outputCells(index, in: self) else { return false }
+        select(range)
+        if let top = viewportTop, !(top..<top + rowCount).contains(range.start.row) {
+            var behavior = GhosttyTerminalScrollViewport()
+            behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
+            behavior.value.row = max(range.start.row, 0)
+            ghostty_terminal_scroll_viewport(terminal, behavior)
+        }
+        return true
+    }
+
+    /// Points `tracked` at the cursor, or at the first cell of its row.
+    fileprivate func trackCursor(_ tracked: inout GhosttyTrackedGridRef?, rowStart: Bool) {
+        var x: UInt16 = 0
+        var y: UInt16 = 0
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &x)
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y)
+        guard let point = ref(GHOSTTY_POINT_TAG_ACTIVE, column: rowStart ? 0 : Int(x), row: Int(y)).flatMap(screenPoint)
+        else { return }
+        track(&tracked, point)
+    }
+
+    /// Whether the cursor sits on the last column waiting to wrap.
+    fileprivate var cursorWaitsToWrap: Bool {
+        var wraps = false
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_PENDING_WRAP, &wraps)
+        return wraps
+    }
+
+    /// The text from one cell of the whole screen to another, both
+    /// included, as Copy gives it: rows that only wrapped are joined,
+    /// spaces at the ends of lines dropped, right-to-left text in logical
+    /// order.
+    func text(_ range: SelectionRange) -> String? {
+        let (first, last) = range.ordered
+        guard let start = ref(GHOSTTY_POINT_TAG_SCREEN, column: first.column, row: first.row),
+            let end = ref(GHOSTTY_POINT_TAG_SCREEN, column: last.column, row: last.row)
+        else { return nil }
+        var selection = GhosttySelection()
+        selection.start = start
+        selection.end = end
+        var formatter: GhosttyFormatter?
+        guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else {
+            return nil
+        }
+        defer { ghostty_formatter_free(formatter) }
+        var on = true
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &on)
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &on)
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection)
+        var bytes: UnsafeMutablePointer<UInt8>?
+        var length = 0
+        guard ghostty_formatter_format_alloc(formatter, nil, &bytes, &length) == GHOSTTY_SUCCESS else { return nil }
+        defer { ghostty_free(nil, bytes, length) }
+        guard let bytes else { return "" }
+        return String(decoding: UnsafeBufferPointer(start: bytes, count: length), as: UTF8.self)
+    }
+}

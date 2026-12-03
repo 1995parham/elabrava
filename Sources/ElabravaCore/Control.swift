@@ -34,12 +34,16 @@ public enum Control {
         case zoom(tab: Int, step: FontZoom.Step)
         /// The quick terminal (`QuickTerminal`): show, hide, toggle or tell.
         case quick(QuickTerminal.Action)
+        /// A finished command's output: 0 is the last one, 1 the one before.
+        case output(tab: Int, index: Int)
+        /// The tab's recent commands, and the one that runs.
+        case commands(tab: Int)
 
         public var tab: Int? {
             switch self {
             case .list, .open, .reload, .quick: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
-                .search(let tab, _, _), .links(let tab), .zoom(let tab, _):
+                .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _), .commands(let tab):
                 tab
             }
         }
@@ -73,6 +77,8 @@ public enum Control {
         case timeout
         /// `reload` found a problem in the config file and kept the settings.
         case badConfig = "bad_config"
+        /// `output` asked for a command the tab has not kept.
+        case noSuchCommand = "no_such_command"
     }
 
     public struct Failure: Error, Sendable, Equatable {
@@ -182,13 +188,20 @@ public enum Control {
                 throw Failure(.badRequest, "`action` is one of \(names).")
             }
             return .quick(action)
+        case "output":
+            let index = params["index"].map(\.int) ?? 0
+            guard let index, index >= 0 else { throw Failure(.badRequest, "`index` is an integer from 0, the last command.") }
+            return .output(tab: try tab(), index: index)
+        case "commands":
+            return .commands(tab: try tab())
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
     }
 
     public static let methods = [
-        "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick",
+        "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
+        "commands",
     ]
 
     static var keyNames: String {

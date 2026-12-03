@@ -161,6 +161,16 @@ final class Terminals {
             case .failure(let failure): reply(Control.Response(id: id, error: failure))
             case nil: fail(.badRequest, "Elabrava has no quick terminal now.")
             }
+        case .output(let tab, let index):
+            let view = entries[tab]!.view
+            guard let output = view.commandOutput(index) else {
+                return fail(
+                    .noSuchCommand,
+                    "Tab \(tab) keeps \(view.commandLog.count) finished commands; index \(index) is not one of them.")
+            }
+            answer(Control.output(output, index: index))
+        case .commands(let tab):
+            answer(entries[tab]!.view.commandList)
         }
     }
 

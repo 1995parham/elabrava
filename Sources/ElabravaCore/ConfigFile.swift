@@ -327,6 +327,13 @@ public struct ConfigFile: Sendable, Equatable {
         match = "#f2c46d4d"
         current = "#f2a65ab3"
 
+        [command_output]
+        # With the shell integration, each tab keeps its last 100 commands
+        # and their output: Edit > Copy Output of Last Command
+        # (Option-Command-C), and `Elabrava ctl output`. A thin mark in the
+        # left padding shows each prompt, red when its command failed.
+        marks = true
+
         [quick_terminal]
         # A terminal that a global hotkey slides down from the top of the
         # screen with the pointer, and the same hotkey hides; its shell keeps

@@ -26,6 +26,8 @@ public enum ControlCommand {
           Elabrava ctl reload
           Elabrava ctl zoom tab=1 step=in
           Elabrava ctl quick action=status
+          Elabrava ctl commands tab=1
+          Elabrava ctl output tab=1 index=0
         """
 
     /// The request line for the arguments after `ctl`, or a message.

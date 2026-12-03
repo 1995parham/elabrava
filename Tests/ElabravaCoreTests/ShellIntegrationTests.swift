@@ -210,3 +210,25 @@ import Testing
         #expect(steps().filter { $0 == .promptStart }.count >= 2)
     }
 }
+
+extension ZshIntegrationTests {
+    /// The integration's marks give the log one command per line typed,
+    /// with its output and its exit status.
+    @Test func zshGivesTheLogEachCommandAndItsOutput() async throws {
+        let home = try Self.home(zdotdir: nil)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let (terminal, pty, _) = try start(home: home, zdotdir: nil)
+        defer { pty.terminate() }
+        let log = CommandLog()
+        terminal.onPrompt = { log.record($0, in: terminal, at: 0) }
+        try await wait { terminal.folder != nil }
+        pty.write(Data("print one; print two\r".utf8))
+        try await wait { log.count == 1 }
+        pty.write(Data("print -r -- سلام; false\r".utf8))
+        try await wait { log.count == 2 }
+        #expect(log.commands.map(\.command) == ["print -r -- سلام; false", "print one; print two"])
+        #expect(log.command(1, in: terminal)?.output == "one\ntwo")
+        #expect(log.command(0, in: terminal)?.output == "سلام")
+        #expect(log.command(0, in: terminal)?.exitCode == 1)
+    }
+}
