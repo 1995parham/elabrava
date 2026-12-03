@@ -1,0 +1,11 @@
+# Specs
+
+The rules that Elabrava for macOS (this repository) and Elabrava for Linux (`1995parham/elabrava-linux`, not started) share. The apps share no code. Each rule is written here first, with the test cases that both apps must have, and then built in each app against this text. A change gets one branch name and one pull request in each repository.
+
+The shape of a spec: who shares it and why; the data format or the setting; how each app reads it; how each app writes it; how it is shown on each platform; the tests every app must have; and where it stands.
+
+| Spec | State |
+| --- | --- |
+| The config file (`config.toml`: keys, defaults, refused values) | not written yet; macOS 0.1.0 has `Settings.swift` |
+| Right-to-left runs (which cells form a run, how a run is drawn) | not written yet; macOS 0.1.0 has `Bidi.swift` |
+| Desktop notifications (OSC 9, OSC 777) | not written yet; macOS 0.1.0 shows them, not proven in a signed build |
