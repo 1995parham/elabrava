@@ -41,12 +41,7 @@ import Testing
     @Test func persianLettersFillTheirCells() {
         let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
         let text = NSAttributedString(string: "\u{0633}\u{0644}\u{0627}\u{0645}", attributes: [.font: fonts.regular])
-        let width = Double(text.size().width)
-        let cell = Double(fonts.cell.width)
-        // macOS 27 applies the cascade's matrix; macOS 26 (CI) draws the
-        // letters wider, and the view squeezes the run with `Bidi.fit`.
-        #expect(abs(width * Bidi.fit(width: width, columns: 4, cellWidth: cell) - 4 * cell) < 0.5)
-        #expect(width >= 4 * cell - 0.5)
+        #expect(abs(text.size().width - 4 * fonts.cell.width) < 0.5)
     }
 
     private func faces(for text: String, in font: NSFont) -> [String] {
