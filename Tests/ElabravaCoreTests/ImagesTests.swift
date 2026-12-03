@@ -180,18 +180,16 @@ import UniformTypeIdentifiers
         #expect(terminal.images().count == 1)
     }
 
-    @Test func aTemporaryFileIsRead() throws {
+    @Test func aTemporaryFileIsNotRead() throws {
         let (terminal, _) = terminal()
-        // The protocol asks for this word in the name of a file the terminal may delete.
+        // The library opens the file before it checks it, on the main thread.
         let file = URL(filePath: NSTemporaryDirectory()).appending(path: "tty-graphics-protocol-\(UUID().uuidString)")
         try Data(rgba).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         terminal.write(kitty("a=T,t=t,f=32,s=2,v=2,i=5,q=2", Data(file.path.utf8).base64EncodedString()))
         _ = terminal.screen()
-        let placement = try #require(terminal.images().first)
-        #expect(bytes(try #require(terminal.image(for: placement))) == rgba)
-        // The protocol's temporary file is the terminal's to delete.
-        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(terminal.images().isEmpty)
+        #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
     @Test func aFileOutsideTheTemporaryFolderIsNotRead() throws {

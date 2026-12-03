@@ -47,24 +47,19 @@ extension Terminal {
     }()
 
     /// Turns the protocol on or off and sets its memory limit. Off (a limit
-    /// of 0) drops every image. Images may come inline, from a temporary
-    /// file in the temporary folder or from shared memory, which a program
-    /// on this Mac uses for speed; never from any other file.
+    /// of 0) drops every image. Images may come inline or from shared
+    /// memory, which a program on this Mac uses for speed; never from a
+    /// file. The library opens a file a program names before it checks the
+    /// folder, with a blocking open on the main thread: a FIFO or a serial
+    /// port would freeze the app, and a file in a protected folder would
+    /// ask the user for access. So the file and the temporary file mediums
+    /// stay off.
     public func apply(_ options: ImageOptions) {
         var limit = options.storageLimit
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &limit)
         var shared = options.enabled
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_SHARED_MEM, &shared)
-        if options.enabled {
-            let folder = URL(filePath: NSTemporaryDirectory()).resolvingSymlinksInPath().path
-            folder.withCString { pointer in
-                var text = GhosttyString(
-                    ptr: UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt8.self), len: strlen(pointer))
-                _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, &text)
-            }
-        } else {
-            ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, nil)
-        }
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE, nil)
     }
 
     /// The images of the last `screen()` in the order to draw them (by
