@@ -277,10 +277,13 @@ public enum Control {
         public var progress: ProgressReport?
         /// The tab rang its bell behind and has not been shown since.
         public var bell = false
+        /// The tab wants secure keyboard entry: the person turned it on, or
+        /// its program asks for a password (`SecureInput.wanted`).
+        public var secureInput = false
 
         public init(
             id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil,
-            progress: ProgressReport? = nil, bell: Bool = false
+            progress: ProgressReport? = nil, bell: Bool = false, secureInput: Bool = false
         ) {
             self.id = id
             self.title = title
@@ -290,13 +293,14 @@ public enum Control {
             self.folder = folder
             self.progress = progress
             self.bell = bell
+            self.secureInput = secureInput
         }
 
         public var json: JSON {
             [
                 "id": .int(id), "title": .string(title), "columns": .int(columns), "rows": .int(rows),
                 "pid": pid.map { .int(Int($0)) } ?? .null, "folder": folder.map(JSON.string) ?? .null,
-                "progress": progress?.json ?? .null, "bell": .bool(bell),
+                "progress": progress?.json ?? .null, "bell": .bool(bell), "secure_input": .bool(secureInput),
             ]
         }
     }

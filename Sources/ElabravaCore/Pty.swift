@@ -79,6 +79,17 @@ public final class Pty: @unchecked Sendable {
         _ = ioctl(fd, TIOCSWINSZ, &size)
     }
 
+    /// The terminal's local modes (`c_lflag` of its termios), which the
+    /// program on it sets: `ECHO` off while it reads a password. The master
+    /// side shares the termios with the program's side, so one `tcgetattr`
+    /// tells; nil after the program is gone.
+    public var localModes: tcflag_t? {
+        guard !closed else { return nil }
+        var modes = termios()
+        guard tcgetattr(fd, &modes) == 0 else { return nil }
+        return modes.c_lflag
+    }
+
     /// Hangs up: the program gets SIGHUP, as when a terminal window closes.
     public func terminate() {
         guard !closed else { return }

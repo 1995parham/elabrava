@@ -101,6 +101,8 @@ public struct Settings: Sendable, Equatable {
     public var restoreSession = true
     /// The kitty graphics protocol (`[images]`).
     public var images = Settings.imageDefaults
+    /// Secure keyboard entry (`[security]`).
+    public var security = Settings.securityDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -171,6 +173,10 @@ public struct Settings: Sendable, Equatable {
             enabled: take("images.enabled", config.bool, else: pictures.enabled),
             memoryLimit: take(
                 "images.memory_limit", config.int, { ImageOptions.memoryLimits.contains($0) }, else: pictures.memoryLimit))
+        let secure = fallback.security
+        security = SecureInput.Options(
+            manual: take("security.secure_input", config.bool, else: secure.manual),
+            automatic: take("security.auto_secure_input", config.bool, else: secure.automatic))
         self.refused = refused
     }
 
@@ -223,4 +229,6 @@ public struct Settings: Sendable, Equatable {
     static let clipboardDefaults = Clipboard.Options(write: .allow, read: .deny, copyOnSelect: false, notice: false)
     /// `[images]`'s defaults, as the template writes them.
     static let imageDefaults = ImageOptions(enabled: true, memoryLimit: 320)
+    /// `[security]`'s defaults, as the template writes them.
+    static let securityDefaults = SecureInput.Options(manual: false, automatic: true)
 }
