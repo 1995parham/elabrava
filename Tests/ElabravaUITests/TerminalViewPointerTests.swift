@@ -68,6 +68,24 @@ import Testing
         #expect(view.terminal.selectedText == "line 3 سلام")
     }
 
+    @Test func aShiftDragKeepsTheAnchorWhenItCrossesIt() {
+        let view = view(lines: 1)
+        view.mouseDown(with: mouse(.leftMouseDown, view, column: 5.5, row: 0.5, time: 1))
+        view.mouseUp(with: mouse(.leftMouseUp, view, column: 5.5, row: 0.5, time: 1))
+        view.mouseDown(with: mouse(.leftMouseDown, view, column: 5.5, row: 0.5, clicks: 2, time: 1.1))
+        view.mouseUp(with: mouse(.leftMouseUp, view, column: 5.5, row: 0.5, clicks: 2, time: 1.1))
+        #expect(view.terminal.selectedText == "1")
+        // Shift-click before it: "1" is the anchor. Then drag past it.
+        view.mouseDown(with: mouse(.leftMouseDown, view, column: 2.5, row: 0.5, time: 5, flags: .shift))
+        #expect(view.terminal.selectedText == "ne 1")
+        view.mouseDragged(with: mouse(.leftMouseDragged, view, column: 3.5, row: 0.5, time: 5.1, flags: .shift))
+        view.mouseDragged(with: mouse(.leftMouseDragged, view, column: 6.5, row: 0.5, time: 5.2, flags: .shift))
+        view.mouseUp(with: mouse(.leftMouseUp, view, column: 6.5, row: 0.5, time: 5.3, flags: .shift))
+        #expect(
+            view.terminal.selectionRange == SelectionRange(start: GridPoint(column: 5, row: 0), end: GridPoint(column: 6, row: 0))
+        )
+    }
+
     @Test func optionSelectsWhenAProgramHasTheMouse() {
         let view = view(lines: 3)
         view.terminal.write("\u{1b}[?1000h\u{1b}[?1006h")

@@ -99,6 +99,20 @@ import Testing
         #expect(terminal.selectedText == "hola mar br")
     }
 
+    @Test func aDragAfterAShiftClickKeepsItsAnchor() {
+        let terminal = terminal("hola mar brava")
+        click(terminal, 5.5, 0.5, time: 1)
+        click(terminal, 5.5, 0.5, time: 1.1)
+        #expect(terminal.selectedText == "mar")
+        let anchor = terminal.extendSelection(to: GridLocation(x: 10.5, y: 0.5))
+        #expect(anchor == GridPoint(column: 5, row: 0))
+        #expect(terminal.selectedText == "mar br")
+        terminal.extendSelection(from: GridPoint(column: 5, row: 0), to: GridLocation(x: 9.5, y: 0.5))
+        // The pointer crosses the anchor: the anchor stays, not the last drag point.
+        terminal.extendSelection(from: GridPoint(column: 5, row: 0), to: GridLocation(x: 2.5, y: 0.5))
+        #expect(terminal.selectedText == "la m")
+    }
+
     @Test func theSelectionStaysOnItsTextWhileOutputArrives() {
         let terminal = terminal("first\r\nsecond\r\nthird", rows: 3)
         click(terminal, 1, 1, time: 1)

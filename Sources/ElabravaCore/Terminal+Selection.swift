@@ -71,11 +71,22 @@ extension Terminal {
 
     /// A Shift-click: the selection grows or shrinks to the cell, as
     /// `SelectionRange.extended(to:)` says. With no selection it selects
-    /// that one cell.
-    public func extendSelection(to location: GridLocation) {
-        guard let clicked = viewportRef(location).flatMap(screenPoint) else { return }
+    /// that one cell. Returns the end that stays, the anchor for a drag
+    /// with the button still down (`extendSelection(from:to:)`).
+    @discardableResult
+    public func extendSelection(to location: GridLocation) -> GridPoint? {
+        guard let clicked = viewportRef(location).flatMap(screenPoint) else { return nil }
         let range = selectionRange.map { $0.extended(to: clicked) } ?? SelectionRange(start: clicked, end: clicked)
         select(range)
+        return range.start
+    }
+
+    /// A drag after a Shift-click: the selection runs from the anchor that
+    /// click kept to the cell under the pointer, so the anchor stays put
+    /// when the pointer crosses it.
+    public func extendSelection(from anchor: GridPoint, to location: GridLocation) {
+        guard let point = viewportRef(location).flatMap(screenPoint) else { return }
+        select(SelectionRange(start: anchor, end: point))
     }
 
     /// Every cell the screen keeps, the history included.

@@ -8,8 +8,9 @@ struct PointerState {
     var scroll = ScrollAccumulator()
     /// The button went down for a program that asked for the mouse.
     var reporting = false
-    /// The button went down with Shift: the drag extends the selection.
-    var extending = false
+    /// The button went down with Shift: the end of the selection that
+    /// stays while the drag extends it.
+    var anchor: GridPoint?
     /// Where the drag is now, for the autoscroll timer.
     var location = GridLocation(x: 0, y: 0)
     /// Scrolls while a selecting drag is above or below the grid.
@@ -56,13 +57,12 @@ extension TerminalView: NSMenuItemValidation {
         let location = location(of: event)
         pointer.location = location
         pointer.reporting = sendsMouse(event)
-        pointer.extending = false
+        pointer.anchor = nil
         if pointer.reporting {
             return report(terminal.mouse(.press, button: .left, at: location, modifiers: modifiers(of: event)))
         }
         if event.modifierFlags.contains(.shift) {
-            pointer.extending = true
-            terminal.extendSelection(to: location)
+            pointer.anchor = terminal.extendSelection(to: location)
         } else {
             terminal.pressSelection(at: location, time: event.timestamp, interval: NSEvent.doubleClickInterval)
         }
@@ -75,8 +75,8 @@ extension TerminalView: NSMenuItemValidation {
         if pointer.reporting {
             return report(terminal.mouse(.motion, button: .left, at: location, modifiers: modifiers(of: event)))
         }
-        if pointer.extending {
-            terminal.extendSelection(to: location)
+        if let anchor = pointer.anchor {
+            terminal.extendSelection(from: anchor, to: location)
         } else if terminal.dragSelection(to: location) != 0 {
             startAutoscroll()
         }
