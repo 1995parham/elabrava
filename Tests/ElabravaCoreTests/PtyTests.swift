@@ -55,13 +55,14 @@ import Testing
         }
     }
 
-    /// A job an interactive shell starts (job control is on)
-    /// takes the terminal's foreground group, and the shell takes it back
-    /// when the job ends: `ForegroundWatch` sees the program end.
+    /// A job a shell with job control starts takes the terminal's
+    /// foreground group, and the shell takes it back when the job ends:
+    /// `ForegroundWatch` sees the program end. `set -m` turns job control
+    /// on itself: `-i` alone did not on the macOS 26 CI runner (2026-12-04).
     @Test func theForegroundGroupFollowsAJob() async throws {
         var output = Data()
         let pty = try Pty(
-            command: "/bin/sh", arguments: ["-i", "-c", "sleep 0.5; printf back; read line"], environment: [:],
+            command: "/bin/sh", arguments: ["-i", "-c", "set -m; sleep 0.5; printf back; read line"], environment: [:],
             columns: 40, rows: 5, onOutput: { output.append($0) }, onExit: {})
         defer { pty.terminate() }
         var watch = ForegroundWatch(shell: pty.pid)
