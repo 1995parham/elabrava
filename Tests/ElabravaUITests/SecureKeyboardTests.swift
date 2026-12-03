@@ -79,6 +79,30 @@ import Testing
         view.hangUp()
     }
 
+    /// The Return that ends a password reads the modes again a moment
+    /// later, with no output and no poll, and tells the owner.
+    @Test func theReturnAfterAPasswordEndsThePrompt() async throws {
+        let view = TerminalView(settings: .standard, environment: [:])
+        view.pty = try Pty(
+            command: "/bin/zsh", arguments: ["-f", "-c", "read -s line; sleep 5"], environment: [:], columns: 40,
+            rows: 5, onOutput: { _ in }, onExit: {})
+        var told = 0
+        view.onPasswordPrompt = { told += 1 }
+        var deadline = Date.now + 5
+        while !view.checkPasswordPrompt(), Date.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(view.passwordPrompt)
+        // Not a line yet: nothing is read again.
+        view.send("not-a-real-password")
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(view.passwordPrompt)
+        view.send("\r")
+        deadline = Date.now + 2
+        while view.passwordPrompt, Date.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!view.passwordPrompt)
+        #expect(told == 1)
+        view.hangUp()
+    }
+
     @Test func automaticOffLeavesAPromptAlone() async throws {
         var settings = Settings.standard
         settings.security.automatic = false

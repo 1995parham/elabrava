@@ -20,7 +20,7 @@ auto_secure_input = true
 
 ## What each app does
 
-- **The decision.** The app reads the modes of the tab with the keys after each output of that tab and at most every 0.25 seconds while a terminal has the keys, and of any tab for the control socket's `list`.
+- **The decision.** The app reads the modes of the tab with the keys after each output of that tab and at most every 0.25 seconds while a terminal has the keys, of any tab for the control socket's `list`, and of a tab at a prompt a moment after a line goes to it (10 ms and 100 ms on macOS), because the program turns echo back on just after it reads the line and may write nothing.
 - **The mark.** A tab that wants secure input has 🔒 and a space at the front of its title, before the bell's mark and the progress; no other tab has it. When the keys move to another tab, both titles change. `list` gives the same as `secure_input`.
 - **macOS.** The app calls `EnableSecureEventInput` once while the tab with the keys wants it and the app is active, and `DisableSecureEventInput` once when that ends, when the app goes behind and when it quits; never two enables in a row. The menu item is Elabrava › Secure Keyboard Entry, with a check mark.
 - **Linux.** Under Wayland no other client reads the keys, so the decision only shows the mark. Under X11 the app may grab the keyboard (`XGrabKeyboard`, as xterm's Secure Keyboard) while the tab with the keys wants it; to decide when Linux starts.

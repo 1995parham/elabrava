@@ -1,4 +1,5 @@
 import Darwin
+import Foundation
 
 /// Secure keyboard entry: while it is on, macOS gives the keys to this app
 /// only, and no other process can watch them with an event tap. It is on
@@ -61,6 +62,20 @@ public struct SecureInput: Sendable, Equatable {
     /// The app quits: let it go, when it is held.
     public mutating func stop() -> Change? {
         update(wanted: false, appActive: false)
+    }
+
+    /// How long after the line of a password prompt goes to the program
+    /// its modes are read again. The program turns echo back on soon after
+    /// it reads the line (0.3 ms for the `read -s` of zsh and bash, about
+    /// 4 ms for `stty echo`), so a read at once is too early; the poll
+    /// stays the fallback.
+    public static let checksAfterLine: [TimeInterval] = [0.01, 0.1]
+
+    /// Whether input to a password prompt ends its line (Return, or a
+    /// newline that a paste or `ctl send` carries), after which the prompt
+    /// is likely over.
+    public static func endsLine(_ input: Data) -> Bool {
+        input.contains(13) || input.contains(10)
     }
 
     /// A tab's title with the lock in front while it wants secure input.

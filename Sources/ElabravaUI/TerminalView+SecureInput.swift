@@ -22,4 +22,23 @@ extension TerminalView {
         showTitle()
         return true
     }
+
+    /// Input went to the program: a line that ends a password prompt
+    /// brings echo back within milliseconds, so the modes are read again
+    /// then (`SecureInput.checksAfterLine`), and the lock and secure input
+    /// go at once instead of at the next poll (or the next output, in a
+    /// tab behind).
+    func inputSent(_ input: Data) {
+        guard passwordPrompt, SecureInput.endsLine(input) else { return }
+        for delay in SecureInput.checksAfterLine {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated { self?.passwordMayHaveEnded() }
+            }
+        }
+    }
+
+    private func passwordMayHaveEnded() {
+        guard passwordPrompt else { return }
+        if checkPasswordPrompt() { onPasswordPrompt?() }
+    }
 }

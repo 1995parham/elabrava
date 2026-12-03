@@ -29,6 +29,13 @@ import Testing
         #expect(!SecureInput.wanted(manual: false, hasKeys: true, automatic: true, passwordPrompt: false))
     }
 
+    @Test func aLineEndsThePrompt() {
+        #expect(SecureInput.endsLine(Data("secret\r".utf8)))
+        #expect(SecureInput.endsLine(Data("\n".utf8)))
+        #expect(!SecureInput.endsLine(Data("secret".utf8)))
+        #expect(!SecureInput.endsLine(Data()))
+    }
+
     /// One enable at most, each with its disable: the count macOS keeps for
     /// the process never grows past one.
     @Test func theCallsAreBalanced() {

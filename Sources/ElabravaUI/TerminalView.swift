@@ -310,7 +310,9 @@ public final class TerminalView: NSView {
             terminal.scrollToBottom()
             needsDisplay = true
         }
-        pty?.write(Data(text.utf8))
+        let input = Data(text.utf8)
+        pty?.write(input)
+        inputSent(input)
     }
 
     // MARK: For the control socket
