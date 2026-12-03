@@ -57,6 +57,15 @@ import Testing
         #expect(Session.load(from: url) == nil)
         try session.save(to: url)
         #expect(Session.load(from: url) == session)
+        // Titles can hold a command line's words: only the user reads them.
+        let manager = FileManager.default
+        let made = try manager.attributesOfItem(atPath: url.deletingLastPathComponent().path)
+        #expect((made[.posixPermissions] as? NSNumber)?.intValue == 0o700)
+        let file = try manager.attributesOfItem(atPath: url.path)
+        #expect((file[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        try session.save(to: url)
+        let again = try manager.attributesOfItem(atPath: url.path)
+        #expect((again[.posixPermissions] as? NSNumber)?.intValue == 0o600)
     }
 
     @Test func theStateFolderFollowsTheEnvironment() {

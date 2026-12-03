@@ -96,10 +96,15 @@ public struct Session: Codable, Sendable, Equatable {
     }
 
     /// Writes the session to `url` in one step (a reader never sees half a
-    /// file), and makes its folder first.
+    /// file), and makes its folder first. Window titles can hold what a
+    /// command line held, so only the user may read them: a folder this
+    /// makes is 0700, as the control socket's, and the file is 0600.
     public func save(to url: URL) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
         try encoded().write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 
     // MARK: The place
