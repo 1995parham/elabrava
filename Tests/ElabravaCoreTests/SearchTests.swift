@@ -19,6 +19,13 @@ import Testing
         #expect(!Search.isCaseSensitive("سلام 42"))
     }
 
+    @Test func theColoursComeFromTheSearchSection() {
+        let settings = Settings(config: ConfigFile(text: "[search]\nmatch = \"#336699\"\ncurrent = \"red\"\n"))
+        #expect(settings.searchMatch == RGBA(color: RGB(red: 0x33, green: 0x66, blue: 0x99), alpha: 255))
+        #expect(settings.searchCurrent == Settings.defaults.searchCurrent)
+        #expect(settings.refused == ["search.current"])
+    }
+
     @Test func theCountReadsAsTheBarShowsIt() {
         #expect(Search.count(current: 2, total: 12, query: "a") == "3 of 12")
         #expect(Search.count(current: nil, total: 0, query: "a") == "No matches")
@@ -120,5 +127,33 @@ import Testing
         #expect(search.matches.count == 3)
         #expect(search.matches[search.current!] == current)
         #expect(search.count == "3 of 3")
+    }
+
+    @Test func theControlSocketSearches() throws {
+        let call = try Control.parse(#"{"id":1,"method":"search","params":{"tab":2,"text":"سلام","show":true}}"#).get()
+        #expect(call.call == .search(tab: 2, text: "سلام", show: true))
+        #expect(call.call.tab == 2)
+        let plain = try Control.parse(#"{"id":1,"method":"search","params":{"tab":2,"text":"a"}}"#).get()
+        #expect(plain.call == .search(tab: 2, text: "a", show: false))
+        for bad in [
+            #"{"id":1,"method":"search","params":{"tab":2}}"#, #"{"id":1,"method":"search","params":{"tab":2,"text":""}}"#,
+            #"{"id":1,"method":"search","params":{"tab":2,"text":"a","show":"yes"}}"#,
+        ] {
+            guard case .failure(let response) = Control.parse(bad) else {
+                Issue.record("\(bad) parsed")
+                continue
+            }
+            #expect(response.line.contains("bad_request"))
+        }
+        let request = try ControlCommand.request(["search", "tab=1", "text=42", "show=true"]).get()
+        #expect(request.contains(#""text":"42""#) && request.contains(#""show":true"#))
+    }
+
+    @Test func theSearchResultCountsRowsFromTheHistory() {
+        let terminal = terminal((1...6).map { "error \($0)" }.joined(separator: "\r\n"))
+        let result = Control.search("error", matches: terminal.search("error"), history: terminal.historyRows)
+        #expect(result["total"] == 6)
+        #expect(result["history"] == 2)
+        #expect(result["matches"]?.array?.first == ["start": ["row": 5, "column": 0], "end": ["row": 5, "column": 4]])
     }
 }

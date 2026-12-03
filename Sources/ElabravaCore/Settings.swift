@@ -63,6 +63,10 @@ public struct Settings: Sendable, Equatable {
     /// Drawn over the selected cells, under their text.
     public var selection: RGBA
     public var palette: [RGB]
+    /// The find bar's matches (`[search] match`), drawn under their text.
+    public var searchMatch: RGBA
+    /// The match that Return moves from (`[search] current`).
+    public var searchCurrent: RGBA
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -98,13 +102,16 @@ public struct Settings: Sendable, Equatable {
         selection = take("theme.selection", { config.string($0).flatMap(RGBA.init(hex:)) }, else: fallback.selection)
         palette = take(
             "theme.palette", { config.strings($0)?.compactMap(RGB.init(hex:)) }, { $0.count == 16 }, else: fallback.palette)
+        searchMatch = take("search.match", { config.string($0).flatMap(RGBA.init(hex:)) }, else: fallback.searchMatch)
+        searchCurrent = take(
+            "search.current", { config.string($0).flatMap(RGBA.init(hex:)) }, else: fallback.searchCurrent)
         self.refused = refused
     }
 
     private init(
         fontFamily: String, fontSize: Double, padding: Int, scrollback: Int, desktopNotifications: Bool,
         agentSocket: Bool, askAgain: Bool, optionAsAlt: OptionAsAlt, background: RGB, foreground: RGB, cursor: RGB,
-        selection: RGBA, palette: [RGB]
+        selection: RGBA, palette: [RGB], searchMatch: RGBA, searchCurrent: RGBA
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -120,6 +127,8 @@ public struct Settings: Sendable, Equatable {
         self.cursor = cursor
         self.selection = selection
         self.palette = palette
+        self.searchMatch = searchMatch
+        self.searchCurrent = searchCurrent
     }
 
     /// The values a missing or broken key falls back to; the template says
@@ -131,6 +140,7 @@ public struct Settings: Sendable, Equatable {
         palette: [
             "#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5",
             "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee",
-        ].map { RGB(hex: $0)! }
+        ].map { RGB(hex: $0)! },
+        searchMatch: RGBA(hex: "#f2c46d4d")!, searchCurrent: RGBA(hex: "#f2a65ab3")!
     )
 }

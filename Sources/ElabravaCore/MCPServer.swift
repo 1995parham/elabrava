@@ -241,6 +241,18 @@ public struct MCPServer {
             description: "List the open tabs: id, title, columns, rows and the pid of the shell.",
             properties: [:], required: []),
         Tool(
+            name: "elabrava_search", method: "search",
+            description:
+                "Find a text in a tab's history and screen. Gives each match's first and last cell as row and column, the newest first, and `history`, the rows above the screen: `row - history` is the line of elabrava_screen, negative in the history. Case is ignored unless the text has an upper-case letter.",
+            properties: [
+                "tab": tab, "text": ["type": "string", "description": "The text to find."],
+                "show": [
+                    "type": "boolean",
+                    "description":
+                        "Also open the tab's find bar with the text, so the person sees the matches. False by default.",
+                ],
+            ], required: ["tab", "text"]),
+        Tool(
             name: "elabrava_close", method: "close", description: "Close a tab; its shell gets SIGHUP.",
             properties: ["tab": tab], required: ["tab"]),
     ]

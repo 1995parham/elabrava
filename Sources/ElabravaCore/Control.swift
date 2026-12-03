@@ -25,11 +25,15 @@ public enum Control {
         case screen(tab: Int)
         case wait(tab: Int, pattern: Pattern, timeoutMilliseconds: Int)
         case close(tab: Int)
+        /// Every match of `text`; `show` also opens the tab's find bar with it.
+        case search(tab: Int, text: String, show: Bool)
 
         public var tab: Int? {
             switch self {
             case .list, .open: nil
-            case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab): tab
+            case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
+                .search(let tab, _, _):
+                tab
             }
         }
     }
@@ -144,12 +148,21 @@ public enum Control {
             return .wait(tab: try tab(), pattern: pattern, timeoutMilliseconds: timeout)
         case "close":
             return .close(tab: try tab())
+        case "search":
+            guard let text = try string("text"), !text.isEmpty else { throw Failure(.badRequest, "`search` needs `text`.") }
+            var show = false
+            switch params["show"] {
+            case nil, .null?: break
+            case .bool(let flag)?: show = flag
+            default: throw Failure(.badRequest, "`show` is true or false.")
+            }
+            return .search(tab: try tab(), text: text, show: show)
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
     }
 
-    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close"]
+    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "search"]
 
     static var keyNames: String {
         "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")
@@ -218,6 +231,19 @@ public enum Control {
             "lines": .array(screen.lines.map(JSON.string)), "title": .string(title),
             "cursor": screen.cursor.map { ["column": .int($0.column), "row": .int($0.row)] } ?? .null,
             "columns": .int(columns), "rows": .int(rows),
+        ]
+    }
+
+    /// What `search` gives: each match from its first cell to its last, the
+    /// newest first, and the rows of history above the screen. A row counts
+    /// from the oldest row of the history, so `row - history` is the row
+    /// in `screen`'s lines, and a negative one is in the history. Case is
+    /// ignored unless the text has an upper-case letter.
+    public static func search(_ text: String, matches: [SearchMatch], history: Int) -> JSON {
+        func place(_ point: GridPoint) -> JSON { ["row": .int(point.row), "column": .int(point.column)] }
+        return [
+            "text": .string(text), "total": .int(matches.count), "history": .int(history),
+            "matches": .array(matches.map { ["start": place($0.start), "end": place($0.end)] }),
         ]
     }
 
