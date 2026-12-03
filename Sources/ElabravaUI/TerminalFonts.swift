@@ -100,12 +100,33 @@ struct TerminalFonts {
     /// not there; none is expected.
     @discardableResult
     static func register() -> [String] {
-        let urls = Typeface.files.compactMap {
-            Bundle.module.url(forResource: $0, withExtension: nil, subdirectory: "Fonts")
-        }
+        let urls: [URL] =
+            if let folder = fontsFolder(resources: Bundle.main.resourceURL) {
+                Typeface.files.map { folder.appending(path: $0) }
+            } else {
+                // `swift test` and `swift run`: no app around the binary.
+                Typeface.files.compactMap {
+                    Bundle.module.url(forResource: $0, withExtension: nil, subdirectory: "Fonts")
+                }
+            }
         // With the process scope the fonts are there when the call returns.
         CTFontManagerRegisterFontURLs(urls as CFArray, .process, true, nil)
         return ([Typeface.defaultFamily] + Typeface.cascade).filter { !installed($0) }
+    }
+
+    /// The fonts folder of the resource bundle in the app's
+    /// Contents/Resources, where `just app` copies it, or nil. The app does
+    /// not use `Bundle.module` for it: the accessor that SwiftPM generates
+    /// differs between toolchains, and the one on the CI runner looks only
+    /// at the top of the app folder and at the runner's build folder, then
+    /// stops the app (0.2.1 crashed at launch). The bundle keeps the fonts
+    /// in Contents/Resources/Fonts with the command line tools, and in Fonts
+    /// with Xcode's SwiftPM.
+    static func fontsFolder(resources: URL?) -> URL? {
+        guard let bundle = resources?.appending(path: "Elabrava_ElabravaUI.bundle") else { return nil }
+        return [bundle.appending(path: "Contents/Resources/Fonts"), bundle.appending(path: "Fonts")].first {
+            FileManager.default.fileExists(atPath: $0.appending(path: Typeface.files[0]).path)
+        }
     }
 
     /// Whether a font family is there to draw with, the app's own included.

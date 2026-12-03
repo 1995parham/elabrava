@@ -18,6 +18,20 @@ import Testing
         return abs(width - fonts.cell.width) < 0.01
     }()
 
+    @Test func theFontsAreFoundInTheAppsResourcesInBothBundleLayouts() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "elabrava-fonts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(TerminalFonts.fontsFolder(resources: root) == nil)
+        #expect(TerminalFonts.fontsFolder(resources: nil) == nil)
+        for layout in ["Contents/Resources/Fonts", "Fonts"] {
+            let resources = root.appending(path: layout.replacingOccurrences(of: "/", with: "-"))
+            let folder = resources.appending(path: "Elabrava_ElabravaUI.bundle/\(layout)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data().write(to: folder.appending(path: Typeface.files[0]))
+            #expect(TerminalFonts.fontsFolder(resources: resources)?.standardizedFileURL == folder.standardizedFileURL)
+        }
+    }
+
     @Test func everyFileIsInTheResourceBundle() {
         for file in Typeface.files {
             #expect(Bundle.module.url(forResource: file, withExtension: nil, subdirectory: "Fonts") != nil, "\(file)")
