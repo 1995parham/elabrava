@@ -53,11 +53,11 @@ app: vt
         codesign --force --sign "${identity:--}" {{ APP }}
     @echo "{{ APP }} {{ VERSION }}"
 
-# a second copy of the app with a test config in build/try, never your own
+# a second copy of the app with a test config and session in build/try, never your own
 try: app
     mkdir -p build/try/elabrava
     test -f build/try/elabrava/config.toml || {{ APP }}/Contents/MacOS/Elabrava --print-config > build/try/elabrava/config.toml
-    open -n --env XDG_CONFIG_HOME="$PWD/build/try" {{ APP }} --args -ApplePersistenceIgnoreState YES
+    open -n --env XDG_CONFIG_HOME="$PWD/build/try" --env ELABRAVA_STATE="$PWD/build/try/state" {{ APP }} --args -ApplePersistenceIgnoreState YES
 
 # write VERSION, commit it alone, tag it and push: CI builds the release
 release version:

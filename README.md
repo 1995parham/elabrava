@@ -29,12 +29,19 @@ Each terminal is a native macOS tab, and the tab shows the title that the progra
 | ⌘N | A new window |
 | ⌘W | Close the tab |
 | ⇧⌘W | Close the window and all its tabs |
+| ⇧⌘T | Reopen the tab closed last, in its folder and in its window when that window is still open (up to the last 10 tabs) |
 | ⇧⌘] and ⇧⌘[ | The next and the previous tab, round from the last to the first |
 | ⌘1 to ⌘8 | That tab |
 | ⌘9 | The last tab |
 | ⌘↑ and ⌘↓ | The previous and the next prompt in the history (with the shell integration) |
 
 When the last tab of the last window closes, Elabrava quits, unless the quick terminal is on.
+
+## Sessions
+
+When Elabrava quits (⌘Q, a logout, a restart for an update, or `kill`), it saves its windows: where each window is, its tabs in order, each tab's folder and title, and the selected tab. At the next launch it opens them again. Each tab gets a **new shell** in its folder: the programs that ran and their output are not kept. A tab gets its folder from the shell integration (or any shell that reports OSC 7); a folder that is gone, or a tab whose shell reported none, opens in the home folder. A window that was on a screen that is not there now opens in the middle of the main screen. The quick terminal is not saved. `[session] restore = false` turns this off and removes the saved session.
+
+The session is a JSON file, `session.json`, in Elabrava's state folder: `$ELABRAVA_STATE`, else `$XDG_STATE_HOME/elabrava`, else `~/.local/state/elabrava`. A copy started with `-ApplePersistenceIgnoreState YES` (as `just try` does) reads and writes no session unless `ELABRAVA_STATE` names a folder for it, so a test copy never changes your own.
 
 ## Quick terminal
 

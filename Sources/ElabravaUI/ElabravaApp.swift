@@ -13,6 +13,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private var control: ControlServer?
     private var live: LiveConfig?
     private var quick: QuickTerminalController?
+    /// The session across launches and the closed tabs (`ElabravaApp+Session.swift`).
+    var session: SessionKeeper?
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -99,7 +101,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
         live.start()
         startQuickTerminal(settings, makeView: { makeView($0, nil, nil) })
-        guard let (_, window, _) = terminals.open() else { return }
+        let session = startSession(environment: environment, terminals: terminals)
+        self.session = session
+        guard let window = (settings.restoreSession ? session.restore() : nil) ?? terminals.open()?.window else { return }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
 
@@ -108,7 +112,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         // seconds after launch and again on each SIGUSR1 (`kill -USR1 <pid>`).
         if let path = environment["ELABRAVA_SNAPSHOT"], !path.isEmpty {
             let url = URL(filePath: path)
-            let snapshot = { [terminals] in (terminals.frontWindow as? TerminalWindow)?.snapshot(to: url) }
+            // The selected tab of the window in front: a tab behind it has no tab bar.
+            let snapshot = { [terminals] in
+                let front = terminals.frontWindow
+                ((front?.tabGroup?.selectedWindow ?? front) as? TerminalWindow)?.snapshot(to: url)
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { snapshot() }
             signal(SIGUSR1, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
@@ -137,6 +145,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillTerminate(_ notification: Notification) {
+        session?.save(restore: live?.settings.restoreSession ?? true)
         control?.stop()
         quick?.stop()
     }
@@ -224,6 +233,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let shell = NSMenu(title: "Shell")
         shell.addItem(withTitle: "New Tab", action: #selector(newTab(_:)), keyEquivalent: "t")
         shell.addItem(withTitle: "New Window", action: #selector(newWindow(_:)), keyEquivalent: "n")
+        shell.addItem(withTitle: "Reopen Closed Tab", action: #selector(reopenClosedTab(_:)), keyEquivalent: "T")
         shell.addItem(.separator())
         shell.addItem(withTitle: "Close Tab", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         shell.addItem(withTitle: "Close Window", action: #selector(TerminalWindow.closeWindow(_:)), keyEquivalent: "W")
