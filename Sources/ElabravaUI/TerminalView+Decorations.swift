@@ -46,15 +46,19 @@ extension TerminalView {
         }
     }
 
-    /// Draws the glyph of the cell under a block cursor again, in the cell's
-    /// background colour, so that it stays readable on the cursor. Only the
+    /// Draws the glyph of the cell under a block cursor of colour `cursor`
+    /// again, in the cell's background colour or, when that is too close to
+    /// the cursor's, in black or white (`Cell.cursorText`), so that it stays
+    /// readable on the cursor. Only the
     /// part on the cursor is drawn again: a wide character or an icon that
     /// overflows its cell keeps the rest in its own colour. In a
     /// right-to-left run the whole run's line is drawn again, clipped to the
     /// cursor, so the letter keeps its joined shape; `rect` is then the
     /// cell's place on screen (`Bidi.visualColumn`), not its column, and
     /// `left` is the grid's left edge.
-    func drawUnderCursor(_ row: [ElabravaCore.Cell], column: Int, in rect: CGRect, left: CGFloat, on screen: RGB) {
+    func drawUnderCursor(
+        _ row: [ElabravaCore.Cell], column: Int, in rect: CGRect, left: CGFloat, on screen: RGB, cursor: RGB
+    ) {
         guard row.indices.contains(column), !row[column].text.isEmpty, !row[column].invisible,
             let context = NSGraphicsContext.current?.cgContext
         else { return }
@@ -65,10 +69,10 @@ extension TerminalView {
             context.saveGState()
             defer { context.restoreGState() }
             context.clip(to: rect)
-            drawRightToLeft(row, run: run, top: rect.minY, left: left, on: screen, cursor: true)
+            drawRightToLeft(row, run: run, top: rect.minY, left: left, on: screen, cursor: cursor)
             return
         }
-        let color = NSColor(item.cursorText(on: screen))
+        let color = NSColor(item.cursorText(on: screen, cursor: cursor))
         if drawBox(item, in: rect, color: color) { return }
         context.saveGState()
         defer { context.restoreGState() }

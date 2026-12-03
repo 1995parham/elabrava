@@ -133,4 +133,32 @@ import Testing
         #expect(underCursor.contains { distance($0, background) < distance($0, block) })
         #expect(pixels(withCursor, view, column: 3) == pixels(plain, view, column: 3))
     }
+
+    @Test func theCursorTakesTheColourAProgramSets() throws {
+        let view = view("hello\u{1b}]12;#ff0000\u{1b}\\\u{1b}[3D")
+        let red = picture(view, cursor: true, name: "osc12-cursor-red")
+        // The block's corner is above the letter: mostly red, a quarter of
+        // the night sea under it. Not pixel-exact: CI draws at scale 1.
+        let corner = try #require(pixels(red, view, column: 2).first)
+        #expect(corner[0] > 0.6 && corner[1] < 0.2 && corner[2] < 0.3, "\(corner)")
+        // The bar is red too.
+        view.terminal.write("\u{1b}[6 q")
+        let bar = picture(view, cursor: true, name: "osc12-bar-red")
+        #expect(pixels(bar, view, column: 2).contains { $0[0] > 0.8 && $0[1] < 0.2 && $0[2] < 0.2 })
+
+        // OSC 112 gives the theme's colour back.
+        view.terminal.write("\u{1b}[2 q\u{1b}]112\u{1b}\\")
+        let theme = picture(view, cursor: true, name: "osc12-cursor-reset")
+        let back = try #require(pixels(theme, view, column: 2).first)
+        // The orange of Costa Brava Night has green; the red has none.
+        #expect(back[0] > 0.6 && back[1] > 0.4, "\(back)")
+    }
+
+    @Test func aLetterUnderADarkCursorIsDrawnInWhite() throws {
+        // A cursor close to the night sea: the letter in the sea's colour
+        // would not show, so it is white.
+        let view = view("hello\u{1b}]12;#102030\u{1b}\\\u{1b}[3D")
+        let withCursor = picture(view, cursor: true, name: "osc12-cursor-dark")
+        #expect(pixels(withCursor, view, column: 2).contains { $0.allSatisfy { $0 > 0.8 } })
+    }
 }
