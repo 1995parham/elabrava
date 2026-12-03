@@ -92,6 +92,8 @@ public struct Settings: Sendable, Equatable {
     public var quickTerminal = Settings.quickDefaults
     /// What the bell does (`[bell]`).
     public var bell = Settings.bellDefaults
+    /// A program's use of the clipboard and copy on select (`[clipboard]`).
+    public var clipboard = Settings.clipboardDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -147,6 +149,14 @@ public struct Settings: Sendable, Equatable {
             visual: take("bell.visual", config.bool, else: bell.visual),
             sound: take("bell.sound", config.bool, else: bell.sound),
             attention: take("bell.attention", config.bool, else: bell.attention))
+        let clip = fallback.clipboard
+        clipboard = Clipboard.Options(
+            write: take(
+                "clipboard.write", { config.string($0).flatMap(ClipboardAccess.init(rawValue:)) }, { $0 != .ask },
+                else: clip.write),
+            read: take("clipboard.read", { config.string($0).flatMap(ClipboardAccess.init(rawValue:)) }, else: clip.read),
+            copyOnSelect: take("clipboard.copy_on_select", config.bool, else: clip.copyOnSelect),
+            notice: take("clipboard.notice", config.bool, else: clip.notice))
         self.refused = refused
     }
 
@@ -195,4 +205,6 @@ public struct Settings: Sendable, Equatable {
 
     /// `[bell]`'s defaults, as the template writes them.
     static let bellDefaults = BellOptions(visual: true, sound: true, attention: true)
+    /// `[clipboard]`'s defaults, as the template writes them.
+    static let clipboardDefaults = Clipboard.Options(write: .allow, read: .deny, copyOnSelect: false, notice: false)
 }

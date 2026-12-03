@@ -120,6 +120,16 @@ public final class Terminal {
     public var onFolder: ((String?) -> Void)?
     /// A progress report (OSC 9;4; `Terminal+Progress`).
     public var onProgress: ((ProgressReport) -> Void)?
+    /// A program wrote the clipboard and the settings allow it: the text,
+    /// or nil to empty it (`Terminal+Clipboard`).
+    public var onCopy: ((String?) -> Void)?
+    /// The pasteboard's text, for a program's read that the settings allow.
+    public var readPasteboard: (() -> String?)?
+    /// An OSC 52 read waits for the person (`[clipboard] read = "ask"`);
+    /// send `answer` of the request when they decide.
+    public var onClipboardRead: ((Clipboard.ReadRequest) -> Void)?
+    /// The `[clipboard]` settings for a program's requests.
+    public var clipboard = Settings.defaults.clipboard
 
     public private(set) var columns: Int
     public private(set) var rowCount: Int
@@ -142,6 +152,8 @@ public final class Terminal {
     let mouseEvent: GhosttyMouseEvent
     /// The 256 colours of the last `screen()`, for the underline colour.
     private var palette: [RGB] = []
+    /// While a read waits for the person: the library's answer, held back.
+    var heldAnswer: Data?
 
     public init(columns: Int, rows: Int, settings: Settings = .standard) {
         var made: GhosttyTerminal?
@@ -312,6 +324,7 @@ public final class Terminal {
     /// The colours and the history's limit from the settings.
     private func apply(_ settings: Settings) {
         apply(settings.theme)
+        clipboard = settings.clipboard
         // The history: no byte limit (the library's default is one page), so
         // the line limit decides; zero lines keeps none.
         var bytes: UInt = settings.scrollback == 0 ? 0 : .max
@@ -325,7 +338,13 @@ public final class Terminal {
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_USERDATA, Unmanaged.passUnretained(self).toOpaque())
         let reply: GhosttyTerminalWritePtyFn = { _, userdata, data, length in
             guard let userdata, let data else { return }
-            Terminal.from(userdata).onReply?(Data(bytes: data, count: length))
+            let terminal = Terminal.from(userdata)
+            let bytes = Data(bytes: data, count: length)
+            if terminal.heldAnswer != nil {
+                terminal.heldAnswer?.append(bytes)
+            } else {
+                terminal.onReply?(bytes)
+            }
         }
         let title: GhosttyTerminalTitleChangedFn = { _, userdata in
             guard let userdata else { return }
@@ -348,6 +367,7 @@ public final class Terminal {
             terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, unsafeBitCast(notify, to: UnsafeRawPointer.self))
         connectShell()
         connectProgress()
+        connectClipboard()
     }
 
     private static func from(_ userdata: UnsafeMutableRawPointer) -> Terminal {

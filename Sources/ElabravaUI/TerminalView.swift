@@ -48,6 +48,8 @@ public final class TerminalView: NSView {
     var onCommandFinished: ((CommandWatch.Finished) -> Void)?
     /// The program's progress and the bell (`TerminalView+Progress`, `+Bell`).
     var status = TabStatus()
+    /// The pasteboard and a program's read that waits (`TerminalView+Clipboard`).
+    var clipboard = ClipboardState()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -67,6 +69,7 @@ public final class TerminalView: NSView {
         terminal.onBell = { [weak self] in self?.rang() }
         connectShell()
         connectProgress()
+        connectClipboard()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`). The visible rect follows the frame.
         addTrackingArea(
@@ -296,7 +299,7 @@ public final class TerminalView: NSView {
     // MARK: Input
 
     @objc public func paste(_ sender: Any?) {
-        guard let text = NSPasteboard.general.string(forType: .string) else { return }
+        guard let text = clipboard.pasteboard.string(forType: .string) else { return }
         send(text.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r"))
     }
 

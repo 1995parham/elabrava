@@ -102,6 +102,7 @@ extension TerminalView: NSMenuItemValidation {
             return report(terminal.mouse(.release, button: .left, at: location, modifiers: modifiers(of: event)))
         }
         terminal.releaseSelection(at: location)
+        selectionFinished()
         needsDisplay = true
     }
 
@@ -155,8 +156,7 @@ extension TerminalView: NSMenuItemValidation {
 
     @objc public func copy(_ sender: Any?) {
         guard let text = terminal.selectedText, !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        put(text)
     }
 
     @objc public override func selectAll(_ sender: Any?) {

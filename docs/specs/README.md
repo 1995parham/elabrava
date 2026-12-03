@@ -12,5 +12,6 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | Scrolling and selection (wheel deltas into rows, when the wheel goes to the program, Shift-click, copy in logical order) | not written yet; macOS has `Scroll.swift`, `Selection.swift`, `Terminal+Scroll.swift` and `Terminal+Selection.swift` |
 | Find (smart case, matches newest first, across wrapped rows, the count, the control socket's `search`) | not written yet; macOS has `Search.swift` and `Terminal+Search.swift` |
 | [Links](links.md) (which text is a URL, where it ends, lines that wrap, which schemes and file hosts may open) | written; macOS has it, Linux not started |
+| [Clipboard](clipboard.md) (OSC 52 writes and reads, `[clipboard]`, the 1 MiB limit, the answer that waits for the person) | written; macOS has it, Linux not started |
 | Shell integration (the zsh ZDOTDIR folder, OSC 133 and OSC 7, `[shell_integration]`, the notification after `notify_after`) | not written yet; macOS has `ShellIntegration.swift`, `Terminal+Shell.swift` and `Support/shell-integration/zsh` |
 | [Progress and the bell](progress-and-bell.md) (OSC 9;4, when a report goes, the icon's report, the bell's rate limit and mark, the title) | written; macOS has it, Linux not started |
