@@ -8,8 +8,9 @@
 #include <util.h>
 
 pid_t elabrava_spawn(const char *path, char *const argv[], char *const envp[], const char *directory,
-                     unsigned short columns, unsigned short rows, int *parent_fd) {
-    struct winsize size = {.ws_row = rows, .ws_col = columns};
+                     unsigned short columns, unsigned short rows, unsigned short width, unsigned short height,
+                     int *parent_fd) {
+    struct winsize size = {.ws_row = rows, .ws_col = columns, .ws_xpixel = width, .ws_ypixel = height};
     int fd = -1;
     pid_t pid = forkpty(&fd, NULL, NULL, &size);
     if (pid < 0) return -1;

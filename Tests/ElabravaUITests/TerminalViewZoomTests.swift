@@ -23,7 +23,7 @@ import Testing
         #expect(view.frame.size == NSSize(width: 640, height: 400))
         #expect(view.cell.width >= cell.width && view.cell.height > cell.height)
         #expect(view.rows < rows && view.columns <= columns)
-        #expect(view.terminal.cellHeight == Int(view.cell.height))
+        #expect(view.terminal.cellHeight == view.pixelCell.height)
         for _ in 0..<4 { view.zoom(.larger) }
         #expect(view.columns < columns)
     }

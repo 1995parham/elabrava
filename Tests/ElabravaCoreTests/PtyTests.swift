@@ -19,6 +19,20 @@ import Testing
         pty.terminate()
     }
 
+    /// A program that reads the pixels with `TIOCGWINSZ` at once (chafa,
+    /// timg) gets them before the first resize.
+    @Test func thePixelSizeIsSetFromTheStart() throws {
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "sleep 5"], environment: [:], columns: 40, rows: 5, width: 720,
+            height: 190, onOutput: { _ in }, onExit: {})
+        defer { pty.terminate() }
+        let size = pty.size()
+        #expect(size.ws_col == 40 && size.ws_row == 5)
+        #expect(size.ws_xpixel == 720 && size.ws_ypixel == 190)
+        pty.resize(columns: 50, rows: 6, width: 900, height: 228)
+        #expect(pty.size().ws_xpixel == 900 && pty.size().ws_ypixel == 228)
+    }
+
     /// The app ignores SIGTERM and SIGUSR1 to take them through a dispatch
     /// source; the shell must not inherit that.
     @Test func theShellDoesNotIgnoreWhatTheAppIgnores() async throws {
