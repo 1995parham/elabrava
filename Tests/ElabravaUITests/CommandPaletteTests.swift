@@ -201,14 +201,42 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         controller.show(in: view, query: "open config", focus: false)
         #expect(view.commandPalette?.rows.first?.item.id == "palette:open-config")
-        controller.run("palette:show-config")
+        view.closePalette()
+        pick("palette:show-config", in: view)
         #expect(recorder.revealed.map(\.standardizedFileURL.path) == [folder.appending(path: "elabrava").path])
-        controller.run("palette:open-config")
+        pick("palette:open-config", in: view)
         let url = folder.appending(path: "elabrava/config.toml")
         #expect(recorder.opened == [url])
         #expect(try String(contentsOf: url, encoding: .utf8) == ConfigFile.template)
-        controller.run("palette:show-config")
+        pick("palette:show-config", in: view)
         #expect(recorder.revealed.last == url)
+        #expect(controller.history.ids.first == "palette:show-config")
+    }
+
+    /// Opens the palette over `view` and picks the item `id` in it.
+    private func pick(_ id: String, in view: TerminalView) {
+        let palette = controller.show(in: view, focus: false)
+        palette.pick(palette.rows.firstIndex { $0.item.id == id } ?? -1)
+    }
+
+    @Test func eachPaletteRunsItsOwnWindowsActions() {
+        let (first, one) = open()
+        let (_, two) = open()
+        let size = one.fontSize
+        // The person's palette in the first window, then an agent's in the
+        // second: a pick in the first still zooms the first.
+        controller.show(in: one, query: "bigger", focus: true)
+        _ = controller.handle(two, text: "smaller", show: true)
+        first.sendEvent(key(kVK_Return, "\r", in: first))
+        #expect(one.fontSize > size)
+        #expect(two.fontSize == size)
+        #expect(two.commandPalette != nil)
+        // And the other way: a pick in the second, now that the first opened
+        // again, zooms the second.
+        controller.show(in: one, query: "bigger", focus: true)
+        two.commandPalette?.pick(0)
+        #expect(two.fontSize < size)
+        #expect(one.fontSize > size)
     }
 
     @Test func theControlSocketShowsRanksAndCloses() {

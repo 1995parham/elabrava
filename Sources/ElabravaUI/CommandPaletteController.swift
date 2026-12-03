@@ -39,8 +39,6 @@ final class CommandPaletteController {
     /// The main menu it lists; the app's own by default.
     var menu: () -> NSMenu? = { NSApp.mainMenu }
     private(set) var history = PaletteHistory()
-    /// What each item of the open palette does, by its id.
-    private var actions: [String: () -> Void] = [:]
 
     init(terminals: Terminals, configURL: URL) {
         self.terminals = terminals
@@ -63,19 +61,16 @@ final class CommandPaletteController {
         if let open = view.commandPalette {
             return view.showPalette(items: open.items, recent: history.ids, query: query, focus: focus) { _ in }
         }
+        // Each palette keeps its own actions: their targets come from its
+        // view, and another window's palette may be open at the same time.
         let entries = self.entries(for: view)
-        actions = Dictionary(entries.map { ($0.item.id, $0.run) }, uniquingKeysWith: { first, _ in first })
+        let actions = Dictionary(entries.map { ($0.item.id, $0.run) }, uniquingKeysWith: { first, _ in first })
         return view.showPalette(items: entries.map(\.item), recent: history.ids, query: query, focus: focus) {
-            [weak self] item in self?.run(item.id)
+            [weak self] item in
+            guard let action = actions[item.id] else { return }
+            self?.history.use(item.id)
+            action()
         }
-    }
-
-    /// Runs the item `id` of the open palette, and puts it first among the
-    /// recently used.
-    func run(_ id: String) {
-        guard let action = actions[id] else { return }
-        history.use(id)
-        action()
     }
 
     /// The control socket's `palette`: opens (`show` true) or closes (false)
