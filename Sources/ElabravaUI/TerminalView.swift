@@ -131,7 +131,8 @@ public final class TerminalView: NSView {
                     for item in row[run.columns] {
                         text.append(
                             NSAttributedString(
-                                string: item.text.isEmpty ? " " : item.text, attributes: attributes(item, on: screen.background)))
+                                string: item.text.isEmpty ? " " : item.text,
+                                attributes: attributes(item, color: glyphColor(item, on: screen.background))))
                     }
                     let width = text.size().width
                     let left = origin.x + CGFloat(run.columns.lowerBound) * cell.width
@@ -150,9 +151,9 @@ public final class TerminalView: NSView {
                     for x in run.columns where !row[x].text.isEmpty {
                         let item = row[x]
                         let place = CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height)
-                        if drawBox(item, in: place, color: glyphColor(item, on: screen.background)) { continue }
-                        NSAttributedString(string: item.text, attributes: attributes(item, on: screen.background))
-                            .draw(at: place.origin)
+                        let color = glyphColor(item, on: screen.background)
+                        if drawBox(item, in: place, color: color) { continue }
+                        drawGlyph(item, in: place, color: color)
                     }
                 }
             }
@@ -175,8 +176,39 @@ public final class TerminalView: NSView {
     /// The top left of the grid: the padding, below the title bar.
     var gridOrigin: CGPoint { CGPoint(x: CGFloat(settings.padding), y: CGFloat(settings.padding) + titlebarHeight) }
 
-    private func attributes(_ item: ElabravaCore.Cell, on screen: RGB) -> [NSAttributedString.Key: Any] {
-        [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: glyphColor(item, on: screen)]
+    /// The face and the colour of a cell's grapheme. Bold Persian, which
+    /// Vazir Code has no face for, gets a stroke of its own colour.
+    func attributes(_ item: ElabravaCore.Cell, color: NSColor) -> [NSAttributedString.Key: Any] {
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: color,
+        ]
+        if item.bold, fonts.strokesBold(item.text) {
+            attributes[.strokeWidth] = Typeface.boldStroke
+            attributes[.strokeColor] = color
+        }
+        return attributes
+    }
+
+    /// Draws the grapheme of a cell outside a right-to-left run at the
+    /// cell's top left. An icon of the symbols font is fitted to its cells (`Typeface.symbolPlace`):
+    /// the font's cascade shrinks it on macOS 27, and the scale here does
+    /// where the cascade's matrix is ignored (macOS 26).
+    func drawGlyph(_ item: ElabravaCore.Cell, in place: CGRect, color: NSColor) {
+        let text = NSAttributedString(string: item.text, attributes: attributes(item, color: color))
+        guard fonts.drawsSymbol(item.text), let context = NSGraphicsContext.current?.cgContext else {
+            text.draw(at: place.origin)
+            return
+        }
+        // `draw(at:)` puts the baseline one ascent below the point.
+        let baseline = fonts.regular.ascender
+        let icon = Typeface.symbolPlace(
+            width: Double(text.size().width), columns: item.wide ? 2 : 1, cellWidth: Double(cell.width),
+            cellHeight: Double(cell.height), baseline: Double(baseline), em: fonts.symbolEm)
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.translateBy(x: place.minX + CGFloat(icon.offset), y: place.minY + baseline - CGFloat(icon.lift))
+        context.scaleBy(x: CGFloat(icon.scale), y: CGFloat(icon.scale))
+        text.draw(at: CGPoint(x: 0, y: -baseline))
     }
 
     public override func becomeFirstResponder() -> Bool {

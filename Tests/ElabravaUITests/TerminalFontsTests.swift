@@ -8,6 +8,16 @@ import Testing
 @Suite struct TerminalFontsTests {
     init() { TerminalFonts.register() }
 
+    /// Whether Core Text applies the matrix of a font in a cascade: macOS 27
+    /// does, macOS 26 (the CI runner) does not, and the view's scales stand
+    /// in for it there.
+    static let cascadeMatrixApplied: Bool = {
+        TerminalFonts.register()
+        let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
+        let width = NSAttributedString(string: "\u{0627}", attributes: [.font: fonts.regular]).size().width
+        return abs(width - fonts.cell.width) < 0.01
+    }()
+
     @Test func everyFileIsInTheResourceBundle() {
         for file in Typeface.files {
             #expect(Bundle.module.url(forResource: file, withExtension: nil, subdirectory: "Fonts") != nil, "\(file)")
@@ -47,6 +57,46 @@ import Testing
         #expect(
             abs(width * Bidi.fit(width: width, columns: 4, cellWidth: cell) - 4 * cell) < 0.01, "\(width) for cells of \(cell)")
         #expect(width > 2 * cell, "the letters come from Vazir Code, not from a font that draws nothing")
+    }
+
+    @Test func theSymbolsFontDrawsOnlyTheIconsTheFamilyLacks() {
+        let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
+        #expect(fonts.drawsSymbol("\u{F121}"))
+        #expect(fonts.drawsSymbol("\u{F0004}"))
+        // JetBrains Mono's own Powerline branch.
+        #expect(!fonts.drawsSymbol("\u{E0A0}"))
+        #expect(!fonts.drawsSymbol("a"))
+    }
+
+    @Test func boldPersianIsStrokedAndBoldLatinIsNot() {
+        let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
+        #expect(fonts.strokesBold("\u{0633}"))
+        #expect(fonts.strokesBold("\u{06F1}"))
+        #expect(!fonts.strokesBold("a"))
+        #expect(!fonts.strokesBold(" "))
+        #expect(!fonts.strokesBold("\u{F121}"))
+    }
+
+    @Test(.enabled(if: cascadeMatrixApplied)) func italicPersianIsSlantedAndKeepsItsWidth() {
+        let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
+        let text = "\u{0633}\u{0644}\u{0627}\u{0645}"
+        func line(_ font: NSFont) -> CTLine {
+            CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        }
+        let upright = line(fonts.regular)
+        let width = CTLineGetTypographicBounds(upright, nil, nil, nil)
+        for face in [fonts.italic, fonts.boldItalic] {
+            #expect(abs(CTLineGetTypographicBounds(line(face), nil, nil, nil) - width) < 0.01)
+            #expect(CTLineGetImageBounds(line(face), nil).width > CTLineGetImageBounds(upright, nil).width + 1)
+        }
+        #expect(abs(CTLineGetImageBounds(line(fonts.bold), nil).width - CTLineGetImageBounds(upright, nil).width) < 0.01)
+    }
+
+    @Test(.enabled(if: cascadeMatrixApplied)) func iconsShrinkToOneCellInTheCascade() {
+        let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
+        #expect(fonts.symbolEm.advance == 14)
+        let width = NSAttributedString(string: "\u{F121}", attributes: [.font: fonts.regular]).size().width
+        #expect(abs(width - fonts.cell.width) < 0.01)
     }
 
     private func faces(for text: String, in font: NSFont) -> [String] {
