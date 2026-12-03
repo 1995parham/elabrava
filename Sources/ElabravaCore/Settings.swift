@@ -26,6 +26,8 @@ public struct Settings: Sendable, Equatable {
     public var padding: Int
     public var shell: String
     public var desktopNotifications: Bool
+    /// The control socket for agents (`[agent] socket`).
+    public var agentSocket: Bool
     public var background: RGB
     public var foreground: RGB
     public var cursor: RGB
@@ -54,6 +56,7 @@ public struct Settings: Sendable, Equatable {
         let command = take("shell.command", config.string, else: "")
         shell = command.isEmpty ? (environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh") : command
         desktopNotifications = take("notifications.desktop", config.bool, else: fallback.desktopNotifications)
+        agentSocket = take("agent.socket", config.bool, else: fallback.agentSocket)
         background = color("theme.background", else: fallback.background)
         foreground = color("theme.foreground", else: fallback.foreground)
         cursor = color("theme.cursor", else: fallback.cursor)
@@ -63,7 +66,7 @@ public struct Settings: Sendable, Equatable {
     }
 
     private init(
-        fontFamily: String, fontSize: Double, padding: Int, desktopNotifications: Bool,
+        fontFamily: String, fontSize: Double, padding: Int, desktopNotifications: Bool, agentSocket: Bool,
         background: RGB, foreground: RGB, cursor: RGB, palette: [RGB]
     ) {
         self.fontFamily = fontFamily
@@ -71,6 +74,7 @@ public struct Settings: Sendable, Equatable {
         self.padding = padding
         self.shell = "/bin/zsh"
         self.desktopNotifications = desktopNotifications
+        self.agentSocket = agentSocket
         self.background = background
         self.foreground = foreground
         self.cursor = cursor
@@ -80,7 +84,7 @@ public struct Settings: Sendable, Equatable {
     /// The values a missing or broken key falls back to; the template says
     /// the same, and a test holds the two together.
     static let defaults = Settings(
-        fontFamily: Typeface.defaultFamily, fontSize: 14, padding: 12, desktopNotifications: true,
+        fontFamily: Typeface.defaultFamily, fontSize: 14, padding: 12, desktopNotifications: true, agentSocket: true,
         background: RGB(hex: "#0b1a24")!, foreground: RGB(hex: "#e8e1d3")!, cursor: RGB(hex: "#f2a65a")!,
         palette: [
             "#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5",

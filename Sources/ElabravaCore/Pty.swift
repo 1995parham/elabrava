@@ -15,9 +15,11 @@ public final class Pty: @unchecked Sendable {
     private var closed = false
 
     /// Starts `command` as a login shell (`-zsh` as its `argv[0]`) with
-    /// `environment` and the variables a terminal sets.
+    /// `arguments` after it (`-c "make test"`), `environment` and the
+    /// variables a terminal sets.
     public init(
-        command: String, environment: [String: String], directory: String? = nil, columns: Int, rows: Int,
+        command: String, arguments: [String] = [], environment: [String: String], directory: String? = nil, columns: Int,
+        rows: Int,
         onOutput: @escaping @MainActor (Data) -> Void, onExit: @escaping @MainActor () -> Void
     ) throws(Failure) {
         let name = "-" + (command as NSString).lastPathComponent
@@ -26,7 +28,7 @@ public final class Pty: @unchecked Sendable {
         variables["COLORTERM"] = "truecolor"
         variables["TERM_PROGRAM"] = "Elabrava"
         if variables["LANG"] == nil { variables["LANG"] = "en_US.UTF-8" }
-        let argv = [name].map { strdup($0) } + [nil]
+        let argv = ([name] + arguments).map { strdup($0) } + [nil]
         let envp = variables.sorted { $0.key < $1.key }.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer {
             argv.forEach { free($0) }

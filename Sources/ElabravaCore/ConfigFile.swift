@@ -258,6 +258,12 @@ public struct ConfigFile: Sendable, Equatable {
         # notification.
         desktop = true
 
+        [agent]
+        # A control socket, so an agent (Claude Code, a script) can open a
+        # terminal, type in it and read its screen: `Elabrava ctl` and
+        # `Elabrava mcp`. Any program of your user can then drive your shells.
+        socket = true
+
         # The colours: "Costa Brava", sand on a night sea. Each is "#rrggbb".
         [theme]
         background = "#0b1a24"

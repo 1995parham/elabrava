@@ -9,17 +9,25 @@ public final class TerminalView: NSView {
     var onTitle: ((String) -> Void)?
     var onNotification: ((String, String) -> Void)?
     var onExit: (() -> Void)?
+    /// After the program's output reached the screen.
+    var onChange: (() -> Void)?
 
     private let settings: Settings
     private let environment: [String: String]
+    private let command: String?
+    private let directory: String?
     private let terminal: Terminal
     private var pty: Pty?
     private let fonts: TerminalFonts
     private let cell: CGSize
 
-    public init(settings: Settings, environment: [String: String]) {
+    /// A terminal with the shell, or with `command` run by the shell
+    /// (`-c`), in `directory` (the home folder when nil).
+    public init(settings: Settings, environment: [String: String], command: String? = nil, directory: String? = nil) {
         self.settings = settings
         self.environment = environment
+        self.command = command
+        self.directory = directory
         fonts = TerminalFonts(family: settings.fontFamily, size: CGFloat(settings.fontSize))
         cell = fonts.cell
         terminal = Terminal(columns: 80, rows: 24, settings: settings)
@@ -45,11 +53,12 @@ public final class TerminalView: NSView {
         terminal.resize(columns: columns, rows: rows, cellWidth: Int(cell.width), cellHeight: Int(cell.height))
         do {
             pty = try Pty(
-                command: settings.shell, environment: environment,
-                directory: FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
+                command: settings.shell, arguments: command.map { ["-c", $0] } ?? [], environment: environment,
+                directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
                 onOutput: { [weak self] data in
                     self?.terminal.write(data)
                     self?.needsDisplay = true
+                    self?.onChange?()
                 },
                 onExit: { [weak self] in self?.onExit?() })
         } catch {
@@ -156,8 +165,8 @@ public final class TerminalView: NSView {
         }
         // Control and a letter by its place on the Latin layout, so ⌃C still
         // works with a Persian input source.
-        if flags.contains(.control), let letter = Self.letters[Int(event.keyCode)] {
-            return send(String(UnicodeScalar(letter.asciiValue! & 0x1f)))
+        if flags.contains(.control), let letter = Self.letters[Int(event.keyCode)], let control = Key.control(letter) {
+            return send(control)
         }
         if let characters = event.characters, !characters.isEmpty { send(characters) }
     }
@@ -167,19 +176,32 @@ public final class TerminalView: NSView {
         send(text.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r"))
     }
 
-    private func send(_ text: String) {
+    /// Text as typed: the program reads it as its input.
+    func send(_ text: String) {
         pty?.write(Data(text.utf8))
     }
 
-    /// The keys that send an escape sequence, by key code. The libghostty-vt
-    /// key encoder replaces this table when the modes and the kitty keyboard
-    /// protocol come.
+    // MARK: For the control socket
+
+    var screen: Screen { terminal.screen() }
+    var title: String { terminal.title }
+    var columns: Int { terminal.columns }
+    var rows: Int { terminal.rowCount }
+    var pid: Int32? { pty?.pid }
+
+    /// Hangs up on the program, as when the window closes.
+    func hangUp() {
+        pty?.terminate()
+    }
+
+    /// The keys that send an escape sequence, by key code; the sequences are
+    /// the core's `Key` table, which the control socket's `keys` also uses.
     private static let special: [Int: String] = [
-        kVK_Return: "\r", kVK_ANSI_KeypadEnter: "\r", kVK_Delete: "\u{7f}", kVK_Tab: "\t", kVK_Escape: "\u{1b}",
-        kVK_LeftArrow: "\u{1b}[D", kVK_RightArrow: "\u{1b}[C", kVK_DownArrow: "\u{1b}[B", kVK_UpArrow: "\u{1b}[A",
-        kVK_Home: "\u{1b}[H", kVK_End: "\u{1b}[F", kVK_PageUp: "\u{1b}[5~", kVK_PageDown: "\u{1b}[6~",
-        kVK_ForwardDelete: "\u{1b}[3~",
-    ]
+        kVK_Return: Key.enter, kVK_ANSI_KeypadEnter: Key.enter, kVK_Delete: Key.backspace, kVK_Tab: Key.tab,
+        kVK_Escape: Key.escape, kVK_LeftArrow: Key.left, kVK_RightArrow: Key.right, kVK_DownArrow: Key.down,
+        kVK_UpArrow: Key.up, kVK_Home: Key.home, kVK_End: Key.end, kVK_PageUp: Key.pageUp, kVK_PageDown: Key.pageDown,
+        kVK_ForwardDelete: Key.delete,
+    ].mapValues(\.sequence)
 
     private static let letters: [Int: Character] = [
         kVK_ANSI_A: "a", kVK_ANSI_B: "b", kVK_ANSI_C: "c", kVK_ANSI_D: "d", kVK_ANSI_E: "e", kVK_ANSI_F: "f",
