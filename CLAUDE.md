@@ -25,8 +25,8 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
-Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt (its scrolling and selection in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes
-Sources/ElabravaUI/    AppKit: the app delegate, the terminal window (a native tab), the terminal view, the fonts, the notifier
+Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt (its scrolling, selection and search in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes
+Sources/ElabravaUI/    AppKit: the app delegate, the terminal window (a native tab), the terminal view, the find bar, the fonts, the notifier
 Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
 Tests/ElabravaCoreTests/  swift-testing
@@ -106,6 +106,13 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **The core does the work** (`Terminal+Scroll.swift`, `Terminal+Selection.swift`, the pure `ScrollAccumulator`, `SelectionRange` and `GridGeometry`); `TerminalView+Pointer.swift` only turns events into calls. A wheel goes to a program with mouse tracking through the mouse encoder, to a program on the alternate screen with mode 1007 as arrows through the key encoder, else to the viewport. A move with no button (`mouseMoved`, from a tracking area active in the key window) goes through `Terminal.hover`, which clears the event's button and leaves the choice to the encoder: it writes a motion only in any-event tracking (1003), only when the cell changes (`TRACK_LAST_CELL`; every move with SGR-Pixels), and nothing for a place outside the grid, so the view needs no `mouseExited`.
 - **`CGEvent.postToPid` reaches the app with keys but not with the mouse or the wheel** (tried on 2026-12-03, with and without the app active), and a menu key equivalent (⌘A, ⌘C) needs the app active. So the mouse path is tested with `NSEvent`s made in `TerminalViewPointerTests`, and a real run checks the keys, Select All, Copy and the drawing.
 
+## Find
+
+- **The search is libghostty-vt's** (`search.h`), driven by `TerminalSearch` (core, `Terminal+Search.swift`): it covers the history and the screen of the active screen, matches across a row that wrapped, and orders the matches newest first (from the bottom up), which is the order of "3 of 12" and of the control socket's `search`. `ghostty_search_run` runs it to the end; the find bar runs it again 100 ms after output, once per burst.
+- **The library compares ASCII letters in either case and every other byte exactly.** Smart case is ours: a query with an upper-case letter keeps only the matches whose text, read with the formatter (unwrap on, trim off), is the query. So a lower-case "é" does not find "É".
+- **A match from the library is a snapshot** that the next change of the terminal makes stale, so `TerminalSearch` turns it into `GridPoint`s of the whole screen at once. Next and previous are its own, not `ghostty_search_select_next`, because smart case can drop matches; it scrolls with `GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW` (`Search.reveal`).
+- **`FindBar`** (UI) is a subview of the `TerminalView` at its top right (`TerminalView+Find.swift`), not a sheet. The view draws the highlights under the text, mirrored in a right-to-left run with `Bidi.visualColumns`, as the selection. Return, Shift-Return and Escape come to the field's delegate as `insertNewline:` and `cancelOperation:`; ⌘G and ⇧⌘G are Edit menu items that reach the view through the responder chain. The control socket's `search` with `show` opens the bar without making it first responder.
+
 ## Folder access
 
 - **A program in a tab reads Desktop, Documents and Downloads with Elabrava's permission** (macOS makes the app the responsible process of its children), so the app's own read of a folder tells what the program gets.
@@ -128,6 +135,7 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 - Desktop notifications in the built app (the tests prove only that OSC 9 and OSC 777 reach `onNotification`).
 - The macOS permission prompts that the usage descriptions in `Info.plist` allow.
+- The find bar's keys in the built app (⌘F, typing, Return, ⇧⌘G, Escape): `TerminalViewFindTests` calls the bar's methods, and a real run opened the bar through the control socket's `search` with `show`.
 - The block cursor in the built app: it is drawn only in the key window, and agents must not bring the window to the front, so `TerminalViewCursorTests` draws it into a bitmap with `drawsCursor` set.
 - The mouse and the wheel in the built app with real events, mouse motion with no button for any-event tracking (mode 1003) included: the tests send made `NSEvent`s to the view, and a real run only shows that nothing arrives without input.
 - Input methods that compose more than one character (Japanese, Chinese, Korean) in the window; dead keys are tried (Option-E then E gives é), and the encoder's modes are tried with `cat -v` and vim.
