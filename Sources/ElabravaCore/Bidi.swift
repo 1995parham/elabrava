@@ -14,6 +14,16 @@ public enum Bidi {
     /// or the second half of a wide character). A right-to-left run starts
     /// and ends with a right-to-left letter; the spaces and the neutral
     /// characters between two such letters belong to it, as in "سلام دنیا".
+    /// The horizontal scale that fits a right-to-left line of `width` into
+    /// `columns` cells: below 1 when the line is wider, else 1. The fonts
+    /// fit Persian letters to the cell already, but macOS 26 draws them
+    /// wider (seen in CI), and a run must not cover the cells on its left.
+    public static func fit(width: Double, columns: Int, cellWidth: Double) -> Double {
+        let room = Double(columns) * cellWidth
+        guard width > room, width > 0 else { return 1 }
+        return room / width
+    }
+
     public static func runs(_ cells: [String]) -> [Run] {
         let strong = cells.map(direction)
         var runs: [Run] = []
