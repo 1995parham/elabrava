@@ -101,6 +101,9 @@ public struct Settings: Sendable, Equatable {
     public var restoreSession = true
     /// The kitty graphics protocol (`[images]`).
     public var images = Settings.imageDefaults
+    /// A key typed into the terminal hides the pointer until the mouse
+    /// moves (`[mouse] hide_while_typing`).
+    public var hideWhileTyping = true
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -171,6 +174,7 @@ public struct Settings: Sendable, Equatable {
             enabled: take("images.enabled", config.bool, else: pictures.enabled),
             memoryLimit: take(
                 "images.memory_limit", config.int, { ImageOptions.memoryLimits.contains($0) }, else: pictures.memoryLimit))
+        hideWhileTyping = take("mouse.hide_while_typing", config.bool, else: fallback.hideWhileTyping)
         self.refused = refused
     }
 

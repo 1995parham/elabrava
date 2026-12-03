@@ -44,6 +44,8 @@ import Testing
         #expect(Settings.defaults.links)
         #expect(!Settings(config: ConfigFile(text: "[session]\nrestore = false\n")).restoreSession)
         #expect(Settings.defaults.restoreSession)
+        #expect(!Settings(config: ConfigFile(text: "[mouse]\nhide_while_typing = false\n")).hideWhileTyping)
+        #expect(Settings.defaults.hideWhileTyping)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))
         #expect(settings.refused.isEmpty)
     }

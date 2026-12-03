@@ -61,6 +61,8 @@ public final class TerminalView: NSView {
     let commandLog = CommandLog()
     /// A redraw for an image's next animation frame is on its way (`TerminalView+Images`).
     var imageRedrawPending = false
+    /// The pointer's shape and its hiding while typing (`TerminalView+PointerShape`).
+    var pointerShapes = PointerShapeState()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -83,9 +85,11 @@ public final class TerminalView: NSView {
         connectProgress()
         connectClipboard()
         // Mouse motion with no button held, for a program that asked for
-        // every motion (`mouseMoved`). The visible rect follows the frame.
+        // every motion (`mouseMoved`), and the pointer's shape
+        // (`cursorUpdate`). The visible rect follows the frame.
         addTrackingArea(
-            NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+            NSTrackingArea(
+                rect: .zero, options: [.mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
     @available(*, unavailable)
@@ -112,6 +116,8 @@ public final class TerminalView: NSView {
                     findBar?.terminalChanged()
                     // The output may have moved the link under the pointer.
                     if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
+                    // A program may have asked for another pointer (OSC 22).
+                    updatePointer()
                     onChange?()
                     if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
                 },

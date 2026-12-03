@@ -338,6 +338,12 @@ public struct ConfigFile: Sendable, Equatable {
         # text. Only http, https and mailto open; a file on this Mac shows in
         # the Finder. false turns off the underline and the click.
         enabled = true
+
+        [mouse]
+        # Hide the pointer while you type in a terminal; it shows again when
+        # the mouse moves.
+        hide_while_typing = true
+
         [shell_integration]
         # Start zsh with Elabrava's hooks, with no change to your own files:
         # zsh then tells the terminal its folder (a new tab opens there, and

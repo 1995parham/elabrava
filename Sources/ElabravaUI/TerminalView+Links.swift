@@ -30,9 +30,9 @@ struct LinkState {
 }
 
 /// Links: while ⌘ is held, the link under the pointer gets an underline and
-/// the pointing hand, and an OSC 8 link whose text is not its target shows
-/// the target as a tooltip; ⌘-click opens it. The core finds the links and
-/// says what may open (`Links`).
+/// the pointing hand (`updatePointer`), and an OSC 8 link whose text is not
+/// its target shows the target as a tooltip; ⌘-click opens it. The core
+/// finds the links and says what may open (`Links`).
 extension TerminalView {
     /// The pointer is at `location` (nil: where it last was) with `flags`
     /// held: the link under it is hovered when ⌘ is one of them.
@@ -44,7 +44,7 @@ extension TerminalView {
         guard link != links.hovered else { return }
         links.hovered = link
         toolTip = link?.hiddenTarget
-        (link == nil ? NSCursor.arrow : NSCursor.pointingHand).set()
+        updatePointer()
         needsDisplay = true
     }
 

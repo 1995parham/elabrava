@@ -13,6 +13,7 @@ extension TerminalView {
         if mods.contains(.command) { return super.keyDown(with: event) }
         // Shift-Page Up and Down move through the scrollback on the primary screen.
         if scrollKey(event) { return }
+        hidePointerWhileTyping()
 
         // An Option key that is Alt: the layout looks the key up without
         // Option, so Option-B is Alt and "b", not "∫".
