@@ -280,6 +280,17 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
         window.addItem(withTitle: "Show Previous Tab", action: #selector(NSWindow.selectPreviousTab(_:)), keyEquivalent: "{")
         window.addItem(withTitle: "Show Next Tab", action: #selector(NSWindow.selectNextTab(_:)), keyEquivalent: "}")
+        // ⌘← and ⌘→ too, as in Ghostty's binding of previous_tab and
+        // next_tab: hidden items whose keys still work.
+        for (title, action, arrow) in [
+            ("Show Previous Tab", #selector(NSWindow.selectPreviousTab(_:)), NSLeftArrowFunctionKey),
+            ("Show Next Tab", #selector(NSWindow.selectNextTab(_:)), NSRightArrowFunctionKey),
+        ] {
+            let item = window.addItem(withTitle: title, action: action, keyEquivalent: String(UnicodeScalar(arrow)!))
+            item.keyEquivalentModifierMask = .command
+            item.isHidden = true
+            item.allowsKeyEquivalentWhenHidden = true
+        }
         for submenu in [app, shell, edit, view, window] {
             let item = NSMenuItem()
             item.submenu = submenu

@@ -30,7 +30,7 @@ Each terminal is a native macOS tab, and the tab shows the title that the progra
 | ⌘W | Close the tab |
 | ⇧⌘W | Close the window and all its tabs |
 | ⇧⌘T | Reopen the tab closed last, in its folder and in its window when that window is still open (up to the last 10 tabs) |
-| ⇧⌘] and ⇧⌘[ | The next and the previous tab, round from the last to the first |
+| ⇧⌘] and ⇧⌘[, or ⌘→ and ⌘← | The next and the previous tab, round from the last to the first |
 | ⌘1 to ⌘8 | That tab |
 | ⌘9 | The last tab |
 | ⌘↑ and ⌘↓ | The previous and the next prompt in the history (with the shell integration) |
