@@ -1,0 +1,226 @@
+import AppKit
+import Carbon.HIToolbox
+import ElabravaCore
+import Foundation
+import Testing
+
+@testable import ElabravaUI
+
+/// The command palette with made events and direct calls: its windows are
+/// never ordered in, so nothing shows on the screen and no key is taken.
+@MainActor @Suite struct CommandPaletteTests {
+    /// Records what the palette's own actions would open.
+    final class Recorder: PaletteOpening {
+        var opened: [URL] = []
+        var revealed: [URL] = []
+        func open(_ url: URL) { opened.append(url) }
+        func reveal(_ url: URL) { revealed.append(url) }
+    }
+
+    let terminals = Terminals()
+    let controller: CommandPaletteController
+    let recorder = Recorder()
+    let folder: URL
+
+    init() {
+        _ = NSApplication.shared
+        TerminalFonts.register()
+        folder = FileManager.default.temporaryDirectory.appending(path: "elabrava-palette-\(UUID().uuidString)")
+        controller = CommandPaletteController(terminals: terminals, configURL: folder.appending(path: "elabrava/config.toml"))
+        controller.opener = recorder
+        let menu = ElabravaApp.menu()
+        controller.menu = { menu }
+        terminals.makeWindow = { _, _, _ in
+            let view = TerminalView(settings: .standard, environment: [:])
+            let window = TerminalWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 720, height: 480), styleMask: [.titled, .closable, .resizable],
+                backing: .buffered, defer: true)
+            window.setTerminal(view, settings: .standard)
+            window.makeFirstResponder(view)
+            return (window, view)
+        }
+    }
+
+    private func open(title: String? = nil) -> (NSWindow, TerminalView) {
+        let (_, window, view) = terminals.open()!
+        if let title { view.terminal.write("\u{1b}]2;\(title)\u{07}") }
+        return (window, view)
+    }
+
+    private func key(_ code: Int, _ characters: String, flags: NSEvent.ModifierFlags = [], in window: NSWindow) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 1, windowNumber: window.windowNumber,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+            keyCode: UInt16(code))!
+    }
+
+    private func type(_ text: String, in window: NSWindow) {
+        for character in text { window.sendEvent(key(0, String(character), in: window)) }
+    }
+
+    @Test func shiftCommandPIsTheOnlyItemOnItsKeys() {
+        let items = Self.items(ElabravaApp.menu())
+        let palette = items.filter {
+            $0.keyEquivalent.lowercased() == "p" && $0.keyEquivalentModifierMask.contains(.command)
+                && ($0.keyEquivalent == "P" || $0.keyEquivalentModifierMask.contains(.shift))
+        }
+        #expect(palette.map(\.title) == ["Command Palette…"])
+        #expect(palette.first?.action == #selector(ElabravaApp.showCommandPalette(_:)))
+    }
+
+    private static func items(_ menu: NSMenu) -> [NSMenuItem] {
+        menu.items.flatMap { $0.submenu.map(items) ?? [$0] }
+    }
+
+    @Test func itListsTheEnabledMenuItemsTheTabsAndItsOwn() {
+        let (_, view) = open(title: "vim")
+        _ = open(title: "سلام دنیا")
+        let items = controller.entries(for: view).map(\.item)
+        let titles = items.map(\.title)
+        let bigger = items.first { $0.title == "Bigger" }
+        #expect(bigger?.shortcut == "⌘+")
+        #expect(bigger?.detail == "View")
+        #expect(titles.filter { $0 == "Bigger" }.count == 1)
+        #expect(items.first { $0.title == "Close Window" }?.shortcut == "⇧⌘W")
+        #expect(titles.contains("Select All"))
+        // Find Next is off while the find bar is closed; hidden ⌘1 to ⌘9 and
+        // the palette itself are left out.
+        #expect(!titles.contains("Find Next"))
+        #expect(!titles.contains { $0.hasPrefix("Select Tab") })
+        #expect(!titles.contains("Command Palette…"))
+        #expect(titles.contains("Go to Tab: vim"))
+        #expect(titles.contains("Go to Tab: سلام دنیا"))
+        #expect(titles.contains("Open Config File"))
+        #expect(titles.contains("Show Config Folder"))
+        // With the find bar open, Find Next is there.
+        view.terminal.write("costa brava")
+        view.showFind("costa")
+        #expect(controller.entries(for: view).map(\.item.title).contains("Find Next"))
+    }
+
+    @Test func typingFiltersAndReturnRunsAndGivesTheKeysBack() {
+        let (window, view) = open()
+        controller.toggle(in: view)
+        let palette = try! #require(view.commandPalette)
+        #expect(window.firstResponder === palette.field.currentEditor())
+        type("zoom in", in: window)
+        #expect(palette.field.stringValue == "zoom in")
+        #expect(palette.rows.first?.item.title == "Bigger")
+        let size = view.fontSize
+        window.sendEvent(key(kVK_Return, "\r", in: window))
+        #expect(view.commandPalette == nil)
+        #expect(view.fontSize > size)
+        #expect(window.firstResponder === view)
+        // The next opening shows the last used first.
+        controller.toggle(in: view)
+        #expect(view.commandPalette?.rows.first?.item.title == "Bigger")
+    }
+
+    @Test func arrowsMoveRoundAndEscapeCloses() {
+        let (window, view) = open()
+        controller.show(in: view, focus: true)
+        let palette = try! #require(view.commandPalette)
+        #expect(palette.selected == 0)
+        window.sendEvent(key(kVK_DownArrow, "\u{F701}", flags: [.numericPad, .function], in: window))
+        window.sendEvent(key(kVK_DownArrow, "\u{F701}", flags: [.numericPad, .function], in: window))
+        #expect(palette.selected == 2)
+        window.sendEvent(key(kVK_UpArrow, "\u{F700}", flags: [.numericPad, .function], in: window))
+        #expect(palette.selected == 1)
+        for _ in 0..<2 { window.sendEvent(key(kVK_UpArrow, "\u{F700}", flags: [.numericPad, .function], in: window)) }
+        #expect(palette.selected == palette.rows.count - 1)
+        window.sendEvent(key(kVK_Escape, "\u{1b}", in: window))
+        #expect(view.commandPalette == nil)
+        #expect(window.firstResponder === view)
+        // The terminal has the keys again: a letter goes to the program,
+        // not to a field that is gone.
+        #expect(!(window.firstResponder is NSTextView))
+    }
+
+    @Test func aClickRunsTheLineUnderIt() {
+        let (window, view) = open()
+        controller.show(in: view, query: "smaller", focus: true)
+        let palette = try! #require(view.commandPalette)
+        palette.layoutSubtreeIfNeeded()
+        let size = view.fontSize
+        let rect = palette.table.rect(ofRow: 0)
+        let point = palette.table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+        let event = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        palette.table.mouseDown(with: event)
+        #expect(view.commandPalette == nil)
+        #expect(view.fontSize < size)
+        #expect(window.firstResponder === view)
+    }
+
+    @Test func aClickBesideTheListStaysOnThePalette() {
+        let (_, view) = open()
+        view.terminal.write("costa brava")
+        view.terminal.selectAll()
+        controller.show(in: view, focus: true)
+        let palette = try! #require(view.commandPalette)
+        let event = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 1, windowNumber: 0, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1)!
+        palette.mouseDown(with: event)
+        palette.mouseUp(with: event)
+        #expect(view.terminal.selectedText == "costa brava")
+        #expect(view.commandPalette != nil)
+    }
+
+    @Test func aPersianTabIsFoundAndHighlightedOnItsLetters() {
+        let (_, view) = open(title: "vim")
+        _ = open(title: "سلام دنیا")
+        controller.show(in: view, query: "دنیا", focus: false)
+        let palette = try! #require(view.commandPalette)
+        let row = try! #require(palette.rows.first)
+        #expect(row.item.title == "Go to Tab: سلام دنیا")
+        let cell = try! #require(palette.table.view(atColumn: 0, row: 0, makeIfNecessary: true) as? PaletteCell)
+        let title = cell.title.attributedStringValue
+        let range = (title.string as NSString).range(of: "دنیا")
+        var effective = NSRange()
+        let color = title.attribute(.foregroundColor, at: range.location, effectiveRange: &effective) as? NSColor
+        #expect(effective == range)
+        #expect(color == NSColor(Settings.standard.cursor))
+        // The control socket's `palette` did not take the keys.
+        #expect(view.window?.firstResponder === view)
+    }
+
+    @Test func goToTabSelectsThatTab() {
+        let (first, view) = open(title: "uno")
+        let (second, _) = open(title: "dos")
+        second.addTabbedWindow(first, ordered: .above)
+        controller.show(in: view, query: "dos", focus: true)
+        #expect(view.commandPalette?.rows.first?.item.id == "tab:2")
+        #expect(view.commandPalette?.perform(#selector(NSResponder.insertNewline(_:))) == true)
+        #expect(first.tabGroup?.selectedWindow === second)
+    }
+
+    @Test func openConfigFileWritesTheTemplateFirst() throws {
+        let (_, view) = open()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        controller.show(in: view, query: "open config", focus: false)
+        #expect(view.commandPalette?.rows.first?.item.id == "palette:open-config")
+        controller.run("palette:show-config")
+        #expect(recorder.revealed.map(\.standardizedFileURL.path) == [folder.appending(path: "elabrava").path])
+        controller.run("palette:open-config")
+        let url = folder.appending(path: "elabrava/config.toml")
+        #expect(recorder.opened == [url])
+        #expect(try String(contentsOf: url, encoding: .utf8) == ConfigFile.template)
+        controller.run("palette:show-config")
+        #expect(recorder.revealed.last == url)
+    }
+
+    @Test func theControlSocketShowsRanksAndCloses() {
+        let (_, view) = open()
+        let shown = controller.handle(view, text: "smaller", show: true)
+        #expect(shown["open"] == true)
+        #expect(shown["items"]?.array?.first?["title"] == "Smaller")
+        #expect(view.commandPalette?.field.stringValue == "smaller")
+        #expect(view.window?.firstResponder === view)
+        let closed = controller.handle(view, text: "actual", show: false)
+        #expect(closed["open"] == false)
+        #expect(closed["items"]?.array?.first?["title"] == "Actual Size")
+        #expect(view.commandPalette == nil)
+    }
+}

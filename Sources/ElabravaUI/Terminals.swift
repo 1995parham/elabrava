@@ -35,6 +35,8 @@ final class Terminals {
     var reload: (() -> ConfigState.Change)?
     /// The control socket's `quick`; the app delegate sets it.
     var onQuick: ((QuickTerminal.Action) -> Result<JSON, Control.Failure>)?
+    /// The control socket's `palette` in a tab's window; the app delegate sets it.
+    var onPalette: ((TerminalView, String, Bool?) -> JSON)?
 
     private var entries: [Int: Entry] = [:]
     private var waiters: [Int: [Waiter]] = [:]
@@ -71,6 +73,11 @@ final class Terminals {
 
     /// Every open terminal and its window.
     var all: [(window: NSWindow, view: TerminalView)] { entries.values.map { ($0.window, $0.view) } }
+
+    /// Every open terminal by its tab id, in the order they opened.
+    var tabs: [(id: Int, window: NSWindow, view: TerminalView)] {
+        entries.keys.sorted().map { ($0, entries[$0]!.window, entries[$0]!.view) }
+    }
 
     /// The terminal window in front: the key window, else the main window,
     /// else the frontmost one on the screen. Never the quick terminal's
@@ -161,6 +168,11 @@ final class Terminals {
             case .failure(let failure): reply(Control.Response(id: id, error: failure))
             case nil: fail(.badRequest, "Elabrava has no quick terminal now.")
             }
+        case .palette(let tab, let text, let show):
+            guard let result = onPalette?(entries[tab]!.view, text, show) else {
+                return fail(.badRequest, "Elabrava has no command palette now.")
+            }
+            answer(result)
         }
     }
 

@@ -1,0 +1,311 @@
+import AppKit
+import ElabravaCore
+
+/// The command palette (⇧⌘P): a search field over a list of the menu's
+/// actions, the open tabs and a few actions of its own, at the top of a
+/// terminal view. The ranking is the core's `Palette`; the palette only
+/// turns keys and clicks into its calls. Up and Down move, Return runs the
+/// selected line, a click runs the line under it, Escape closes.
+@MainActor
+final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    let field = NSTextField()
+    let table = PaletteTable()
+    let empty = NSTextField(labelWithString: "No matches")
+    private let scroll = NSScrollView()
+    private(set) var items: [PaletteItem]
+    private let recent: [String]
+    /// The lines the field's text finds, best first.
+    private(set) var rows: [Palette.Row] = []
+    private let colors: Colors
+    /// A line was picked: the palette closes first, then it runs.
+    var onPick: ((PaletteItem) -> Void)?
+    /// Escape, or the window lost the keys.
+    var onClose: (() -> Void)?
+    private var resignObserver: NSObjectProtocol?
+
+    static let width: CGFloat = 560
+    static let rowHeight: CGFloat = 28
+    /// The most lines it shows; more scroll.
+    static let visibleRows = 10
+    static let header: CGFloat = 44
+    static let inset: CGFloat = 6
+
+    struct Colors {
+        let text: NSColor
+        let dim: NSColor
+        let match: NSColor
+        let selection: NSColor
+    }
+
+    init(items: [PaletteItem], recent: [String], settings: Settings) {
+        self.items = items
+        self.recent = recent
+        colors = Colors(
+            text: NSColor(settings.foreground), dim: NSColor(settings.foreground).withAlphaComponent(0.55),
+            match: NSColor(settings.cursor),
+            selection: NSColor(settings.selection.color).withAlphaComponent(CGFloat(settings.selection.alpha) / 255))
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.header))
+        wantsLayer = true
+        layer?.backgroundColor = NSColor(settings.palette[0]).cgColor
+        layer?.borderColor = NSColor(settings.palette[8]).cgColor
+        layer?.borderWidth = 1
+        layer?.cornerRadius = 9
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.35
+        layer?.shadowRadius = 12
+        layer?.shadowOffset = CGSize(width: 0, height: -4)
+
+        field.placeholderString = "Search actions and tabs"
+        field.bezelStyle = .roundedBezel
+        field.font = .systemFont(ofSize: 15)
+        field.delegate = self
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.rowHeight = Self.rowHeight
+        table.intercellSpacing = .zero
+        table.backgroundColor = .clear
+        table.style = .plain
+        table.selectionHighlightStyle = .regular
+        // The field keeps the keys; the list only shows and takes clicks.
+        table.refusesFirstResponder = true
+        table.dataSource = self
+        table.delegate = self
+        table.onClick = { [weak self] row in self?.pick(row) }
+        scroll.documentView = table
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        empty.textColor = colors.dim
+        empty.isHidden = true
+        for item in [field, scroll, empty] { addSubview(item) }
+        filter("")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var isFlipped: Bool { true }
+
+    // A click on the palette outside its list stays on it: in the terminal
+    // view under it, it would take the keys and reach the program.
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {}
+    override func rightMouseDown(with event: NSEvent) {}
+    override func rightMouseDragged(with event: NSEvent) {}
+    override func rightMouseUp(with event: NSEvent) {}
+    override func otherMouseDown(with event: NSEvent) {}
+    override func otherMouseDragged(with event: NSEvent) {}
+    override func otherMouseUp(with event: NSEvent) {}
+
+    /// The window it is in lost the keys (another tab, another app): the
+    /// palette closes, as Spotlight does.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        resignObserver = nil
+        guard let window else { return }
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.onClose?() } }
+    }
+
+    /// The height for the lines it shows now.
+    var preferredHeight: CGFloat {
+        let lines = rows.isEmpty ? 1 : min(rows.count, Self.visibleRows)
+        return Self.header + CGFloat(lines) * Self.rowHeight + Self.inset
+    }
+
+    override func layout() {
+        super.layout()
+        field.frame = NSRect(x: 10, y: 9, width: bounds.width - 20, height: 26)
+        scroll.frame = NSRect(
+            x: Self.inset, y: Self.header, width: bounds.width - 2 * Self.inset,
+            height: max(bounds.height - Self.header - Self.inset, 0))
+        table.tableColumns.first?.width = scroll.contentSize.width
+        empty.frame = NSRect(x: 18, y: Self.header + 5, width: bounds.width - 36, height: 18)
+    }
+
+    // MARK: The list
+
+    /// Shows the lines that `query` finds, the best one selected.
+    func filter(_ query: String) {
+        if field.stringValue != query { field.stringValue = query }
+        rows = Palette.rank(items, query: query, recent: recent)
+        table.reloadData()
+        empty.isHidden = !rows.isEmpty
+        select(rows.isEmpty ? -1 : 0)
+        onResize?()
+    }
+
+    /// Called after `filter` changes the number of lines, to fit the height.
+    var onResize: (() -> Void)?
+
+    /// The selected line; -1 for none.
+    var selected: Int { table.selectedRow }
+
+    func select(_ row: Int) {
+        guard rows.indices.contains(row) else {
+            table.deselectAll(nil)
+            return
+        }
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        table.scrollRowToVisible(row)
+    }
+
+    /// Moves the selection by `step` lines, round from the last to the first.
+    func move(_ step: Int) {
+        guard !rows.isEmpty else { return }
+        let start = selected < 0 ? (step > 0 ? -1 : 0) : selected
+        select(((start + step) % rows.count + rows.count) % rows.count)
+    }
+
+    /// Runs the line at `row`.
+    func pick(_ row: Int) {
+        guard rows.indices.contains(row) else { return }
+        onPick?(rows[row].item)
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let cell =
+            tableView.makeView(withIdentifier: PaletteCell.identifier, owner: nil) as? PaletteCell ?? PaletteCell()
+        cell.show(rows[row], colors: colors)
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        PaletteRowView(selection: colors.selection)
+    }
+
+    // MARK: The field
+
+    func controlTextDidChange(_ notification: Notification) { filter(field.stringValue) }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        perform(selector)
+    }
+
+    /// A command of the field's keys: Up and Down (and ⌃P and ⌃N) move,
+    /// Page Up and Page Down move a page, Return runs, Escape closes. False
+    /// for a command the field does itself.
+    func perform(_ selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.moveUp(_:)): move(-1)
+        case #selector(NSResponder.moveDown(_:)): move(1)
+        case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)):
+            select(max(selected - Self.visibleRows, 0))
+        case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)):
+            select(min(selected + Self.visibleRows, rows.count - 1))
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            pick(selected)
+        case #selector(NSResponder.cancelOperation(_:)):
+            onClose?()
+        default:
+            return false
+        }
+        return true
+    }
+}
+
+/// The palette's list: a click runs the line under it at once, with no
+/// tracking loop, and it never takes the keys from the field.
+@MainActor
+final class PaletteTable: NSTableView {
+    var onClick: ((Int) -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0 else { return }
+        selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        onClick?(row)
+    }
+}
+
+/// A selected line in the theme's selection colour, whether or not the
+/// list has the keys (it never does).
+@MainActor
+final class PaletteRowView: NSTableRowView {
+    private let selection: NSColor
+
+    init(selection: NSColor) {
+        self.selection = selection
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        selection.setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 1), xRadius: 5, yRadius: 5).fill()
+    }
+}
+
+/// One line: the title with its matched letters in the cursor colour and
+/// bold, the detail in grey, the key equivalent at the right.
+@MainActor
+final class PaletteCell: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("PaletteCell")
+    let title = NSTextField(labelWithString: "")
+    let detail = NSTextField(labelWithString: "")
+    let shortcut = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        for label in [title, detail, shortcut] {
+            label.lineBreakMode = .byTruncatingTail
+            label.cell?.usesSingleLineMode = true
+            addSubview(label)
+        }
+        shortcut.alignment = .right
+        textField = title
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func show(_ row: Palette.Row, colors: CommandPalette.Colors) {
+        title.attributedStringValue = Self.highlighted(
+            row.item.title, row.titleMatches, font: .systemFont(ofSize: 13), color: colors.text, match: colors.match)
+        detail.attributedStringValue = Self.highlighted(
+            row.item.detail, row.detailMatches, font: .systemFont(ofSize: 11), color: colors.dim, match: colors.match)
+        shortcut.attributedStringValue = NSAttributedString(
+            string: row.item.shortcut, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: colors.dim])
+        needsLayout = true
+    }
+
+    /// `text` with the graphemes at `matches` bold and in `match`.
+    static func highlighted(_ text: String, _ matches: [Int], font: NSFont, color: NSColor, match: NSColor)
+        -> NSAttributedString
+    {
+        let string = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        let bold = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+        for range in Fuzzy.utf16Ranges(of: matches, in: text) {
+            string.addAttributes([.font: bold, .foregroundColor: match], range: range)
+        }
+        return string
+    }
+
+    override func layout() {
+        super.layout()
+        let height: CGFloat = 18
+        let y = (bounds.height - height) / 2
+        // A label's text sits 2 points in from each side.
+        let shortcutWidth = shortcut.stringValue.isEmpty ? 0 : ceil(shortcut.attributedStringValue.size().width) + 6
+        shortcut.frame = NSRect(x: bounds.width - shortcutWidth - 10, y: y, width: shortcutWidth, height: height)
+        let right = shortcut.frame.minX - (shortcutWidth > 0 ? 12 : 0)
+        let titleWidth = min(ceil(title.attributedStringValue.size().width) + 6, right - 10)
+        title.frame = NSRect(x: 10, y: y, width: max(titleWidth, 0), height: height)
+        let detailX = title.frame.maxX + 8
+        detail.frame = NSRect(x: detailX, y: y, width: max(right - detailX, 0), height: height)
+    }
+}
