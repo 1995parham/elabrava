@@ -1,0 +1,56 @@
+import AppKit
+import ElabravaCore
+
+/// A window with one terminal, shown as a native tab: every terminal window
+/// has the same tabbing identifier, so macOS can join them into one window
+/// with a tab bar. The tab keys of the Window menu come here through the
+/// responder chain; the places they go to come from the core's `Tabs`.
+@MainActor
+final class TerminalWindow: NSWindow {
+    /// The tabbing identifier that every terminal window shares.
+    static let tabbing = "me.parham1995.elabrava.terminal"
+
+    /// The windows of this window's tab group, from left to right.
+    var tabs: [NSWindow] { tabGroup?.windows ?? [self] }
+
+    override func selectNextTab(_ sender: Any?) {
+        select(tabs.firstIndex(of: self).flatMap { Tabs.next(after: $0, count: tabs.count) })
+    }
+
+    override func selectPreviousTab(_ sender: Any?) {
+        select(tabs.firstIndex(of: self).flatMap { Tabs.previous(before: $0, count: tabs.count) })
+    }
+
+    /// ⌘1 to ⌘9: the menu item's tag is the number.
+    @objc func selectTabByNumber(_ sender: NSMenuItem) {
+        select(Tabs.numbered(sender.tag, count: tabs.count))
+    }
+
+    /// ⇧⌘W: closes every tab of this window.
+    @objc func closeWindow(_ sender: Any?) {
+        for window in tabs { window.close() }
+    }
+
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): tabs.count > 1
+        case #selector(selectTabByNumber(_:)): Tabs.numbered(item.tag, count: tabs.count) != nil
+        case #selector(closeWindow(_:)): true
+        default: super.validateMenuItem(item)
+        }
+    }
+
+    private func select(_ index: Int?) {
+        guard let index else { return }
+        tabs[index].makeKeyAndOrderFront(nil)
+    }
+
+    /// The whole window as it is drawn now, the title bar and the tab bar
+    /// with it, as a PNG file.
+    func snapshot(to url: URL) {
+        guard let frame = contentView?.superview, let picture = frame.bitmapImageRepForCachingDisplay(in: frame.bounds)
+        else { return }
+        frame.cacheDisplay(in: frame.bounds, to: picture)
+        try? picture.representation(using: .png, properties: [:])?.write(to: url)
+    }
+}

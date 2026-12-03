@@ -2,14 +2,16 @@ import AppKit
 import ElabravaCore
 
 /// The open terminals by tab id, and the control socket's methods on them.
-/// The app delegate owns it. A tab is a window for now; when tabs come, the
-/// ids stay and only `open` and `close` change.
+/// The app delegate owns it. Each tab is a `TerminalWindow` of its own,
+/// which macOS shows as a tab of a window's tab group.
 @MainActor
 final class Terminals {
     private struct Entry {
         let window: NSWindow
         let view: TerminalView
         let observer: NSObjectProtocol
+        /// The tab bar comes and goes, and the text starts below it.
+        let layout: NSKeyValueObservation
     }
 
     /// A `wait` that has not matched yet.
@@ -34,20 +36,39 @@ final class Terminals {
     private var waiters: [Int: [Waiter]] = [:]
     private var lastID = 0
 
-    /// A new terminal in a new window; its tab id.
+    /// A new terminal, as a new tab beside `front` or, when nil, in a new
+    /// window; its tab id. The caller shows it.
     @discardableResult
-    func open(command: String? = nil, directory: String? = nil) -> (id: Int, window: NSWindow, view: TerminalView)? {
+    func open(command: String? = nil, directory: String? = nil, beside front: NSWindow? = nil) -> (
+        id: Int, window: NSWindow, view: TerminalView
+    )? {
         guard let makeWindow else { return nil }
         lastID += 1
         let id = lastID
         let (window, view) = makeWindow(id, command, directory)
         window.isReleasedWhenClosed = false
+        if let front { front.addTabbedWindow(window, ordered: .above) }
         let observer = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.closed(id) } }
-        entries[id] = Entry(window: window, view: view, observer: observer)
+        let layout = window.observe(\.contentLayoutRect) { [weak view] _, _ in
+            MainActor.assumeIsolated {
+                guard let view else { return }
+                view.setFrameSize(view.frame.size)
+            }
+        }
+        entries[id] = Entry(window: window, view: view, observer: observer, layout: layout)
         view.onChange = { [weak self] in self?.check(id) }
         return (id, window, view)
+    }
+
+    /// The terminal window in front: the key window, else the main window,
+    /// else the frontmost one on the screen.
+    var frontWindow: NSWindow? {
+        let ours = Set(entries.values.map { ObjectIdentifier($0.window) })
+        let candidates = [NSApp.keyWindow, NSApp.mainWindow].compactMap(\.self) + NSApp.orderedWindows
+        return candidates.first { ours.contains(ObjectIdentifier($0)) && $0.isVisible }
+            ?? candidates.first { ours.contains(ObjectIdentifier($0)) }
     }
 
     /// One control request; `reply` gets its answer, at once or, for a
@@ -72,10 +93,11 @@ final class Terminals {
             {
                 return fail(.badRequest, "`directory` is not a folder: \(folder).")
             }
-            guard let opened = open(command: command, directory: folder) else {
-                return fail(.badRequest, "Elabrava cannot open a window now.")
+            guard let opened = open(command: command, directory: folder, beside: frontWindow) else {
+                return fail(.badRequest, "Elabrava cannot open a tab now.")
             }
             opened.window.orderFront(nil)
+            opened.window.tabGroup?.selectedWindow = opened.window
             answer(["tab": info(opened.id)])
         case .send(let tab, let text):
             entries[tab]!.view.send(text)
@@ -136,6 +158,7 @@ final class Terminals {
         guard let entry = entries.removeValue(forKey: tab) else { return }
         entry.view.hangUp()
         NotificationCenter.default.removeObserver(entry.observer)
+        entry.layout.invalidate()
         for waiter in waiters.removeValue(forKey: tab) ?? [] {
             waiter.timeout?.cancel()
             waiter.reply(Control.Response(id: waiter.id, error: Control.Failure(.noSuchTab, "Tab \(tab) closed.")))

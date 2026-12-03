@@ -1,8 +1,9 @@
 import AppKit
 import ElabravaCore
 
-/// The application: a window with a terminal, and one more for each `open`
-/// on the control socket. Tabs come next.
+/// The application: windows of terminals in native tabs. ⌘T and the
+/// control socket's `open` add a tab to the window in front; ⌘N opens a
+/// new window.
 @MainActor
 public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private let notifier = Notifier()
@@ -66,37 +67,40 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             view.onNotification = { [notifier] title, body in
                 if settings.desktopNotifications { notifier.show(title: title, body: body) }
             }
-            let window = NSWindow(
+            let window = TerminalWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered, defer: false)
-            window.tabbingMode = .disallowed
+            window.tabbingIdentifier = TerminalWindow.tabbing
+            window.tabbingMode = .automatic
             window.titlebarAppearsTransparent = true
             window.title = "Elabrava"
             window.backgroundColor = NSColor(settings.background)
+            window.appearance = NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua)
             window.contentView = view
             window.center()
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
             view.onDenial = { [weak window] in folderGuard.check(from: window) }
-            view.onTitle = { [weak window] in window?.title = $0.isEmpty ? "Elabrava" : $0 }
-            // The last window to close quits the app.
+            view.onTitle = { [weak window] in window?.title = Tabs.title($0) }
+            // The last tab of the last window to close quits the app.
             view.onExit = { [weak window] in window?.close() }
             window.makeFirstResponder(view)
             return (window, view)
         }
-        guard let (_, window, view) = terminals.open() else { return }
+        guard let (_, window, _) = terminals.open() else { return }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
 
         // A check of the drawing with no screen recording permission: the
-        // window's view, drawn to a PNG two seconds after launch and again
-        // on each SIGUSR1 (`kill -USR1 <pid>`).
+        // window in front, its title bar and tab bar too, drawn to a PNG two
+        // seconds after launch and again on each SIGUSR1 (`kill -USR1 <pid>`).
         if let path = environment["ELABRAVA_SNAPSHOT"], !path.isEmpty {
             let url = URL(filePath: path)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { view.snapshot(to: url) }
+            let snapshot = { [terminals] in (terminals.frontWindow as? TerminalWindow)?.snapshot(to: url) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { snapshot() }
             signal(SIGUSR1, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
-            source.setEventHandler { MainActor.assumeIsolated { view.snapshot(to: url) } }
+            source.setEventHandler { MainActor.assumeIsolated { snapshot() } }
             source.resume()
             snapshotSignal = source
         }
@@ -113,6 +117,28 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         control?.stop()
+    }
+
+    /// ⌘T: a new tab with the shell in the home folder, beside the tab in front.
+    @objc func newTab(_ sender: Any?) {
+        let front = terminals.frontWindow
+        guard let (_, window, _) = terminals.open(beside: front) else { return }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// The tab bar's + button.
+    @objc func newWindowForTab(_ sender: Any?) { newTab(sender) }
+
+    /// ⌘N: a new window with one tab, the shell in the home folder, the size
+    /// of the window in front and a step below it.
+    @objc func newWindow(_ sender: Any?) {
+        let front = terminals.frontWindow
+        guard let (_, window, _) = terminals.open() else { return }
+        if let front {
+            window.setFrame(front.frame, display: false)
+            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: front.frame.topLeft))
+        }
+        window.makeKeyAndOrderFront(nil)
     }
 
     /// The menu's: asks macOS again for every folder it says no to.
@@ -142,12 +168,28 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Elabrava", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit Elabrava", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let shell = NSMenu(title: "Shell")
+        shell.addItem(withTitle: "New Tab", action: #selector(newTab(_:)), keyEquivalent: "t")
+        shell.addItem(withTitle: "New Window", action: #selector(newWindow(_:)), keyEquivalent: "n")
+        shell.addItem(.separator())
+        shell.addItem(withTitle: "Close Tab", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        shell.addItem(withTitle: "Close Window", action: #selector(TerminalWindow.closeWindow(_:)), keyEquivalent: "W")
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Paste", action: #selector(TerminalView.paste(_:)), keyEquivalent: "v")
         let window = NSMenu(title: "Window")
-        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        for submenu in [app, edit, window] {
+        // ⌘1 to ⌘9: hidden items, as in Terminal, whose keys still work.
+        for number in 1...9 {
+            let item = window.addItem(
+                withTitle: "Select Tab \(number)", action: #selector(TerminalWindow.selectTabByNumber(_:)),
+                keyEquivalent: String(number))
+            item.tag = number
+            item.isHidden = true
+            item.allowsKeyEquivalentWhenHidden = true
+        }
+        window.addItem(withTitle: "Show Previous Tab", action: #selector(NSWindow.selectPreviousTab(_:)), keyEquivalent: "{")
+        window.addItem(withTitle: "Show Next Tab", action: #selector(NSWindow.selectNextTab(_:)), keyEquivalent: "}")
+        for submenu in [app, shell, edit, window] {
             let item = NSMenuItem()
             item.submenu = submenu
             main.addItem(item)
@@ -162,4 +204,8 @@ extension NSColor {
         self.init(
             srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: 1)
     }
+}
+
+extension NSRect {
+    fileprivate var topLeft: NSPoint { NSPoint(x: minX, y: maxY) }
 }
