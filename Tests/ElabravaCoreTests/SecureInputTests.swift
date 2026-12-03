@@ -49,6 +49,14 @@ import Testing
         #expect(SecureInput.title("sudo", secure: false) == "sudo")
     }
 
+    /// A saved or closed tab keeps its title without the lock, which would
+    /// lie once secure input is off.
+    @Test func aKeptTitleHasNoLock() {
+        #expect(SecureInput.withoutLock(SecureInput.title("sudo ls", secure: true)) == "sudo ls")
+        #expect(SecureInput.withoutLock("zsh") == "zsh")
+        #expect(SecureInput.withoutLock("🔒") == "🔒")
+    }
+
     @Test func theConfigSetsBoth() {
         #expect(Settings.defaults.security == SecureInput.Options(manual: false, automatic: true))
         let settings = Settings(config: ConfigFile(text: "[security]\nsecure_input = true\nauto_secure_input = false\n"))

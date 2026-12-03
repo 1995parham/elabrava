@@ -65,6 +65,13 @@ public struct SecureInput: Sendable, Equatable {
         secure ? lock + " " + title : title
     }
 
+    /// A window's title without the lock, as a session or a closed tab
+    /// keeps it: the lock tells what holds now, and a tab opened again does
+    /// not read a password yet.
+    public static func withoutLock(_ title: String) -> String {
+        title.hasPrefix(lock + " ") ? String(title.dropFirst(lock.count + 1)) : title
+    }
+
     /// The mark in the title of a tab that wants secure input.
     public static let lock = "🔒"
 }
