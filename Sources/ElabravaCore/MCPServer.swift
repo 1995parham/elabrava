@@ -107,7 +107,7 @@ public struct MCPServer {
             if let problem = launch() { return Self.toolResult(problem, isError: true) }
             do {
                 // The new app has a fresh shell already: a plain open gives
-                // that tab instead of a second window.
+                // that tab instead of a second one.
                 if arguments == [:],
                     let first = JSON(line: try call(#"{"id":0,"method":"list"}"#))?["result"]?["tabs"]?.array?.first
                 {
@@ -197,7 +197,7 @@ public struct MCPServer {
         Tool(
             name: "elabrava_open", method: "open",
             description:
-                "Open a new terminal tab (a new window for now) and give its id. Starts Elabrava when it is not running.",
+                "Open a new terminal tab in the window in front and give its id. Starts Elabrava when it is not running.",
             properties: [
                 "command": [
                     "type": "string", "description": "A command for the shell to run (-c) instead of an interactive shell.",

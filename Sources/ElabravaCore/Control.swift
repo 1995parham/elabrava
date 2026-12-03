@@ -9,7 +9,7 @@ import Foundation
 ///     {"id":2,"error":{"code":"no_such_tab","message":"There is no tab 9."}}
 ///
 /// A tab is one terminal, named by an integer the app never gives twice.
-/// Today each tab is a window of its own; it becomes a tab of a window later.
+/// It is a native tab of a window; `open` adds one to the window in front.
 public enum Control {
     /// The longest a `wait` may take.
     public static let longestWait = 60_000

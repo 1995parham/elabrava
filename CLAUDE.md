@@ -26,7 +26,7 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
 Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt, the Pty, the right-to-left runs
-Sources/ElabravaUI/    AppKit: the app delegate, the window, the terminal view, the fonts, the notifier
+Sources/ElabravaUI/    AppKit: the app delegate, the terminal window (a native tab), the terminal view, the fonts, the notifier
 Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
 Tests/ElabravaCoreTests/  swift-testing
@@ -63,10 +63,17 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **Vazir Code has no bold or italic face,** so bold and italic Persian look like regular Persian.
 - **Symbols Nerd Font Mono is 1 em wide** (about 1.5 cells), so an icon covers part of the next cell; prompts put a space after an icon.
 
+## Tabs
+
+- **Each tab is a `TerminalWindow`** (an `NSWindow`) with one `TerminalView`; all have the same `tabbingIdentifier`, so macOS joins them into native tabs. ⌘T calls `addTabbedWindow(_:ordered:)` on the window in front; ⌘N orders a new window in. The `tabbingMode` is `.automatic`, so ⌘N follows the person's "Prefer tabs when opening documents" setting, as in other Mac apps.
+- **The tab bar takes room from the content, not from the window.** The content goes under the transparent title bar (`.fullSizeContentView`), so the view's frame does not change when the tab bar comes or goes; `Terminals` observes `contentLayoutRect` and fits the grid again.
+- **⌘⇧] and ⌘⇧[ are the `selectNextTab:` and `selectPreviousTab:` actions,** which `TerminalWindow` overrides with the places from the core's `Tabs`; with these selectors AppKit adds no second pair of items to the Window menu. ⌘1 to ⌘9 are hidden menu items with `allowsKeyEquivalentWhenHidden`; ⌘9 is the last tab.
+- **The window's appearance follows the background** (`RGB.isDark`), so the title bar and the tab bar stay dark on Costa Brava in the light macOS appearance too.
+
 ## Agent control
 
 - **The socket** (`ControlSocket`, core) speaks JSON Lines: one request per line (`{"id":1,"method":"send","params":{"tab":1,"text":"ls\r"}}`), one answer per line with the same `id`, either `result` or `error` with a fixed `code` (`no_such_tab`, `bad_request`, `timeout`). The methods and their parameters are in `Control.swift`; the named keys in `Key.swift`, which `TerminalView` uses too.
-- **`Terminals`** (UI) maps a tab id to its terminal view and serves the methods on the main queue. A tab is a window until tabs exist.
+- **`Terminals`** (UI) maps a tab id to its window and terminal view and serves the methods on the main queue. `open` adds a tab to the window in front (`frontWindow`: the key window, else the main window, else the frontmost one, because the app is often in the background when an agent calls) and does not select it, so the person's tab stays in view and keeps the keys.
 - **`Elabrava ctl`** (`ControlCommand`) and **`Elabrava mcp`** (`MCPServer`) are modes of the app's own binary, chosen in `main` before AppKit starts. `MCPServer` is a pure function from a request line to answer lines with the socket call injected, so its tests need no app. It serves MCP 2026-07-28 (`server/discover`, the version in each request's `_meta`) and the `initialize` versions before it; the spec allows a server for both eras.
 - **`open -n` does not pass the caller's environment** to the app, so `MCPServer` passes `ELABRAVA_SOCKET` and the XDG folders with `--env` when it starts Elabrava.
 - **`wait` sees the typed command too**: wait for text that only the output has.
@@ -82,7 +89,7 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **No Xcode on this machine, only the command line tools.** The app targets macOS 26.
 - **A stale `PackageDescription.swiftmodule/*.private.swiftinterface` from Command Line Tools 15.3** made every manifest fail with "reference to member 'v26' cannot be resolved" and then a link error for `Package.__allocating_init`. The fix is to remove the two stale files from `/Library/Developer/CommandLineTools/usr/lib/swift/pm/ManifestAPI/PackageDescription.swiftmodule/` (done on Parham's Mac on 2026-12-03). Without `sudo`, a copy of `ManifestAPI` without them, named in `SWIFTPM_CUSTOM_LIBS_DIR`, works.
 - **`UNUserNotificationCenter.current()` aborts outside an app bundle** (`swift run`). `Notifier` checks for a bundle identifier first.
-- **This shell has no Screen Recording permission,** so `screencapture -l` fails. To see the drawing, start the app with `ELABRAVA_SNAPSHOT=/path/shot.png`: it writes the window's view to that file two seconds after launch, and again on each `kill -USR1 <pid>`. With the Accessibility permission for the terminal that runs the session, `osascript` and System Events type keys into the window; `keystroke` types only the characters of the current keyboard layout, so send other characters as `printf` escapes.
+- **This shell has no Screen Recording permission,** so `screencapture -l` fails. To see the drawing, start the app with `ELABRAVA_SNAPSHOT=/path/shot.png`: it writes the window in front, with its title bar and tab bar, to that file two seconds after launch, and again on each `kill -USR1 <pid>`. With the Accessibility permission for the terminal that runs the session, `osascript` and System Events type keys into the window; `keystroke` types only the characters of the current keyboard layout, so send other characters as `printf` escapes. Make the test copy frontmost and check that it is before each `keystroke`: keys go to the frontmost app, and what the person types in another app at that moment goes into the test copy.
 - **Sign with "Elabrava Signing", not ad hoc.** It is a self-signed code-signing certificate (2026-12-03, valid to 2036-11-30) in Parham's login keychain; the PKCS#12 file and its password are in gopass `macos/elabrava-signing` and `macos/elabrava-signing-p12-base64`. The designated requirement is then the bundle id and the certificate's hash, the same for every build, so macOS keeps the folder grants. `security find-identity -p codesigning` shows it as `CSSMERR_TP_NOT_TRUSTED`; `codesign` signs with it all the same, and TCC needs no trust. On another Mac: `security import <p12> -k ~/Library/Keychains/login.keychain-db -T /usr/bin/codesign`.
 - **Keep test configs and sockets outside `~/Documents`.** Each new ad-hoc build is a new app to macOS, so a test config in the repository's `build/` made macOS ask for Documents again at every build, with the app's main thread waiting on the read. During such a run the terminal that ran the session lost its own Documents access too, and `tccutil reset SystemPolicyDocumentsFolder <bundle id>` with one more read brought the dialog back.
 - **Test the app as a second copy** with `open -n --env XDG_CONFIG_HOME=…` (`just try`), never with the person's own config, and never copy a test build into `/Applications`.

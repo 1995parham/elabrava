@@ -149,13 +149,6 @@ public final class TerminalView: NSView {
         }
     }
 
-    /// The view as it is drawn now, as a PNG file.
-    func snapshot(to url: URL) {
-        guard let picture = bitmapImageRepForCachingDisplay(in: bounds) else { return }
-        cacheDisplay(in: bounds, to: picture)
-        try? picture.representation(using: .png, properties: [:])?.write(to: url)
-    }
-
     private func attributes(_ item: ElabravaCore.Cell) -> [NSAttributedString.Key: Any] {
         [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: NSColor(item.foreground)]
     }
