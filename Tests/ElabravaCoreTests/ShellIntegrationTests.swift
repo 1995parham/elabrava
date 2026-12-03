@@ -9,14 +9,29 @@ import Testing
         .deletingLastPathComponent().appending(path: "Support/shell-integration")
 
     @Test func aReportGivesItsFolder() {
-        #expect(ShellIntegration.folder(fromReport: "file://mac.local/tmp") == "/tmp")
-        #expect(ShellIntegration.folder(fromReport: "file:///Users/ela/a%20b/%C3%A9") == "/Users/ela/a b/é")
-        #expect(ShellIntegration.folder(fromReport: "file://host/%D8%B3%D9%84%D8%A7%D9%85") == "/سلام")
-        #expect(ShellIntegration.folder(fromReport: "kitty-shell-cwd://host/a b") == "/a b")
-        #expect(ShellIntegration.folder(fromReport: "/opt/x") == "/opt/x")
-        #expect(ShellIntegration.folder(fromReport: "") == nil)
-        #expect(ShellIntegration.folder(fromReport: "file://host") == nil)
-        #expect(ShellIntegration.folder(fromReport: "https://host/x") == nil)
+        func folder(_ report: String) -> String? { ShellIntegration.folder(fromReport: report, hostName: "mac.local") }
+        #expect(folder("file://mac.local/tmp") == "/tmp")
+        #expect(folder("file:///Users/ela/a%20b/%C3%A9") == "/Users/ela/a b/é")
+        #expect(folder("file://localhost/%D8%B3%D9%84%D8%A7%D9%85") == "/سلام")
+        #expect(folder("kitty-shell-cwd://mac.local/a b") == "/a b")
+        #expect(folder("/opt/x") == "/opt/x")
+        #expect(folder("") == nil)
+        #expect(folder("file://mac.local") == nil)
+        #expect(folder("https://mac.local/x") == nil)
+    }
+
+    @Test func aFolderOnAnotherHostIsNoFolderHere() throws {
+        // A shell over ssh reports the server's folder.
+        #expect(ShellIntegration.folder(fromReport: "file://server/var/log", hostName: "mac.local") == nil)
+        #expect(ShellIntegration.folder(fromReport: "kitty-shell-cwd://server/var/log", hostName: "mac.local") == nil)
+        #expect(ShellIntegration.folder(fromReport: "file://server/var/log", hostName: nil) == nil)
+        // zsh percent-encodes a host name that is more than letters and dots.
+        let name = "Ela's MacBook"
+        #expect(ShellIntegration.folder(fromReport: "file://Ela%27s%20MacBook/tmp", hostName: name) == "/tmp")
+        // This Mac's own name, as zsh's $HOST has it.
+        let own = try #require(ShellIntegration.localHostName)
+        #expect(!own.isEmpty)
+        #expect(ShellIntegration.folder(fromReport: "file://\(own)/tmp") == "/tmp")
     }
 
     @Test func zshGetsTheIntegrationsZDOTDIR() {
@@ -97,7 +112,7 @@ import Testing
         var reported: [String?] = []
         terminal.onFolder = { reported.append($0) }
         #expect(terminal.folder == nil)
-        terminal.write("\u{1b}]7;file://mac/tmp/a%20b\u{07}")
+        terminal.write("\u{1b}]7;file://localhost/tmp/a%20b\u{07}")
         #expect(terminal.folder == "/tmp/a b")
         #expect(reported == ["/tmp/a b"])
     }

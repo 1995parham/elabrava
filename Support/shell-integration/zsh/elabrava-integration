@@ -47,12 +47,15 @@ _elabrava_encode() {
     REPLY=$out
 }
 
-# OSC 7: file://host/folder, the folder percent-encoded.
+# OSC 7: file://host/folder, both percent-encoded. The terminal takes the
+# folder only when the host is its own, so HOST goes whole, not cut down.
 _elabrava_report_folder() {
     builtin emulate -L zsh -o no_aliases
-    builtin local REPLY
+    builtin local REPLY host
+    _elabrava_encode "$HOST"
+    host=$REPLY
     _elabrava_encode "$PWD"
-    builtin print -nu $_elabrava_fd -- "\e]7;file://${HOST//[^A-Za-z0-9.-]}$REPLY\a"
+    builtin print -nu $_elabrava_fd -- "\e]7;file://$host$REPLY\a"
 }
 
 _elabrava_precmd() {
