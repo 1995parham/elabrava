@@ -145,7 +145,7 @@ memory_limit = 320
 
 `memory_limit` is the memory the images of one screen may take, in MiB (the normal screen and the alternate screen each have their own); past it the oldest images go. `enabled = false` drops every image, and programs see a terminal without images. A change applies to every tab at once.
 
-An image is as many points wide as it has pixels in the cells' size that the terminal reports, so on a Retina display it is drawn at twice its pixel size. The control socket's `screen` shows a placeholder cell as its character, U+10EEEE.
+The terminal reports its cell in device pixels, as kitty and Ghostty do (`CSI 16 t`, `CSI 14 t` and the pty's pixel size), so on a Retina display an image is drawn with one of its pixels to one pixel of the screen. A program that turns on mode 2048 gets the new size in cells and pixels after each resize, also when the font size or the display changes. The control socket's `screen` shows a placeholder cell as its character, U+10EEEE.
 
 ## Links
 

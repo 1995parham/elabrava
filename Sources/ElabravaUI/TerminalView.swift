@@ -100,7 +100,7 @@ public final class TerminalView: NSView {
         super.viewDidMoveToWindow()
         guard window != nil, pty == nil else { return }
         let (columns, rows) = grid()
-        terminal.resize(columns: columns, rows: rows, cellWidth: Int(cell.width), cellHeight: Int(cell.height))
+        terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
         do {
             pty = try Pty(
                 command: settings.shell, arguments: command.map { ["-c", $0] } ?? [], environment: environment,
@@ -125,8 +125,9 @@ public final class TerminalView: NSView {
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         let (columns, rows) = grid()
-        terminal.resize(columns: columns, rows: rows, cellWidth: Int(cell.width), cellHeight: Int(cell.height))
-        pty?.resize(columns: columns, rows: rows, width: columns * Int(cell.width), height: rows * Int(cell.height))
+        terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
+        pty?.resize(
+            columns: columns, rows: rows, width: columns * terminal.cellWidth, height: rows * terminal.cellHeight)
         placeFindBar()
         placeProgress()
         findBar?.terminalChanged()
