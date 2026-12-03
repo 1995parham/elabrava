@@ -1,0 +1,49 @@
+VERSION := `cat VERSION`
+APP := "build/Elabrava.app"
+
+default:
+    @just --list
+
+# build/vt/GhosttyVt.xcframework from the Ghostty commit in Support/ghostty.commit
+vt:
+    scripts/vt.sh
+
+# a debug build
+build: vt
+    swift build
+
+# every test
+test: vt
+    swift test
+
+# swift-format, strict
+lint:
+    swift format lint --strict --recursive Package.swift Sources Tests
+
+# swift-format, in place
+format:
+    swift format --in-place --recursive Package.swift Sources Tests
+
+# build/Elabrava.app, signed ad hoc
+app: vt
+    swift build -c release --arch arm64
+    rm -rf {{ APP }}
+    mkdir -p {{ APP }}/Contents/MacOS {{ APP }}/Contents/Resources
+    cp "$(swift build -c release --arch arm64 --show-bin-path)/Elabrava" {{ APP }}/Contents/MacOS/
+    sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
+    codesign --force --sign - {{ APP }}
+    @echo "{{ APP }} {{ VERSION }}"
+
+# a second copy of the app with a test config in build/try, never your own
+try: app
+    mkdir -p build/try/elabrava
+    test -f build/try/elabrava/config.toml || {{ APP }}/Contents/MacOS/Elabrava --print-config > build/try/elabrava/config.toml
+    open -n --env XDG_CONFIG_HOME="$PWD/build/try" {{ APP }} --args -ApplePersistenceIgnoreState YES
+
+# write VERSION, commit it alone, tag it and push: CI builds the release
+release version:
+    test -z "$(git status --porcelain)" || { echo "the tree is not clean"; exit 1; }
+    echo "{{ version }}" > VERSION
+    git commit -qm "release {{ version }}" VERSION
+    git tag -a "v{{ version }}" -m "Elabrava {{ version }}"
+    git push --follow-tags
