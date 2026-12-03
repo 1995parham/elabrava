@@ -61,6 +61,10 @@ public final class TerminalView: NSView {
     let commandLog = CommandLog()
     /// A redraw for an image's next animation frame is on its way (`TerminalView+Images`).
     var imageRedrawPending = false
+    /// The program reads a password: no echo, canonical mode (`TerminalView+SecureInput`).
+    var passwordPrompt = false
+    /// Whether the person turned secure keyboard entry on; the app delegate sets it.
+    var secureManual: () -> Bool = { false }
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -114,6 +118,7 @@ public final class TerminalView: NSView {
                     if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
                     onChange?()
                     if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
+                    checkPasswordPrompt()
                 },
                 onExit: { [weak self] in self?.onExit?() })
         } catch {

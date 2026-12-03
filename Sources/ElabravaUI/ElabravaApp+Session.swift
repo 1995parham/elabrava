@@ -23,6 +23,7 @@ extension ElabravaApp: NSMenuItemValidation {
     public func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         case #selector(reopenClosedTab(_:)): session?.closed.isEmpty == false
+        case #selector(toggleSecureKeyboardEntry(_:)): validateSecureKeyboardEntry(item)
         default: true
         }
     }

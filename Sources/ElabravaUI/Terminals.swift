@@ -190,9 +190,10 @@ final class Terminals {
 
     private func info(_ tab: Int) -> JSON {
         let view = entries[tab]!.view
+        view.checkPasswordPrompt()
         return Control.Tab(
             id: tab, title: view.title, columns: view.columns, rows: view.rows, pid: view.pid, folder: view.folder,
-            progress: view.status.progress.report, bell: view.status.bell.marked
+            progress: view.status.progress.report, bell: view.status.bell.marked, secureInput: view.wantsSecureInput
         ).json
     }
 

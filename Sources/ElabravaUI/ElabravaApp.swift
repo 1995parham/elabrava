@@ -22,6 +22,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private let dock = DockProgress()
     /// The session across launches and the closed tabs (`ElabravaApp+Session.swift`).
     var session: SessionKeeper?
+    /// Secure keyboard entry (`ElabravaApp+SecureInput.swift`).
+    var secureKeyboard: SecureKeyboard?
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -54,6 +56,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let settings = live.settings
         if settings.desktopNotifications { notifier.prepare() }
         if settings.agentSocket { listen(environment: environment) }
+        let secure = startSecureKeyboard(settings)
         let makeView = { [weak self, notifier, folderGuard, live] (tab: Int, command: String?, directory: String?) in
             // The settings now: a change of the file reaches new tabs too.
             let settings = live.settings
@@ -71,6 +74,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             }
             view.onDenial = { [weak view] in folderGuard.check(from: view?.window) }
             view.status.onChange = { [weak self] in self?.dock.refresh() }
+            view.secureManual = { [weak secure] in secure?.manual ?? false }
             return view
         }
         terminals.makeWindow = { [live, notifier] tab, command, directory in
@@ -107,6 +111,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 (window as? TerminalWindow)?.apply(settings)
                 view.apply(settings)
             }
+            self?.secureKeyboard?.apply(settings.security)
         }
         live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
         live.start()
@@ -158,6 +163,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         session?.save(restore: live?.settings.restoreSession ?? true)
         control?.stop()
         quick?.stop()
+        secureKeyboard?.stop()
     }
 
     /// The quick terminal: its hotkey when it is on, and the control
@@ -237,6 +243,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         reload.keyEquivalentModifierMask = [.command, .shift]
         app.addItem(
             withTitle: "Ask for Folder Access Again", action: #selector(askForFolders(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(
+            withTitle: "Secure Keyboard Entry", action: #selector(toggleSecureKeyboardEntry(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Elabrava", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit Elabrava", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
