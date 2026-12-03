@@ -283,6 +283,16 @@ public struct ConfigFile: Sendable, Equatable {
         # layout's.
         option_as_alt = "left"
 
+        [shell_integration]
+        # Start zsh with Elabrava's hooks, with no change to your own files:
+        # zsh then tells the terminal its folder (a new tab opens there, and
+        # `Elabrava ctl list` shows it) and where each prompt and command
+        # starts and ends (Command-Up and Command-Down go to the prompts).
+        enabled = true
+        # A command that runs longer than this, in seconds, and ends while
+        # its tab is not in front gives a notification. 0 turns it off.
+        notify_after = 10
+
         # The colours: "Costa Brava", sand on a night sea. Each is "#rrggbb".
         [theme]
         background = "#0b1a24"

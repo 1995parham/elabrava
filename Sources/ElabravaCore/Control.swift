@@ -194,19 +194,22 @@ public enum Control {
         public var rows: Int
         /// The shell's process id; nil when it could not start.
         public var pid: Int32?
+        /// The shell's folder (OSC 7); nil before the shell said it.
+        public var folder: String?
 
-        public init(id: Int, title: String, columns: Int, rows: Int, pid: Int32?) {
+        public init(id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil) {
             self.id = id
             self.title = title
             self.columns = columns
             self.rows = rows
             self.pid = pid
+            self.folder = folder
         }
 
         public var json: JSON {
             [
                 "id": .int(id), "title": .string(title), "columns": .int(columns), "rows": .int(rows),
-                "pid": pid.map { .int(Int($0)) } ?? .null,
+                "pid": pid.map { .int(Int($0)) } ?? .null, "folder": folder.map(JSON.string) ?? .null,
             ]
         }
     }

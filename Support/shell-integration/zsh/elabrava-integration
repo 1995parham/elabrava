@@ -1,0 +1,132 @@
+# Elabrava's zsh hooks, read by .zshenv in an interactive shell. They tell
+# the terminal where each prompt and each command starts and ends (OSC 133
+# A, B, C and D, with the exit status on D and the command line on C) and
+# which folder the shell is in (OSC 7). The approach follows Kitty's and
+# Ghostty's zsh integration (GPL-3.0, as Elabrava is).
+#
+# The hooks go in at the first prompt, after the person's .zshrc and
+# .zlogin, so a theme that sets the prompt in its own precmd comes first.
+
+_elabrava_start() {
+    builtin emulate -L zsh -o no_warn_create_global -o no_aliases
+    [[ -o interactive ]] || builtin return 0
+    (( ! $+_elabrava_state )) || builtin return 0
+
+    # 1 while a command runs: C is written and D is not yet.
+    builtin typeset -gi _elabrava_state=0
+
+    # A descriptor on the terminal, closed on exec, so the marks reach the
+    # terminal when a hook's output is redirected. Else standard output.
+    builtin typeset -gi _elabrava_fd
+    {
+        builtin zmodload zsh/system && (( $+builtins[sysopen] )) && {
+            { [[ -w $TTY ]] && builtin sysopen -o cloexec -wu _elabrava_fd -- $TTY } ||
+                { [[ -w /dev/tty ]] && builtin sysopen -o cloexec -wu _elabrava_fd -- /dev/tty }
+        }
+    } 2>/dev/null || (( _elabrava_fd = 1 ))
+
+    builtin typeset -ag precmd_functions
+    precmd_functions+=(_elabrava_deferred_start)
+}
+
+# REPLY is $1 with every byte but [A-Za-z0-9/._~-] written as %XX, so a
+# name with an escape or a BEL in it cannot end the sequence early.
+_elabrava_encode() {
+    builtin emulate -L zsh -o no_multibyte
+    builtin local LC_ALL=C c hex out=
+    builtin local -i i
+    for (( i = 1; i <= $#1; i++ )); do
+        c=${1[i]}
+        if [[ $c == [A-Za-z0-9/._~-] ]]; then
+            out+=$c
+        else
+            builtin printf -v hex '%%%02X' "'$c"
+            out+=${hex[-3,-1]}
+        fi
+    done
+    REPLY=$out
+}
+
+# OSC 7: file://host/folder, the folder percent-encoded.
+_elabrava_report_folder() {
+    builtin emulate -L zsh -o no_aliases
+    builtin local REPLY
+    _elabrava_encode "$PWD"
+    builtin print -nu $_elabrava_fd -- "\e]7;file://${HOST//[^A-Za-z0-9.-]}$REPLY\a"
+}
+
+_elabrava_precmd() {
+    builtin local -i exit_status=$?
+    builtin emulate -L zsh -o no_warn_create_global -o no_aliases
+
+    # A plugin may run precmd from zle to redraw the prompt: no D then.
+    if ! builtin zle; then
+        if (( _elabrava_state == 1 )); then
+            builtin print -nu $_elabrava_fd -- "\e]133;D;$exit_status\a"
+            (( _elabrava_state = 0 ))
+        fi
+        # A program may have changed the folder too, so on each prompt.
+        _elabrava_report_folder
+    fi
+
+    builtin local mark_a=$'%{\e]133;A\a%}' mark_b=$'%{\e]133;B\a%}' mark_s=$'%{\e]133;P;k=s\a%}'
+    if [[ ! -o prompt_percent ]]; then
+        builtin zle || builtin print -rnu $_elabrava_fd -- ${mark_a[3,-3]}
+        builtin return
+    fi
+    if [[ ${precmd_functions[-1]} != _elabrava_precmd ]]; then
+        # A hook after this one may set the prompt again, so the marks would
+        # not last: write A now and be the last hook from the next prompt.
+        precmd_functions=(${precmd_functions:#_elabrava_precmd} _elabrava_precmd)
+        builtin zle || builtin print -rnu $_elabrava_fd -- ${mark_a[3,-3]}
+        builtin return
+    fi
+
+    # The marks go in the prompt, so zsh writes them again each time it
+    # draws the prompt (a resize, reset-prompt). PS1 is put back first when
+    # nothing changed it since, so a theme never sees the marks.
+    builtin local -i changed=0
+    if [[ -n ${_elabrava_ps1+x} ]]; then
+        if [[ $PS1 == $_elabrava_marked_ps1 ]]; then
+            PS1=$_elabrava_ps1
+            PS2=$_elabrava_ps2
+        elif [[ $PS1 != $_elabrava_ps1 ]]; then
+            changed=1
+        fi
+    fi
+    builtin typeset -g _elabrava_ps1=$PS1 _elabrava_ps2=$PS2
+    # A prompt that ends in a lone % would join the { of the mark.
+    [[ $PS1 == *[^%]% || $PS1 == % ]] && PS1=$PS1%
+    PS1=$mark_a$PS1$mark_b
+    # The lines after the first of a prompt are not new prompts.
+    (( changed )) || [[ $PS1 != *$'\n'* ]] || PS1=${PS1//$'\n'/$'\n'$mark_s}
+    [[ $PS2 == *[^%]% || $PS2 == % ]] && PS2=$PS2%
+    PS2=$mark_s$PS2$mark_b
+    builtin typeset -g _elabrava_marked_ps1=$PS1
+}
+
+_elabrava_preexec() {
+    builtin emulate -L zsh -o no_warn_create_global -o no_aliases
+    if [[ -n ${_elabrava_ps1+x} && $PS1 == $_elabrava_marked_ps1 ]]; then
+        PS1=$_elabrava_ps1
+        PS2=$_elabrava_ps2
+    fi
+    # $1 is the command line as typed; the start of a long one is enough.
+    builtin local REPLY
+    _elabrava_encode "${1[1,1024]}"
+    builtin print -nu $_elabrava_fd -- "\e]133;C;cmdline_url=$REPLY\a"
+    (( _elabrava_state = 1 ))
+}
+
+_elabrava_deferred_start() {
+    builtin emulate -L zsh -o no_warn_create_global -o no_aliases
+    builtin typeset -ag preexec_functions chpwd_functions precmd_functions
+    preexec_functions+=(_elabrava_preexec)
+    chpwd_functions+=(_elabrava_report_folder)
+    precmd_functions=(${precmd_functions:#_elabrava_deferred_start} _elabrava_precmd)
+    _elabrava_precmd
+    builtin unfunction _elabrava_deferred_start
+}
+
+_elabrava_start
+builtin unfunction _elabrava_start

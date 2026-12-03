@@ -45,6 +45,8 @@ app: vt
     # The bundle keeps them in `Contents/Resources/Fonts` with the command line tools and in `Fonts` with Xcode's SwiftPM.
     test -n "$(find {{ APP }}/Contents/Resources/Elabrava_ElabravaUI.bundle -path '*/Fonts/JetBrainsMono-Regular.ttf')"
     cp Support/AppIcon.icns {{ APP }}/Contents/Resources/
+    # The shell integration: a zsh the app starts reads shell-integration/zsh as its ZDOTDIR.
+    cp -R Support/shell-integration {{ APP }}/Contents/Resources/
     sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
     # A stable identity keeps the macOS folder grants from build to build; an ad-hoc signature is a new app to macOS each time.
     identity="$(security find-identity -p codesigning | awk '/"Elabrava Signing"/ { print $2; exit }')"; \

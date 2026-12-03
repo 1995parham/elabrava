@@ -63,6 +63,11 @@ public struct Settings: Sendable, Equatable {
     /// Drawn over the selected cells, under their text.
     public var selection: RGBA
     public var palette: [RGB]
+    /// Start zsh with the shell integration (`[shell_integration] enabled`).
+    public var shellIntegration = true
+    /// A command that ran longer than this, in seconds, gives a notification
+    /// when it ends behind (`[shell_integration] notify_after`); 0 never.
+    public var notifyAfter = 10.0
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -98,6 +103,9 @@ public struct Settings: Sendable, Equatable {
         selection = take("theme.selection", { config.string($0).flatMap(RGBA.init(hex:)) }, else: fallback.selection)
         palette = take(
             "theme.palette", { config.strings($0)?.compactMap(RGB.init(hex:)) }, { $0.count == 16 }, else: fallback.palette)
+        shellIntegration = take("shell_integration.enabled", config.bool, else: fallback.shellIntegration)
+        notifyAfter = take(
+            "shell_integration.notify_after", config.double, { (0...86_400).contains($0) }, else: fallback.notifyAfter)
         self.refused = refused
     }
 

@@ -114,6 +114,10 @@ public final class Terminal {
     /// An OSC 9 or OSC 777 request: the title (often empty) and the body.
     public var onNotification: ((String, String) -> Void)?
     public var onBell: (() -> Void)?
+    /// A step of a command that the shell reports (OSC 133; `Terminal+Shell`).
+    public var onPrompt: ((PromptEvent) -> Void)?
+    /// The shell's folder changed (OSC 7): the new `folder`, nil when cleared.
+    public var onFolder: ((String?) -> Void)?
 
     public private(set) var columns: Int
     public private(set) var rowCount: Int
@@ -329,6 +333,7 @@ public final class Terminal {
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_BELL, unsafeBitCast(bell, to: UnsafeRawPointer.self))
         ghostty_terminal_set(
             terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, unsafeBitCast(notify, to: UnsafeRawPointer.self))
+        connectShell()
     }
 
     private static func from(_ userdata: UnsafeMutableRawPointer) -> Terminal {
