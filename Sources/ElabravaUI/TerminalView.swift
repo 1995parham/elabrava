@@ -32,6 +32,9 @@ public final class TerminalView: NSView {
     var shapedLines = ShapedLines()
     /// The row the cursor was last drawn on (`TerminalView+Redraw`).
     var drawnCursorRow: Int?
+    /// The screen and the images of the last drawing, drawn again while a
+    /// program holds the drawing (`holdsDrawing`).
+    var drawnScreen: (screen: Screen, images: [ImagePlacement])?
     /// A render hold that outlived its second is not obeyed (`renderHold`).
     var holdTimer: Timer?
     var holdExpired = false
@@ -175,7 +178,11 @@ public final class TerminalView: NSView {
 
     public override func draw(_ dirtyRect: NSRect) {
         tickImages()
-        let screen = terminal.screen()
+        // A blink, an expose or a resize during a synchronized update draws
+        // the last whole frame, not half of the new one.
+        let (screen, images) =
+            holdsDrawing ? drawnScreen ?? (terminal.screen(), terminal.images()) : (terminal.screen(), terminal.images())
+        drawnScreen = (screen, images)
         drawnCursorRow = screen.cursorPlace?.row
         // Only the default background is translucent (`[window] opacity`);
         // the selection and the cursor cover it (`coverBackground`).
@@ -183,7 +190,6 @@ public final class TerminalView: NSView {
         dirtyRect.fill()
         let origin = gridOrigin
         let found = findBar?.search.highlights() ?? []
-        let images = terminal.images()
         let grid = gridRect(columns: screen.rows.first?.count ?? 0, rows: screen.rows.count)
         drawImages(images, layer: .belowBackground, clip: grid)
 

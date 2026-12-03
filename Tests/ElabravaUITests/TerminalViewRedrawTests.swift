@@ -87,6 +87,23 @@ import Testing
         #expect(view.holdTimer == nil)
     }
 
+    @Test func aDrawingDuringAHoldShowsTheLastWholeFrame() {
+        let view = TerminalView(settings: .standard, environment: [:])
+        view.setFrameSize(NSSize(width: 400, height: 200))
+        view.terminal.write("the whole frame")
+        let picture = { () -> Data? in
+            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+            view.cacheDisplay(in: view.bounds, to: rep)
+            return rep.tiffRepresentation
+        }
+        let before = picture()
+        // A blink or an expose in the middle of the update draws nothing new.
+        view.terminal.write("\u{1b}[?2026h\r\nhalf of the next")
+        #expect(picture() == before)
+        view.terminal.write("\u{1b}[?2026l")
+        #expect(picture() != before)
+    }
+
     @Test func aHoldThatLastsMoreThanASecondIsNotObeyed() async throws {
         let view = TerminalView(settings: .standard, environment: [:])
         view.setFrameSize(NSSize(width: 400, height: 200))
