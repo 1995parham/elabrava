@@ -105,6 +105,7 @@ public final class TerminalView: NSView {
             pty = try Pty(
                 command: settings.shell, arguments: command.map { ["-c", $0] } ?? [], environment: environment,
                 directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
+                width: columns * terminal.cellWidth, height: rows * terminal.cellHeight,
                 onOutput: { [weak self] data in
                     guard let self else { return }
                     terminal.write(data)

@@ -16,10 +16,12 @@ public final class Pty: @unchecked Sendable {
 
     /// Starts `command` as a login shell (`-zsh` as its `argv[0]`) with
     /// `arguments` after it (`-c "make test"`), `environment` and the
-    /// variables a terminal sets.
+    /// variables a terminal sets, on a terminal of `columns` by `rows` and
+    /// `width` by `height` pixels (0 when not known), so the program reads
+    /// the pixels with `TIOCGWINSZ` from its start.
     public init(
         command: String, arguments: [String] = [], environment: [String: String], directory: String? = nil, columns: Int,
-        rows: Int,
+        rows: Int, width: Int = 0, height: Int = 0,
         onOutput: @escaping @MainActor (Data) -> Void, onExit: @escaping @MainActor () -> Void
     ) throws(Failure) {
         let name = "-" + (command as NSString).lastPathComponent
@@ -35,7 +37,9 @@ public final class Pty: @unchecked Sendable {
             envp.forEach { free($0) }
         }
         var parent: Int32 = -1
-        let pid = elabrava_spawn(command, argv, envp, directory, UInt16(columns), UInt16(rows), &parent)
+        let pid = elabrava_spawn(
+            command, argv, envp, directory, UInt16(columns), UInt16(rows), UInt16(clamping: width),
+            UInt16(clamping: height), &parent)
         guard pid > 0 else { throw .spawn(errno: errno) }
         self.pid = pid
         self.fd = parent
@@ -77,6 +81,13 @@ public final class Pty: @unchecked Sendable {
         guard !closed else { return }
         var size = winsize(ws_row: UInt16(rows), ws_col: UInt16(columns), ws_xpixel: UInt16(width), ws_ypixel: UInt16(height))
         _ = ioctl(fd, TIOCSWINSZ, &size)
+    }
+
+    /// The terminal's size as the program reads it with `TIOCGWINSZ`.
+    func size() -> winsize {
+        var size = winsize()
+        _ = ioctl(fd, TIOCGWINSZ, &size)
+        return size
     }
 
     /// Hangs up: the program gets SIGHUP, as when a terminal window closes.
