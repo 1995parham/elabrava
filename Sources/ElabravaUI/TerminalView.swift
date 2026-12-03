@@ -29,6 +29,9 @@ public final class TerminalView: NSView {
     var shapedLines = ShapedLines()
     /// The row the cursor was last drawn on (`TerminalView+Redraw`).
     var drawnCursorRow: Int?
+    /// A render hold that outlived its second is not obeyed (`renderHold`).
+    var holdTimer: Timer?
+    var holdExpired = false
     var cell: CGSize
     /// The size of the text now: the config's, until ⌘+, ⌘− or `zoom`.
     var fontSize: Double
@@ -75,6 +78,7 @@ public final class TerminalView: NSView {
         terminal.onTitle = { [weak self] _ in self?.showTitle() }
         terminal.onNotification = { [weak self] in self?.onNotification?($0, $1) }
         terminal.onBell = { [weak self] in self?.rang() }
+        terminal.onRenderHold = { [weak self] held in self?.renderHold(held) }
         connectShell()
         connectProgress()
         connectClipboard()
@@ -104,7 +108,7 @@ public final class TerminalView: NSView {
                 onOutput: { [weak self] data in
                     guard let self else { return }
                     terminal.write(data)
-                    redraw(terminal.changedRows())
+                    if !holdsDrawing { redraw(terminal.changedRows()) }
                     findBar?.terminalChanged()
                     // The output may have moved the link under the pointer.
                     if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }

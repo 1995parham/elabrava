@@ -50,4 +50,30 @@ extension TerminalView {
     func drawsRow(_ y: Int) -> Bool {
         needsToDraw(rowRect(y).insetBy(dx: 0, dy: -cell.height))
     }
+
+    /// Whether a program's render hold (synchronized output, mode 2026)
+    /// keeps the view from drawing what it writes now.
+    var holdsDrawing: Bool { terminal.isHeld && !holdExpired }
+
+    /// A render hold began or ended. While it lasts, output draws nothing;
+    /// at its end the view draws the whole screen once. A hold that lasts
+    /// more than a second (a program that stopped half way) is not obeyed
+    /// any more, as in Ghostty.
+    func renderHold(_ held: Bool) {
+        holdTimer?.invalidate()
+        holdTimer = nil
+        holdExpired = false
+        guard held else {
+            needsDisplay = true
+            return
+        }
+        holdTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.holdExpired = true
+                self.holdTimer = nil
+                self.needsDisplay = true
+            }
+        }
+    }
 }

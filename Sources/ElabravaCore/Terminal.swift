@@ -120,6 +120,11 @@ public final class Terminal {
     public var onFolder: ((String?) -> Void)?
     /// A progress report (OSC 9;4; `Terminal+Progress`).
     public var onProgress: ((ProgressReport) -> Void)?
+    /// A program began (true) or ended (false) a render hold with
+    /// synchronized output, mode 2026 (`Terminal+Hold`).
+    public var onRenderHold: ((Bool) -> Void)?
+    /// Whether a render hold lasts now.
+    public internal(set) var isHeld = false
     /// A program wrote the clipboard and the settings allow it: the text,
     /// or nil to empty it (`Terminal+Clipboard`).
     public var onCopy: ((String?) -> Void)?
@@ -408,6 +413,8 @@ public final class Terminal {
         connectShell()
         connectProgress()
         connectClipboard()
+        connectRenderHold()
+        clusterGraphemes()
     }
 
     private static func from(_ userdata: UnsafeMutableRawPointer) -> Terminal {

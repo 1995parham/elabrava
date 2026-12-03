@@ -74,3 +74,26 @@ import Testing
         try check((1...9).map { "line \($0)" }.joined(separator: "\r\n"), then: "\r\nmore\r\nand more", expectRows: false)
     }
 }
+
+/// Synchronized output: a program's render hold keeps the view from drawing.
+@MainActor @Suite struct TerminalViewHoldTests {
+    @Test func aHoldStopsRedrawsUntilItEnds() async throws {
+        let view = TerminalView(settings: .standard, environment: [:])
+        view.setFrameSize(NSSize(width: 400, height: 200))
+        view.terminal.write("\u{1b}[?2026h")
+        #expect(view.holdsDrawing)
+        view.terminal.write("half a frame\u{1b}[?2026l")
+        #expect(!view.holdsDrawing)
+        #expect(view.holdTimer == nil)
+    }
+
+    @Test func aHoldThatLastsMoreThanASecondIsNotObeyed() async throws {
+        let view = TerminalView(settings: .standard, environment: [:])
+        view.setFrameSize(NSSize(width: 400, height: 200))
+        view.terminal.write("\u{1b}[?2026h")
+        #expect(view.holdsDrawing)
+        try await Task.sleep(for: .milliseconds(1300))
+        #expect(!view.holdsDrawing)
+        #expect(view.terminal.isHeld)
+    }
+}
