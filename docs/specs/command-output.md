@@ -35,7 +35,7 @@ When the history dropped the rows of C, the output starts at the oldest row kept
 
 ## How it is shown
 
-- A mark in the left padding at each prompt row in view: red (the theme's palette colour 1) when the command's exit status is not 0, faint for one that ended with 0 or no status, a little stronger for the prompt the person types at now. None on the alternate screen.
+- A mark in the left padding at each prompt row in view: red (the theme's palette colour 1) when the command's exit status is not 0, faint for one that ended with 0 or no status, a little stronger for the prompt the person types at now. None on the alternate screen. A prompt row that is not before its own output start and the next prompt left the screen and has no mark (with no history, its place moved to the top left).
 - **Copy Output of Last Command** (macOS: Edit menu, ⌥⌘C) copies the last finished command's output; off when it has none.
 - **Select Output of Last Command** selects it and scrolls to its first row when that is out of view.
 
@@ -63,7 +63,8 @@ When the history dropped the rows of C, the output starts at the oldest row kept
 10. A prompt of three lines with `P;k=s` before the last: the mark is on the last line; after the command fails, it is red there.
 11. Two commands, the second failing, then a prompt: the marks are succeeded, failed and current on rows 0, 1 and 2; a prompt drawn again adds none; the alternate screen shows none.
 12. `ls` printing three lines, then `less` that switches to the alternate screen: the output of `ls` cannot be read or selected, and `output` gives `alternate_screen` for it and `no_such_command` for index 1; after the alternate screen ends and `less` ends, `ls` (now index 1) gives its three lines again.
-13. The control socket refuses an `index` below 0 or not an integer, and `commands` without a tab.
+13. A 6-row terminal with no history: `false`, then a command that printed ten lines, then a prompt: only the current prompt has a mark (row 5). After a clear, the prompt on row 0 has one; after one more command, the marks are on rows 0 and 2.
+14. The control socket refuses an `index` below 0 or not an integer, and `commands` without a tab.
 
 ## Where it stands
 

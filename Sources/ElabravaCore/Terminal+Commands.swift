@@ -160,10 +160,18 @@ public final class CommandLog {
     /// not the shell's.
     public func marks(in terminal: Terminal) -> [PromptMark] {
         guard !terminal.isAlternateScreen, let top = terminal.viewportTop else { return [] }
+        let place = { (ref: GhosttyTrackedGridRef?) in ref.flatMap(terminal.screenPoint(tracked:)) }
+        let entries = finished + (current.map { [$0] } ?? [])
         var marks: [PromptMark] = []
-        for entry in finished + (current.map { [$0] } ?? []) {
-            guard let prompt = entry.prompt, let row = terminal.screenPoint(tracked: prompt)?.row else { continue }
-            let shown = row - top
+        for (index, entry) in entries.enumerated() {
+            guard let prompt = place(entry.prompt) else { continue }
+            // With no history, the library moves the cells of rows that
+            // scroll away to the top left (see `cells(of:)`): a prompt
+            // that is not before its own output start and the next prompt
+            // left the screen.
+            if let start = place(entry.outputStart), start <= prompt { continue }
+            if index + 1 < entries.count, let next = place(entries[index + 1].prompt), next <= prompt { continue }
+            let shown = prompt.row - top
             guard (0..<terminal.rowCount).contains(shown) else { continue }
             let state: PromptMark.State =
                 entry === current ? .current : (entry.exitCode ?? 0) != 0 ? .failed : .succeeded

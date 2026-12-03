@@ -188,6 +188,27 @@ import Testing
         #expect(shell.log.marks(in: shell.terminal).isEmpty)
     }
 
+    @Test func promptsThatLeftAScreenWithNoHistoryHaveNoMark() {
+        let shell = Shell(rows: 6, scrollback: 0)
+        shell.run("false", output: "", exit: 1)
+        shell.run("seq", output: (1...10).map { "\($0)\r\n" }.joined())
+        shell.prompt()
+        // Both prompts scrolled away; only the current one is on the screen.
+        #expect(shell.log.marks(in: shell.terminal) == [PromptMark(row: 5, state: .current)])
+        // After a clear, the prompt on the top row is a real one.
+        shell.terminal.write("\u{1b}[H\u{1b}[2J")
+        shell.prompt()
+        #expect(shell.log.marks(in: shell.terminal) == [PromptMark(row: 0, state: .current)])
+        // The prompt is drawn again where it is, as zsh does.
+        shell.terminal.write("\r\u{1b}[K")
+        shell.run("echo a", output: "a\r\n")
+        shell.prompt()
+        #expect(
+            shell.log.marks(in: shell.terminal) == [
+                PromptMark(row: 0, state: .succeeded), PromptMark(row: 2, state: .current),
+            ])
+    }
+
     @Test func theAlternateScreenHidesTheOutput() {
         let shell = Shell()
         shell.run("ls", output: "a\r\nb\r\nc\r\n")
