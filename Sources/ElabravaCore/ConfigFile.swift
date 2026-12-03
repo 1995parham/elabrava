@@ -47,6 +47,18 @@ public struct ConfigFile: Sendable, Equatable {
         return base.appending(path: "elabrava/config.toml")
     }
 
+    /// The lines that are not a header, a `key = value` with a value the
+    /// reader takes, a comment or blank, as "line 3: size = 14,5". Such a
+    /// line's key reads as missing.
+    public var unreadable: [String] {
+        text.components(separatedBy: "\n").enumerated().compactMap { index, line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty || trimmed.hasPrefix("#") || Self.header(trimmed) != nil { return nil }
+            if let (_, raw) = Self.assignment(trimmed), Self.value(raw) != nil { return nil }
+            return "line \(index + 1): \(trimmed)"
+        }
+    }
+
     /// `section.key`, or `key` for the top of the file.
     public subscript(path: String) -> Value? {
         let (section, key) = Self.split(path)
@@ -232,9 +244,13 @@ public struct ConfigFile: Sendable, Equatable {
     /// The file a new install starts from: every setting, at its default,
     /// with what it does.
     public static let template = """
-        # Elabrava. These are all of the app's settings; the app reads this
-        # file when it starts. A key that is missing or not valid takes its
-        # default, and the app says which keys it did not take.
+        # Elabrava. These are all of the app's settings. The app reads this
+        # file again when it changes (or with Elabrava › Reload
+        # Configuration) and applies it to every window; the scrollback and
+        # the shell apply to new tabs. A key that is missing takes its
+        # default. At launch a key that is not valid takes its default too;
+        # a change with a key that is not valid is not taken at all. Either
+        # way the app says which keys are wrong.
 
         [font]
         # A font family. Empty, or a family that is not installed, is
@@ -268,6 +284,7 @@ public struct ConfigFile: Sendable, Equatable {
         # A control socket, so an agent (Claude Code, a script) can open a
         # terminal, type in it and read its screen: `Elabrava ctl` and
         # `Elabrava mcp`. Any program of your user can then drive your shells.
+        # A change applies at once: false closes the socket.
         socket = true
 
         [folders]
@@ -299,8 +316,24 @@ public struct ConfigFile: Sendable, Equatable {
         # its tab is not in front gives a notification. 0 turns it off.
         notify_after = 10
 
-        # The colours: "Costa Brava", sand on a night sea. Each is "#rrggbb".
+        [search]
+        # The find bar (Command-F): the colour over each match, and over the
+        # current one, which Return and Command-G move from. "#rrggbbaa".
+        match = "#f2c46d4d"
+        current = "#f2a65ab3"
+
         [theme]
+        # "system" follows the macOS appearance: "Costa Brava Night" when
+        # it is dark and "Costa Brava Day" when it is light. "light" and
+        # "dark" keep one of them.
+        mode = "system"
+        # background, foreground, cursor, selection and palette set here,
+        # as files from before the light theme have them, change the dark
+        # theme only.
+
+        # The colours of each theme. Each is "#rrggbb"; a key that is missing
+        # keeps the theme's own colour.
+        [theme.dark]
         background = "#0b1a24"
         foreground = "#e8e1d3"
         cursor = "#f2a65a"
@@ -312,11 +345,12 @@ public struct ConfigFile: Sendable, Equatable {
         # stays on one line.
         palette = ["#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5", "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee"]
 
-        [search]
-        # The find bar (Command-F): the colour over each match, and over the
-        # current one, which Return and Command-G move from. "#rrggbbaa".
-        match = "#f2c46d4d"
-        current = "#f2a65ab3"
+        [theme.light]
+        background = "#f4ead5"
+        foreground = "#0b3a53"
+        cursor = "#b4532f"
+        selection = "#4fa3d950"
+        palette = ["#0b1a24", "#b2382f", "#2b7238", "#875f00", "#1d5f9e", "#8e3f8e", "#16706b", "#6b6255", "#4a5a66", "#ad3229", "#286c35", "#7f5900", "#2766a8", "#9c429b", "#146a65", "#857a6c"]
 
         """
 }

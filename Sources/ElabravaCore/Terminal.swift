@@ -286,19 +286,28 @@ public final class Terminal {
         }
     }
 
-    /// The palette and the default colours from the settings.
-    private func apply(_ settings: Settings) {
-        var foreground = GhosttyColorRgb(settings.foreground)
-        var background = GhosttyColorRgb(settings.background)
-        var cursor = GhosttyColorRgb(settings.cursor)
+    /// The default colours and the first 16 of the palette, from the theme.
+    /// The library keeps a colour a program set (OSC 4, 10, 11) apart from
+    /// the defaults, so it stays.
+    public func apply(_ theme: Theme) {
+        var foreground = GhosttyColorRgb(theme.foreground)
+        var background = GhosttyColorRgb(theme.background)
+        var cursor = GhosttyColorRgb(theme.cursor)
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND, &foreground)
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND, &background)
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_CURSOR, &cursor)
         // The 256 colours: the library's, with the first 16 from the theme.
         var palette = [GhosttyColorRgb](repeating: GhosttyColorRgb(), count: 256)
-        palette.withUnsafeMutableBytes { _ = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, $0.baseAddress) }
-        for (index, color) in settings.palette.prefix(16).enumerated() { palette[index] = GhosttyColorRgb(color) }
+        palette.withUnsafeMutableBytes {
+            _ = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE_DEFAULT, $0.baseAddress)
+        }
+        for (index, color) in theme.palette.prefix(16).enumerated() { palette[index] = GhosttyColorRgb(color) }
         palette.withUnsafeBytes { _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, $0.baseAddress) }
+    }
+
+    /// The colours and the history's limit from the settings.
+    private func apply(_ settings: Settings) {
+        apply(settings.theme)
         // The history: no byte limit (the library's default is one page), so
         // the line limit decides; zero lines keeps none.
         var bytes: UInt = settings.scrollback == 0 ? 0 : .max

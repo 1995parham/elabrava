@@ -28,10 +28,12 @@ public enum Control {
         /// Every match of `text`; `show` also opens the tab's find bar with it.
         case search(tab: Int, text: String, show: Bool)
         case links(tab: Int)
+        /// Reads the config file again and applies it to every window.
+        case reload
 
         public var tab: Int? {
             switch self {
-            case .list, .open: nil
+            case .list, .open, .reload: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab):
                 tab
@@ -65,6 +67,8 @@ public enum Control {
         case noSuchTab = "no_such_tab"
         case badRequest = "bad_request"
         case timeout
+        /// `reload` found a problem in the config file and kept the settings.
+        case badConfig = "bad_config"
     }
 
     public struct Failure: Error, Sendable, Equatable {
@@ -160,12 +164,25 @@ public enum Control {
             return .search(tab: try tab(), text: text, show: show)
         case "links":
             return .links(tab: try tab())
+        case "search":
+            guard let text = try string("text"), !text.isEmpty else { throw Failure(.badRequest, "`search` needs `text`.") }
+            var show = false
+            switch params["show"] {
+            case nil, .null?: break
+            case .bool(let flag)?: show = flag
+            default: throw Failure(.badRequest, "`show` is true or false.")
+            }
+            return .search(tab: try tab(), text: text, show: show)
+        case "links":
+            return .links(tab: try tab())
+        case "reload":
+            return .reload
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
     }
 
-    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "search", "links"]
+    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload"]
 
     static var keyNames: String {
         "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")

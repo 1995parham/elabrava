@@ -16,14 +16,15 @@ public final class TerminalView: NSView {
     /// A program printed that macOS refused it a folder (`[folders] ask_again`).
     var onDenial: (() -> Void)?
 
-    let settings: Settings
+    /// The settings it shows; `apply(_:)` changes them while it runs.
+    var settings: Settings
     private let environment: [String: String]
     private let command: String?
     private let directory: String?
     let terminal: Terminal
     var pty: Pty?
-    let fonts: TerminalFonts
-    let cell: CGSize
+    var fonts: TerminalFonts
+    var cell: CGSize
     /// The text an input method or a dead key composes, not yet typed.
     var markedText = NSMutableAttributedString()
     /// While `keyDown` runs `interpretKeyEvents`: the text it typed.

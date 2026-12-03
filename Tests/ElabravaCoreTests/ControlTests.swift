@@ -25,6 +25,9 @@ import Testing
         #expect(keys.call == .keys(tab: 1, keys: ["ctrl+c", "up", "enter"].compactMap(KeyChord.init(named:))))
         let wait = try Control.parse(#"{"id":5,"method":"wait","params":{"tab":1,"regex":"^\\$ $"}}"#).get()
         #expect(wait.call == .wait(tab: 1, pattern: .regex("^\\$ $"), timeoutMilliseconds: Control.defaultWait))
+        let reload = try Control.parse(#"{"id":6,"method":"reload"}"#).get()
+        #expect(reload.call == .reload)
+        #expect(reload.call.tab == nil)
     }
 
     @Test func aBadRequestSaysWhyWithItsId() {

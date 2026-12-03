@@ -23,6 +23,7 @@ public enum ControlCommand {
           Elabrava ctl wait tab=1 text=hola timeout_ms=5000
           Elabrava ctl screen tab=1
           Elabrava ctl search tab=1 text=error show=true
+          Elabrava ctl reload
         """
 
     /// The request line for the arguments after `ctl`, or a message.
@@ -51,7 +52,7 @@ public enum ControlCommand {
                 params[key] = value
             }
         }
-        let tabless: Set = ["list", "open"]
+        let tabless: Set = ["list", "open", "reload"]
         if !tabless.contains(method), params["tab"] == nil, let tab = environment["ELABRAVA_TAB"].flatMap(Int.init) {
             params["tab"] = .int(tab)
         }
