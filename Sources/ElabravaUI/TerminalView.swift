@@ -197,7 +197,8 @@ public final class TerminalView: NSView {
 
     // MARK: For the control socket
 
-    var screen: Screen { terminal.screen() }
+    /// The bottom of the screen, also while the person reads the history.
+    var screen: Screen { terminal.activeScreen() }
     var title: String { terminal.title }
     var columns: Int { terminal.columns }
     var rows: Int { terminal.rowCount }

@@ -59,6 +59,23 @@ import Testing
         #expect(terminal.isAtBottom)
     }
 
+    @Test func theActiveScreenIsTheBottomWhileTheViewportIsUp() {
+        let terminal = terminal(lines: 10)
+        terminal.scroll(rows: -4)
+        #expect(terminal.screen().lines == ["line 3", "line 4", "line 5"])
+        // An agent reads the bottom, with the cursor, and the person's
+        // viewport stays on the history.
+        let active = terminal.activeScreen()
+        #expect(active.lines == ["line 7", "line 8", "line 9"])
+        #expect(active.cursor != nil)
+        #expect(terminal.screen().lines == ["line 3", "line 4", "line 5"])
+        #expect(!terminal.isAtBottom)
+        // New output reaches the active screen; the viewport keeps its text.
+        terminal.write("\r\nline 10")
+        #expect(terminal.activeScreen().lines == ["line 8", "line 9", "line 10"])
+        #expect(terminal.screen().lines == ["line 3", "line 4", "line 5"])
+    }
+
     @Test func theScrollbackSettingLimitsTheHistory() {
         var settings = Settings.standard
         settings.scrollback = 0

@@ -46,6 +46,23 @@ extension Terminal {
         ghostty_terminal_scroll_viewport(terminal, behavior)
     }
 
+    /// The bottom of the screen, where the program writes, even when the
+    /// viewport shows the history: an agent reads this through the control
+    /// socket while the person reads the history. The viewport stays where
+    /// it is.
+    public func activeScreen() -> Screen {
+        guard !isAtBottom else { return screen() }
+        var bar = GhosttyTerminalScrollbar()
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
+        scrollToBottom()
+        let active = screen()
+        var behavior = GhosttyTerminalScrollViewport()
+        behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
+        behavior.value.row = Int(bar.offset)
+        ghostty_terminal_scroll_viewport(terminal, behavior)
+        return active
+    }
+
     /// Whether the viewport shows the bottom, and so follows the output.
     public var isAtBottom: Bool {
         var active = true

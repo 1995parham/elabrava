@@ -39,14 +39,16 @@ import Testing
 
     @Test func theWheelAndTheTrackpadScrollTheHistory() {
         let view = view(lines: 20)
-        #expect(view.screen.lines.first == "line 16 سلام")
+        #expect(view.terminal.screen().lines.first == "line 16 سلام")
         view.scrollWheel(with: wheel(1, units: .line))
-        #expect(view.screen.lines.first == "line 13 سلام")
+        #expect(view.terminal.screen().lines.first == "line 13 سلام")
+        // The control socket still reads the bottom.
+        #expect(view.screen.lines.first == "line 16 سلام")
         // A trackpad: points, added into rows.
         view.scrollWheel(with: wheel(Int32(view.cell.height * 2), units: .pixel))
-        #expect(view.screen.lines.first == "line 11 سلام")
+        #expect(view.terminal.screen().lines.first == "line 11 سلام")
         view.scrollWheel(with: wheel(-100, units: .line))
-        #expect(view.screen.lines.first == "line 16 سلام")
+        #expect(view.terminal.screen().lines.first == "line 16 سلام")
     }
 
     @Test func aDragSelectsAndADoubleClickSelectsAWord() {
