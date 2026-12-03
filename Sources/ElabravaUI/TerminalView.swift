@@ -132,14 +132,26 @@ public final class TerminalView: NSView {
             }
             for run in runs {
                 if run.rightToLeft {
-                    draw(rightToLeftLine(row, run: run, top: top, left: origin.x) { self.attributes($0, on: screen.background) })
+                    draw(
+                        rightToLeftLine(row, run: run, top: top, left: origin.x) {
+                            self.attributes($0, color: self.glyphColor($0, on: screen.background))
+                        })
+                    // An icon keeps a space of one cell in the line and is
+                    // drawn after it, on its own, fitted to its cells.
+                    for x in run.columns where fonts.drawsSymbol(row[x].text) {
+                        let item = row[x]
+                        let column = Bidi.visualStart(x, width: item.wide ? 2 : 1, in: runs)
+                        let place = CGRect(
+                            x: origin.x + CGFloat(column) * cell.width, y: top, width: cell.width, height: cell.height)
+                        drawGlyph(item, in: place, color: glyphColor(item, on: screen.background))
+                    }
                 } else {
                     for x in run.columns where !row[x].text.isEmpty {
                         let item = row[x]
                         let place = CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height)
-                        if drawBox(item, in: place, color: glyphColor(item, on: screen.background)) { continue }
-                        NSAttributedString(string: item.text, attributes: attributes(item, on: screen.background))
-                            .draw(at: place.origin)
+                        let color = glyphColor(item, on: screen.background)
+                        if drawBox(item, in: place, color: color) { continue }
+                        drawGlyph(item, in: place, color: color)
                     }
                 }
             }
@@ -181,7 +193,9 @@ public final class TerminalView: NSView {
     ) -> RightToLeftLine {
         let text = NSMutableAttributedString()
         for item in row[run.columns] {
-            text.append(NSAttributedString(string: item.text.isEmpty ? " " : item.text, attributes: attributes(item)))
+            // An icon is drawn on its own after the line (`drawGlyph`).
+            let blank = item.text.isEmpty || fonts.drawsSymbol(item.text)
+            text.append(NSAttributedString(string: blank ? " " : item.text, attributes: attributes(item)))
         }
         let width = text.size().width
         let start = left + CGFloat(run.columns.lowerBound) * cell.width
@@ -203,8 +217,39 @@ public final class TerminalView: NSView {
         line.text.draw(at: .zero)
     }
 
-    private func attributes(_ item: ElabravaCore.Cell, on screen: RGB) -> [NSAttributedString.Key: Any] {
-        [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: glyphColor(item, on: screen)]
+    /// The face and the colour of a cell's grapheme. Bold Persian, which
+    /// Vazir Code has no face for, gets a stroke of its own colour.
+    func attributes(_ item: ElabravaCore.Cell, color: NSColor) -> [NSAttributedString.Key: Any] {
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: color,
+        ]
+        if item.bold, fonts.strokesBold(item.text) {
+            attributes[.strokeWidth] = Typeface.boldStroke
+            attributes[.strokeColor] = color
+        }
+        return attributes
+    }
+
+    /// Draws the grapheme of a cell at the cell's top left: a cell outside
+    /// a right-to-left run, or an icon inside one, at the column it shows at. An icon of the symbols font is fitted to its cells (`Typeface.symbolPlace`):
+    /// the font's cascade shrinks it on macOS 27, and the scale here does
+    /// where the cascade's matrix is ignored (macOS 26).
+    func drawGlyph(_ item: ElabravaCore.Cell, in place: CGRect, color: NSColor) {
+        let text = NSAttributedString(string: item.text, attributes: attributes(item, color: color))
+        guard fonts.drawsSymbol(item.text), let context = NSGraphicsContext.current?.cgContext else {
+            text.draw(at: place.origin)
+            return
+        }
+        // `draw(at:)` puts the baseline one ascent below the point.
+        let baseline = fonts.regular.ascender
+        let icon = Typeface.symbolPlace(
+            width: Double(text.size().width), columns: item.wide ? 2 : 1, cellWidth: Double(cell.width),
+            cellHeight: Double(cell.height), baseline: Double(baseline), em: fonts.symbolEm)
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.translateBy(x: place.minX + CGFloat(icon.offset), y: place.minY + baseline - CGFloat(icon.lift))
+        context.scaleBy(x: CGFloat(icon.scale), y: CGFloat(icon.scale))
+        text.draw(at: CGPoint(x: 0, y: -baseline))
     }
 
     public override func becomeFirstResponder() -> Bool {

@@ -40,6 +40,16 @@ import Testing
         #expect(terminal.screen().cursorPlace?.row == 1)
     }
 
+    @Test func aWideCharacterIsMarked() {
+        let terminal = Terminal(columns: 10, rows: 2)
+        terminal.write("\u{4E2D}a\u{F121}")
+        let row = terminal.screen().rows[0]
+        #expect(row[0].wide && row[1].text.isEmpty && !row[1].wide)
+        #expect(!row[2].wide)
+        // An icon is one column, as a private use character is.
+        #expect(row[3].text == "\u{F121}" && !row[3].wide)
+    }
+
     @Test func aProgramCanAskForANotification() {
         let terminal = Terminal(columns: 20, rows: 2)
         var asked: [String] = []

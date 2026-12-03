@@ -60,11 +60,10 @@ extension TerminalView {
         else { return }
         let item = row[column]
         if let run = Bidi.rightToLeftRun(containing: column, in: Bidi.runs(row.map(\.text))) {
+            // The same attributes as the line under it, the bold stroke too,
+            // so the two match to the pixel.
             let line = rightToLeftLine(row, run: run, top: rect.minY, left: left) { item in
-                [
-                    .font: self.fonts.font(bold: item.bold, italic: item.italic),
-                    .foregroundColor: item.invisible ? NSColor.clear : NSColor(item.cursorText(on: screen)),
-                ]
+                self.attributes(item, color: item.invisible ? NSColor.clear : NSColor(item.cursorText(on: screen)))
             }
             context.saveGState()
             defer { context.restoreGState() }
@@ -77,10 +76,7 @@ extension TerminalView {
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: rect)
-        NSAttributedString(
-            string: item.text,
-            attributes: [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: color]
-        ).draw(at: rect.origin)
+        drawGlyph(item, in: rect, color: color)
     }
 
     // MARK: Pieces in device pixels

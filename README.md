@@ -46,7 +46,7 @@ build/Elabrava.app/Contents/MacOS/Elabrava --print-config > ~/.config/elabrava/c
 
 A key that is missing takes its default. A key with a value that is not valid also takes its default, and the app names it in an alert.
 
-The app carries its fonts and uses them for its own process only, so nothing needs to be installed. `font.family` is JetBrains Mono by default; an empty value, or a family that is not installed, is also JetBrains Mono. A character the family has no glyph for goes to Vazir Code (Persian and Arabic letters), then to Symbols Nerd Font Mono (the icons of shell prompts), then to macOS's own fallback.
+The app carries its fonts and uses them for its own process only, so nothing needs to be installed. `font.family` is JetBrains Mono by default; an empty value, or a family that is not installed, is also JetBrains Mono. A character the family has no glyph for goes to Vazir Code (Persian and Arabic letters), then to Symbols Nerd Font Mono (the icons of shell prompts), then to macOS's own fallback. Vazir Code has no bold or italic face, so bold Persian is drawn with a stroke of its own colour and italic Persian is slanted. An icon is made small enough for its cell (two cells for a character the terminal makes wide), so it does not cover the next letter, also between Persian words.
 
 `[terminal] scrollback` is the number of lines of output a terminal keeps above the screen (10000; 0 keeps none), and `theme.selection` is the colour over selected text, as `#rrggbbaa` where `aa` is how much it covers.
 

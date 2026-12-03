@@ -26,6 +26,9 @@ public struct Cell: Sendable, Equatable {
     public var underline = Underline.none
     /// SGR 58; nil draws the underline in the foreground colour.
     public var underlineColor: RGB?
+    /// The terminal gives the character two columns; the next cell is its
+    /// second half.
+    public var wide = false
 
     /// The opacity of faint text.
     public static let faintOpacity = 0.5
@@ -253,6 +256,11 @@ public final class Terminal {
         var bg = GhosttyColorRgb()
         let hasBackground =
             ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_BG_COLOR, &bg) == GHOSTTY_SUCCESS
+        var raw = GhosttyCell()
+        var width = GHOSTTY_CELL_WIDE_NARROW
+        if ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW, &raw) == GHOSTTY_SUCCESS {
+            ghostty_cell_get(raw, GHOSTTY_CELL_DATA_WIDE, &width)
+        }
         let flags = UInt16(style.flags)
         return Cell(
             text: text, foreground: hasForeground ? RGB(fg) : foreground, background: hasBackground ? RGB(bg) : nil,
@@ -261,7 +269,7 @@ public final class Terminal {
             invisible: flags & StyleFlag.invisible != 0, strikethrough: flags & StyleFlag.strikethrough != 0,
             overline: flags & StyleFlag.overline != 0,
             underline: Underline(rawValue: Int((flags & StyleFlag.underlineMask) >> StyleFlag.underlineShift)) ?? .single,
-            underlineColor: color(style.underline_color))
+            underlineColor: color(style.underline_color), wide: width == GHOSTTY_CELL_WIDE_WIDE)
     }
 
     /// A colour of a style: nil when unset, a palette colour looked up.

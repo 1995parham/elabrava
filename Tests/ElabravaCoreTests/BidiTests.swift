@@ -50,6 +50,20 @@ import Testing
         #expect(Bidi.rightToLeftRun(containing: 1, in: Bidi.runs(cells("echo سلام"))) == nil)
     }
 
+    @Test func anIconInPersianTextStaysInTheRunAndShowsMirrored() {
+        // "سل <folder icon> م": the icon is neutral, so the run goes on past it.
+        let row = ["س", "ل", " ", "\u{F07B}", " ", "م"]
+        let runs = Bidi.runs(row)
+        #expect(runs == [.init(columns: 0..<6, rightToLeft: true)])
+        #expect(Bidi.visualStart(3, width: 1, in: runs) == 2)
+        // A wide icon in columns 1 and 2 of a four-cell run shows at 1 and 2.
+        let wide = Bidi.runs(["س", "\u{F07B}", "", "ل"])
+        #expect(Bidi.visualStart(1, width: 2, in: wide) == 1)
+        // Outside a right-to-left run a cell shows at its own column.
+        let latin = Bidi.runs(cells("ls a"))
+        #expect(Bidi.visualStart(2, width: 2, in: latin) == 2)
+    }
+
     @Test func persianDigitsAreNotLetters() {
         #expect(Bidi.direction("۱") == .neutral)
         #expect(Bidi.direction("٣") == .neutral)
