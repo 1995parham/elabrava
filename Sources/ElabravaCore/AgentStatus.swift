@@ -137,7 +137,8 @@ public struct AgentReport: Sendable, Equatable {
 /// per id, each report replaces its record whole, `clear` removes a record
 /// and the ones beneath it, a record without an app takes its nearest
 /// ancestor's, at most `limit` records (the one updated longest ago goes).
-/// A new prompt removes the idle, working and blocked records; done and
+/// A new prompt removes the idle, working and blocked records, and the end
+/// of the program that had the terminal the working and blocked ones; done and
 /// error stay until the tab is shown. Times are seconds on one clock
 /// (`systemUptime`).
 public struct AgentStatusWatch: Sendable, Equatable {
@@ -273,6 +274,15 @@ public struct AgentStatusWatch: Sendable, Equatable {
     @discardableResult
     public mutating func promptStarted() -> Bool {
         remove { [.idle, .working, .blocked].contains($0.state) }
+    }
+
+    /// The program that had the terminal ended (`ForegroundWatch`), with no
+    /// shell integration to say so: its working and blocked records go, as
+    /// nothing will clear them now; done and error wait to be seen. True
+    /// when one went.
+    @discardableResult
+    public mutating func programEnded() -> Bool {
+        remove { [.working, .blocked].contains($0.state) }
     }
 
     /// The tab is shown: the person has seen the done and error records,

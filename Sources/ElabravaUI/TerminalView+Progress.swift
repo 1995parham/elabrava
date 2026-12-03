@@ -13,6 +13,8 @@ struct TabStatus {
     var agentShownObserver: NSObjectProtocol?
     /// Gives the notice the interval held back at its end.
     var heldNotice: DispatchWorkItem?
+    /// Which program has the terminal (`checkForeground`).
+    var foreground: ForegroundWatch?
     /// Clears the report at its deadline.
     var expiry: DispatchWorkItem?
     var strip: ProgressStrip?

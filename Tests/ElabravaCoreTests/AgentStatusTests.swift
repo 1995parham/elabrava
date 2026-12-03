@@ -135,6 +135,15 @@ import Testing
         #expect(!shownAgain)
     }
 
+    @Test func theProgramsEndRemovesWhatRanButNotWhatEnded() {
+        var watch = AgentStatusWatch()
+        for (id, state) in [("i", AgentReport.State.idle), ("w", .working), ("b", .blocked), ("d", .done), ("e", .error)] {
+            _ = watch.receive(AgentReport(state, id: id), at: 1, inFront: true, notify: true)
+        }
+        let ended = (watch.programEnded(), watch.all.map(\.id), watch.programEnded())
+        #expect(ended == (true, ["d", "e", "i"], false))
+    }
+
     @Test func theRecordsStayUnderTheLimit() {
         var watch = AgentStatusWatch()
         for index in 0...AgentStatusWatch.limit {

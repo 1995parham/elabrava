@@ -84,6 +84,7 @@ final class SecureKeyboard {
     func refresh() {
         let view = front()
         view?.checkPasswordPrompt()
+        view?.checkForeground()
         perform(state.update(wanted: view?.wantsSecureInput ?? false, appActive: view != nil))
         // Poll only while a terminal has the keys and a prompt can matter.
         let polls = view != nil && options.automatic && !manual

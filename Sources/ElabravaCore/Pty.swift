@@ -101,6 +101,15 @@ public final class Pty: @unchecked Sendable {
         return modes.c_lflag
     }
 
+    /// The terminal's foreground process group (`tcgetpgrp` on the master
+    /// side): the shell's own while it waits at its prompt, a job's while
+    /// it runs; nil after the program is gone.
+    public var foregroundGroup: pid_t? {
+        guard !closed else { return nil }
+        let group = tcgetpgrp(fd)
+        return group > 0 ? group : nil
+    }
+
     /// Hangs up: the program gets SIGHUP, as when a terminal window closes.
     public func terminate() {
         guard !closed else { return }

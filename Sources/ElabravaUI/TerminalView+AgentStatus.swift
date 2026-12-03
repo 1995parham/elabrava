@@ -62,6 +62,18 @@ extension TerminalView {
         if status.agent.promptStarted() { agentStatusChanged() }
     }
 
+    /// Reads which program has the terminal, after output and when the
+    /// password prompt is read: when the shell has it back after a program,
+    /// that program's working and blocked records go, also without shell
+    /// integration.
+    func checkForeground() {
+        guard let pty else { return }
+        var watch = status.foreground ?? ForegroundWatch(shell: pty.pid)
+        let ended = watch.update(pty.foregroundGroup)
+        status.foreground = watch
+        if ended, status.agent.programEnded() { agentStatusChanged() }
+    }
+
     /// The tab is in front again: its done and error records go.
     func agentStatusShown() {
         if let observer = status.agentShownObserver { NotificationCenter.default.removeObserver(observer) }

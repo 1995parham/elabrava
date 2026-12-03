@@ -137,6 +137,7 @@ public final class TerminalView: NSView {
                     onChange?()
                     if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
                     if checkPasswordPrompt() { onPasswordPrompt?() }
+                    checkForeground()
                 },
                 onExit: { [weak self] in self?.onExit?() })
         } catch {
