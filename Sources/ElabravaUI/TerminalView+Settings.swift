@@ -16,6 +16,7 @@ extension TerminalView {
             cell = fonts.cell
         }
         if new.theme != old.theme { terminal.apply(new.theme) }
+        terminal.apply(new.colorScheme)
         terminal.clipboard = new.clipboard
         if new.images != old.images { terminal.apply(new.images) }
         if new.cursorOptions != old.cursorOptions {

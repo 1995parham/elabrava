@@ -5,6 +5,10 @@ import Testing
 
 /// ⌘← and ⌘→ show the previous and the next tab, beside ⇧⌘[ and ⇧⌘].
 @MainActor @Suite struct TabKeysTests {
+    /// `ElabravaApp.menu()` sets `NSApp.windowsMenu`, and `NSApp` is nil
+    /// until the first `NSApplication.shared`.
+    init() { _ = NSApplication.shared }
+
     private static func items(_ menu: NSMenu) -> [NSMenuItem] {
         menu.items.flatMap { $0.submenu.map(items) ?? [$0] }
     }

@@ -174,6 +174,8 @@ public final class Terminal {
     /// last applied (`Terminal+Cursor`).
     var cursorOptions = Settings.defaults.cursorOptions
     var cursorOnAlternate = false
+    /// Light or dark, for a program that asks (`Terminal+ColorScheme`).
+    var scheme = ColorScheme.dark
 
     public init(columns: Int, rows: Int, settings: Settings = .standard) {
         _ = Terminal.installDecoder
@@ -382,6 +384,7 @@ public final class Terminal {
     /// The colours, the history's limit and the images from the settings.
     private func apply(_ settings: Settings) {
         apply(settings.theme)
+        scheme = settings.colorScheme
         clipboard = settings.clipboard
         // The history: no byte limit (the library's default is one page), so
         // the line limit decides; zero lines keeps none.
@@ -431,6 +434,7 @@ public final class Terminal {
         connectClipboard()
         connectRenderHold()
         connectSize()
+        connectColorScheme()
         clusterGraphemes()
     }
 
