@@ -295,10 +295,14 @@ public enum Control {
         public var bell = false
         /// The program status records (OSC 7501).
         public var status = AgentStatusWatch()
+        /// The tab wants secure keyboard entry: the person turned it on, or
+        /// its program asks for a password (`SecureInput.wanted`).
+        public var secureInput = false
 
         public init(
             id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil,
-            progress: ProgressReport? = nil, bell: Bool = false, status: AgentStatusWatch = AgentStatusWatch()
+            progress: ProgressReport? = nil, bell: Bool = false, status: AgentStatusWatch = AgentStatusWatch(),
+            secureInput: Bool = false
         ) {
             self.id = id
             self.title = title
@@ -309,6 +313,7 @@ public enum Control {
             self.progress = progress
             self.bell = bell
             self.status = status
+            self.secureInput = secureInput
         }
 
         public var json: JSON {
@@ -316,6 +321,7 @@ public enum Control {
                 "id": .int(id), "title": .string(title), "columns": .int(columns), "rows": .int(rows),
                 "pid": pid.map { .int(Int($0)) } ?? .null, "folder": folder.map(JSON.string) ?? .null,
                 "progress": progress?.json ?? .null, "bell": .bool(bell), "status": status.json,
+                "secure_input": .bool(secureInput),
             ]
         }
     }

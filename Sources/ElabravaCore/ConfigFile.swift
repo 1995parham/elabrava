@@ -418,6 +418,15 @@ public struct ConfigFile: Sendable, Equatable {
         # Blink the cursor. It stays solid while you type, in a window that
         # is not in front and with Reduce Motion.
         blink = true
+        [security]
+        # Secure keyboard entry: macOS gives your keys to Elabrava only, so
+        # no other app can read them while Elabrava is active. On at launch;
+        # Elabrava > Secure Keyboard Entry turns it on or off until you quit.
+        secure_input = false
+        # Turn it on by itself while the tab in front asks for a password
+        # (sudo, ssh, gopass, read -s: the terminal does not echo but reads
+        # line by line). A lock shows in the tab's title meanwhile.
+        auto_secure_input = true
 
         [theme]
         # "system" follows the macOS appearance: "Costa Brava Night" when

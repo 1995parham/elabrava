@@ -58,13 +58,15 @@ import Testing
         #expect(
             tab.line
                 == #"{"bell":false,"columns":80,"folder":null,"id":1,"pid":42,"progress":null,"rows":24,"#
-                + #""status":null,"title":"zsh"}"#
+                + #""secure_input":false,"status":null,"title":"zsh"}"#
         )
         let busy = Control.Tab(
             id: 2, title: "make", columns: 80, rows: 24, pid: nil, progress: ProgressReport(.set, percent: 42), bell: true
         ).json
         #expect(busy["progress"] == ["state": "set", "percent": 42])
         #expect(busy["bell"] == .bool(true))
+        let locked = Control.Tab(id: 3, title: "sudo", columns: 80, rows: 24, pid: 7, secureInput: true).json
+        #expect(locked["secure_input"] == .bool(true))
     }
 
     @Test func aPatternMatchesTheScreen() {

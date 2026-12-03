@@ -29,7 +29,8 @@ import Testing
         let keeper = SessionKeeper(url: nil, terminals: terminals)
         let (_, window, view) = try #require(terminals.open())
         view.terminal.write("\u{1b}]7;file:///tmp\u{07}")
-        window.title = "a title"
+        // The lock of a password prompt does not stay in the session.
+        window.title = SecureInput.title("a title", secure: true)
         let session = keeper.capture()
         #expect(session.windows.count == 1)
         #expect(session.windows.first?.tabs == [Session.Tab(folder: "/tmp", title: "a title")])
@@ -44,7 +45,7 @@ import Testing
         terminals.onClosing = { [keeper] window, view in keeper.closing(window, view: view) }
         let (_, window, view) = try #require(terminals.open())
         view.terminal.write("\u{1b}]7;file:///tmp\u{07}")
-        window.title = "closed"
+        window.title = SecureInput.title("closed", secure: true)
         window.close()
         #expect(terminals.view(of: window) == nil)
         let entry = try #require(keeper.closed.entries.last)

@@ -57,7 +57,9 @@ final class SessionKeeper {
                 let selected = tabs.first?.tabGroup?.selectedWindow.flatMap { tabs.firstIndex(of: $0) } ?? 0
                 return Session.Window(
                     frame: Session.Frame(tabs[selected].frame),
-                    tabs: tabs.map { Session.Tab(folder: views[ObjectIdentifier($0)]?.folder, title: $0.title) },
+                    tabs: tabs.map {
+                        Session.Tab(folder: views[ObjectIdentifier($0)]?.folder, title: SecureInput.withoutLock($0.title))
+                    },
                     selected: selected)
             })
     }
@@ -88,7 +90,7 @@ final class SessionKeeper {
             for tab in saved.tabs {
                 guard let (_, window, _) = terminals.open(directory: Self.folder(tab.folder), beside: opened.last)
                 else { continue }
-                window.title = tab.title
+                window.title = SecureInput.withoutLock(tab.title)
                 if opened.isEmpty {
                     if let frame = Session.place(saved.frame.rect, on: screens) { window.setFrame(frame, display: false) }
                     // A window of its own, even when macOS prefers tabs.
@@ -126,7 +128,7 @@ final class SessionKeeper {
         let left = index.flatMap { $0 > 0 ? tabs[$0 - 1] : nil }
         let place = Place(
             left: left.map(Place.Weak.init), others: tabs.filter { $0 !== window }.map(Place.Weak.init), frame: window.frame)
-        closed.push(.init(folder: view.folder, title: window.title, place: place))
+        closed.push(.init(folder: view.folder, title: SecureInput.withoutLock(window.title), place: place))
     }
 
     /// ⇧⌘T: the tab closed last, with a new shell in its folder, in its

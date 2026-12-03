@@ -111,6 +111,8 @@ public struct Settings: Sendable, Equatable {
     /// A key typed into the terminal hides the pointer until the mouse
     /// moves (`[mouse] hide_while_typing`).
     public var hideWhileTyping = true
+    /// Secure keyboard entry (`[security]`).
+    public var security = Settings.securityDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -193,6 +195,10 @@ public struct Settings: Sendable, Equatable {
             enabled: take("agent_status.enabled", config.bool, else: agent.enabled),
             notify: take("agent_status.notify", config.bool, else: agent.notify))
         hideWhileTyping = take("mouse.hide_while_typing", config.bool, else: fallback.hideWhileTyping)
+        let secure = fallback.security
+        security = SecureInput.Options(
+            manual: take("security.secure_input", config.bool, else: secure.manual),
+            automatic: take("security.auto_secure_input", config.bool, else: secure.automatic))
         self.refused = refused
     }
 
@@ -250,4 +256,6 @@ public struct Settings: Sendable, Equatable {
     static let cursorDefaults = CursorOptions(style: .block, blink: true)
     /// `[agent_status]`'s defaults, as the template writes them.
     static let agentStatusDefaults = AgentStatusOptions(enabled: true, notify: true)
+    /// `[security]`'s defaults, as the template writes them.
+    static let securityDefaults = SecureInput.Options(manual: false, automatic: true)
 }

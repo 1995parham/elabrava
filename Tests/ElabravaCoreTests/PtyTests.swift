@@ -54,4 +54,29 @@ import Testing
             pty.terminate()
         }
     }
+
+    /// `stty -echo` in the program shows on the master side: the shell then
+    /// reads as a password prompt does, and `stty echo` ends it.
+    @Test func theProgramsEchoShows() async throws {
+        var output = Data()
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "stty -echo; printf off; read line; stty echo; printf on; read line"],
+            environment: [:], columns: 40, rows: 5, onOutput: { output.append($0) }, onExit: {})
+        defer { pty.terminate() }
+        func waitFor(_ text: String) async throws {
+            let deadline = Date.now + 5
+            while !String(decoding: output, as: UTF8.self).contains(text), Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        try await waitFor("off")
+        let off = try #require(pty.localModes)
+        #expect(SecureInput.isPasswordPrompt(localModes: off))
+        pty.write(Data("\n".utf8))
+        try await waitFor("on")
+        let on = try #require(pty.localModes)
+        #expect(!SecureInput.isPasswordPrompt(localModes: on))
+        pty.terminate()
+        #expect(pty.localModes == nil)
+    }
 }

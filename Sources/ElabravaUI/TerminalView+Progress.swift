@@ -75,10 +75,11 @@ extension TerminalView {
         status.strip?.frame = NSRect(x: 0, y: titlebarHeight, width: bounds.width, height: ProgressStrip.height)
     }
 
-    /// The tab's title: the program's, after the bell's mark and the progress.
+    /// The tab's title: the program's, after the bell's mark, the progress
+    /// and the program status, and the lock while the tab wants secure input.
     func showTitle() {
-        onTitle?(
-            Tabs.title(
-                terminal.title, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current))
+        let title = Tabs.title(
+            terminal.title, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current)
+        onTitle?(SecureInput.title(title, secure: wantsSecureInput))
     }
 }

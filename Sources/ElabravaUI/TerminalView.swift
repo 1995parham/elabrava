@@ -66,6 +66,13 @@ public final class TerminalView: NSView {
     var imageRedrawPending = false
     /// The pointer's shape and its hiding while typing (`TerminalView+PointerShape`).
     var pointerShapes = PointerShapeState()
+    /// The program reads a password: no echo, canonical mode (`TerminalView+SecureInput`).
+    var passwordPrompt = false
+    /// Whether the person turned secure keyboard entry on; the app delegate sets it.
+    var secureManual: () -> Bool = { false }
+    /// The output started or ended a password prompt: the owner of secure
+    /// input acts now, before the first key of the password, not at its next poll.
+    var onPasswordPrompt: (() -> Void)?
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -129,6 +136,7 @@ public final class TerminalView: NSView {
                     updatePointer()
                     onChange?()
                     if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
+                    if checkPasswordPrompt() { onPasswordPrompt?() }
                 },
                 onExit: { [weak self] in self?.onExit?() })
         } catch {
