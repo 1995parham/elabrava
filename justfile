@@ -30,6 +30,10 @@ app: vt
     rm -rf {{ APP }}
     mkdir -p {{ APP }}/Contents/MacOS {{ APP }}/Contents/Resources
     cp "$(swift build -c release --arch arm64 --show-bin-path)/Elabrava" {{ APP }}/Contents/MacOS/
+    # The fonts: `Bundle.module` looks for the resource bundle in Contents/Resources.
+    cp -R "$(swift build -c release --arch arm64 --show-bin-path)/Elabrava_ElabravaUI.bundle" {{ APP }}/Contents/Resources/
+    # The bundle keeps them in `Contents/Resources/Fonts` with the command line tools and in `Fonts` with Xcode's SwiftPM.
+    test -n "$(find {{ APP }}/Contents/Resources/Elabrava_ElabravaUI.bundle -path '*/Fonts/JetBrainsMono-Regular.ttf')"
     sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
     codesign --force --sign - {{ APP }}
     @echo "{{ APP }} {{ VERSION }}"

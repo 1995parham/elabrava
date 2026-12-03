@@ -36,9 +36,11 @@ let package = Package(
             linkerSettings: [.linkedLibrary("c++")]
         ),
         // The app's windows and views: a library, so the tests can drive them.
+        // Fonts/ holds the fonts the app carries, with their licenses.
         .target(
             name: "ElabravaUI",
-            dependencies: ["ElabravaCore"]
+            dependencies: ["ElabravaCore"],
+            resources: [.copy("Fonts")]
         ),
         .executableTarget(
             name: "Elabrava",
