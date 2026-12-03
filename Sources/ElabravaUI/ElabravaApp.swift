@@ -17,6 +17,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             print(ConfigFile.template, terminator: "")
             return
         }
+        // `ctl` and `mcp` talk to a running app over its control socket.
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if arguments.first == "ctl" {
+            exit(ControlCommand.run(Array(arguments.dropFirst()), environment: ProcessInfo.processInfo.environment))
+        }
         let app = NSApplication.shared
         let delegate = ElabravaApp()
         app.delegate = delegate
