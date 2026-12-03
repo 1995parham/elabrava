@@ -49,12 +49,21 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 `Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
 
+## Agent control
+
+- **The socket** (`ControlSocket`, core) speaks JSON Lines: one request per line (`{"id":1,"method":"send","params":{"tab":1,"text":"ls\r"}}`), one answer per line with the same `id`, either `result` or `error` with a fixed `code` (`no_such_tab`, `bad_request`, `timeout`). The methods and their parameters are in `Control.swift`; the named keys in `Key.swift`, which `TerminalView` uses too.
+- **`Terminals`** (UI) maps a tab id to its terminal view and serves the methods on the main queue. A tab is a window until tabs exist.
+- **`Elabrava ctl`** (`ControlCommand`) and **`Elabrava mcp`** (`MCPServer`) are modes of the app's own binary, chosen in `main` before AppKit starts. `MCPServer` is a pure function from a request line to answer lines with the socket call injected, so its tests need no app. It serves MCP 2026-07-28 (`server/discover`, the version in each request's `_meta`) and the `initialize` versions before it; the spec allows a server for both eras.
+- **`open -n` does not pass the caller's environment** to the app, so `MCPServer` passes `ELABRAVA_SOCKET` and the XDG folders with `--env` when it starts Elabrava.
+- **`wait` sees the typed command too**: wait for text that only the output has.
+
 ## Toolchain traps
 
 - **No Xcode on this machine, only the command line tools.** The app targets macOS 26.
 - **A stale `PackageDescription.swiftmodule/*.private.swiftinterface` from Command Line Tools 15.3** made every manifest fail with "reference to member 'v26' cannot be resolved" and then a link error for `Package.__allocating_init`. The fix is to remove the two stale files from `/Library/Developer/CommandLineTools/usr/lib/swift/pm/ManifestAPI/PackageDescription.swiftmodule/` (done on Parham's Mac on 2026-12-03). Without `sudo`, a copy of `ManifestAPI` without them, named in `SWIFTPM_CUSTOM_LIBS_DIR`, works.
 - **`UNUserNotificationCenter.current()` aborts outside an app bundle** (`swift run`). `Notifier` checks for a bundle identifier first.
 - **This shell has no Screen Recording permission,** so `screencapture -l` fails. To see the drawing, start the app with `ELABRAVA_SNAPSHOT=/path/shot.png`: it writes the window's view to that file two seconds after launch, and again on each `kill -USR1 <pid>`. With the Accessibility permission for the terminal that runs the session, `osascript` and System Events type keys into the window; `keystroke` types only the characters of the current keyboard layout, so send other characters as `printf` escapes.
+- **Keep test configs and sockets outside `~/Documents`.** Each new ad-hoc build is a new app to macOS, so a test config in the repository's `build/` made macOS ask for Documents again at every build, with the app's main thread waiting on the read. During such a run the terminal that ran the session lost its own Documents access too, and `tccutil reset SystemPolicyDocumentsFolder <bundle id>` with one more read brought the dialog back.
 - **Test the app as a second copy** with `open -n --env XDG_CONFIG_HOME=…` (`just try`), never with the person's own config, and never copy a test build into `/Applications`.
 
 ## Not proven yet
