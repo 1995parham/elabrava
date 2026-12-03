@@ -91,6 +91,16 @@ extension TerminalView {
         // From the cell's pixels to the view's points.
         context.translateBy(x: rect.minX, y: rect.minY)
         context.scaleBy(x: scale, y: scale)
+        // The pieces overlap where lines join. A translucent colour (faint
+        // text) is applied once to all of them, so that a join is not darker
+        // than its lines.
+        let alpha = color.alphaComponent
+        let color = color.withAlphaComponent(1)
+        if alpha < 1 {
+            context.setAlpha(alpha)
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+        }
+        defer { if alpha < 1 { context.endTransparencyLayer() } }
         for piece in pieces {
             switch piece {
             case .fill(let box, let opacity):
