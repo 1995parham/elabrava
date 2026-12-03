@@ -98,6 +98,20 @@ The mouse wheel and the trackpad scroll through the history, and Shift-Page Up a
 ## Find
 
 **Edit › Find** (⌘F) opens a find bar at the top right of the terminal. It finds the text in the history and on the screen as you type, also across a line that wrapped, highlights every match and shows the count, such as "3 of 12". Case is ignored unless the text has an upper-case letter (smart case). The first match is the newest one, at the bottom; Return or ⌘G goes to the next one, up into the history, and Shift-Return or ⇧⌘G goes back. The view scrolls to show the match, also when the bar covers it. Escape closes the bar and gives the keys back to the terminal. Persian text is found too, and its highlight is on the letters you see. `[search] match` and `[search] current` are the colours over the matches and over the current one, as `#rrggbbaa`.
+## Images
+
+Programs can show images with the [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/): `kitty +kitten icat picture.png`, `chafa`, `yazi`, `timg`, Neovim's image plugins and others. An image takes cells on the screen and scrolls with the text around it; one that scrolls off the top goes into the history with its text and shows again when you scroll back. A program chooses whether it is drawn over the text, under it or under the cell backgrounds (the z-index). Images in RGB, RGBA and PNG work, also sent in chunks and zlib-compressed, and so do images placed with Unicode placeholder cells (as `icat` and tmux use), placements relative to another one, and animations. A program can send the pixels in the escape sequence, through shared memory or as a temporary file in the temporary folder (which the terminal deletes after it reads it); Elabrava does not read any other file that a program names, so `icat --transfer-mode=file` does not work and `icat` without options sends the image in the sequence. A query (`a=q`, which programs send to learn whether the terminal has the protocol) gets an OK.
+
+```toml
+[images]
+enabled = true
+memory_limit = 320
+```
+
+`memory_limit` is the memory the images of one screen may take, in MiB (the normal screen and the alternate screen each have their own); past it the oldest images go. `enabled = false` drops every image, and programs see a terminal without images. A change applies to every tab at once.
+
+An image is as many points wide as it has pixels in the cells' size that the terminal reports, so on a Retina display it is drawn at twice its pixel size. The control socket's `screen` shows a placeholder cell as its character, U+10EEEE.
+
 ## Links
 
 Hold ⌘ and point at a link: it gets an underline and the pointer becomes a hand. ⌘-click opens it. A link is an OSC 8 hyperlink that a program writes (GNU `ls --hyperlink`, `gcc`, `delta`), or a URL in the text that starts with `http://`, `https://`, `mailto:` or `file://`; text with no scheme, such as `example.com/x`, is not a link. Punctuation at the end of a URL and a closing bracket with no opening one in the URL are not part of it, a URL that wraps to the next row is one link, and Persian text around a URL does not change it. Only http, https and mailto links open, in the browser or the mail app. A `file://` link with no host, `localhost` or this Mac's own name (which `ls --hyperlink` writes) shows the file in the Finder and does not open it; no link runs a program, and other schemes do nothing. When the text of an OSC 8 link is not its target, the target shows as a tooltip before you click. `[links] enabled = false` turns this off. The control socket's `links` lists the links on the screen.

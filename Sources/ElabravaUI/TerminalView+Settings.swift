@@ -16,6 +16,7 @@ extension TerminalView {
             cell = fonts.cell
         }
         if new.theme != old.theme { terminal.apply(new.theme) }
+        if new.images != old.images { terminal.apply(new.images) }
         setFrameSize(frame.size)
         needsDisplay = true
     }
