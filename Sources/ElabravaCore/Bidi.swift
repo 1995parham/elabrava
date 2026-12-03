@@ -102,10 +102,11 @@ public enum Bidi {
     /// punctuation are neutral. A character the app draws itself (box
     /// drawing, blocks, Powerline) is left to right: it ends a right-to-left
     /// run, so that a tmux border between two Persian panes keeps its column
-    /// and is drawn to fill its cell.
+    /// and is drawn to fill its cell. So is an image placeholder cell: the
+    /// image keeps its columns, and the view draws no glyph for it.
     static func direction(_ text: String) -> Direction {
         guard let scalar = text.unicodeScalars.first else { return .neutral }
-        if BoxDrawing.handles(text) { return .leftToRight }
+        if BoxDrawing.handles(text) || scalar == Cell.imagePlaceholder { return .leftToRight }
         if isRightToLeft(scalar) { return .rightToLeft }
         return scalar.properties.isAlphabetic ? .leftToRight : .neutral
     }

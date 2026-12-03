@@ -52,6 +52,8 @@ public final class TerminalView: NSView {
     var clipboard = ClipboardState()
     /// The commands that ended, with their output (`TerminalView+CommandOutput`).
     let commandLog = CommandLog()
+    /// A redraw for an image's next animation frame is on its way (`TerminalView+Images`).
+    var imageRedrawPending = false
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -140,6 +142,7 @@ public final class TerminalView: NSView {
     // MARK: Drawing
 
     public override func draw(_ dirtyRect: NSRect) {
+        tickImages()
         let screen = terminal.screen()
         // Only the default background is translucent (`[window] opacity`);
         // the selection and the cursor cover it (`coverBackground`).
@@ -147,6 +150,9 @@ public final class TerminalView: NSView {
         bounds.fill()
         let origin = gridOrigin
         let found = findBar?.search.highlights() ?? []
+        let images = terminal.images()
+        let grid = gridRect(columns: screen.rows.first?.count ?? 0, rows: screen.rows.count)
+        drawImages(images, layer: .belowBackground, clip: grid)
 
         for (y, row) in screen.rows.enumerated() {
             let top = origin.y + CGFloat(y) * cell.height
@@ -155,6 +161,7 @@ public final class TerminalView: NSView {
                 NSColor(background).setFill()
                 CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height).fill()
             }
+            drawImages(images, layer: .belowText, clip: CGRect(x: grid.minX, y: top, width: grid.width, height: cell.height))
             let runs = Bidi.runs(row.map(\.text))
             if y < screen.selected.count, let columns = screen.selected[y] {
                 for part in Bidi.visualColumns(columns, in: runs) {
@@ -178,7 +185,7 @@ public final class TerminalView: NSView {
                         drawGlyph(item, in: place, color: glyphColor(item, on: screen.background))
                     }
                 } else {
-                    for x in run.columns where !row[x].text.isEmpty {
+                    for x in run.columns where !row[x].text.isEmpty && !row[x].isImagePlaceholder {
                         let item = row[x]
                         let place = CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height)
                         let color = glyphColor(item, on: screen.background)
@@ -191,6 +198,7 @@ public final class TerminalView: NSView {
             drawLinkUnderline(row, y: y, runs: runs, top: top, left: origin.x, on: screen.background)
         }
         drawPromptMarks(origin: origin)
+        drawImages(images, layer: .aboveText, clip: grid)
 
         // Inside a right-to-left run the cursor shows on its cell's letter,
         // which is mirrored: the block and the composed text both go there.

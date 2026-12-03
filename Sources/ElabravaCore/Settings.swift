@@ -99,6 +99,8 @@ public struct Settings: Sendable, Equatable {
     public var clipboard = Settings.clipboardDefaults
     /// Open the windows and tabs of the last quit again at launch (`[session] restore`).
     public var restoreSession = true
+    /// The kitty graphics protocol (`[images]`).
+    public var images = Settings.imageDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -164,6 +166,11 @@ public struct Settings: Sendable, Equatable {
             copyOnSelect: take("clipboard.copy_on_select", config.bool, else: clip.copyOnSelect),
             notice: take("clipboard.notice", config.bool, else: clip.notice))
         restoreSession = take("session.restore", config.bool, else: fallback.restoreSession)
+        let pictures = fallback.images
+        images = ImageOptions(
+            enabled: take("images.enabled", config.bool, else: pictures.enabled),
+            memoryLimit: take(
+                "images.memory_limit", config.int, { ImageOptions.memoryLimits.contains($0) }, else: pictures.memoryLimit))
         self.refused = refused
     }
 
@@ -214,4 +221,6 @@ public struct Settings: Sendable, Equatable {
     static let bellDefaults = BellOptions(visual: true, sound: true, attention: true)
     /// `[clipboard]`'s defaults, as the template writes them.
     static let clipboardDefaults = Clipboard.Options(write: .allow, read: .deny, copyOnSelect: false, notice: false)
+    /// `[images]`'s defaults, as the template writes them.
+    static let imageDefaults = ImageOptions(enabled: true, memoryLimit: 320)
 }

@@ -84,6 +84,19 @@ import Testing
         #expect(Bidi.direction("\u{E0B0}") == .leftToRight)
     }
 
+    @Test func anImagePlaceholderEndsARightToLeftRun() {
+        // "س", two cells of an image (placeholder, row and column diacritics), "دنیا".
+        let image = "\u{10EEEE}\u{0305}\u{0305}"
+        let row = ["س", image, image] + cells("دنیا")
+        #expect(
+            Bidi.runs(row) == [
+                .init(columns: 0..<1, rightToLeft: true),
+                .init(columns: 1..<3, rightToLeft: false),
+                .init(columns: 3..<7, rightToLeft: true),
+            ])
+        #expect(Bidi.visualColumn(1, in: Bidi.runs(row)) == 1)
+    }
+
     @Test func blankCellsAndAnEmptyRow() {
         #expect(Bidi.runs([]) == [])
         #expect(Bidi.runs(["", "", ""]) == [.init(columns: 0..<3, rightToLeft: false)])

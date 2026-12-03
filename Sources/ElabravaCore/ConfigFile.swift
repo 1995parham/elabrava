@@ -384,6 +384,15 @@ public struct ConfigFile: Sendable, Equatable {
         # gone). Programs and their output are not kept.
         restore = true
 
+        [images]
+        # Show the images a program sends with the kitty graphics protocol,
+        # such as `kitty +kitten icat`, `chafa` or `yazi`. false drops every
+        # image and tells programs the terminal has none.
+        enabled = true
+        # The memory the images of one screen may take, in MiB; past it the
+        # oldest image goes. A change applies to every terminal at once.
+        memory_limit = 320
+
         [theme]
         # "system" follows the macOS appearance: "Costa Brava Night" when
         # it is dark and "Costa Brava Day" when it is light. "light" and
