@@ -79,6 +79,15 @@ public struct Screen: Sendable, Equatable {
     /// with no selected cell.
     public var selected: [ClosedRange<Int>?] = []
 
+    /// Where the cursor shows: its row, and its column mirrored inside a
+    /// right-to-left run (`Bidi.visualColumn`), so the block, the text being
+    /// composed and the input method's window all go on the cursor's letter.
+    public var cursorPlace: (column: Int, row: Int)? {
+        guard let cursor else { return nil }
+        let row = rows.indices.contains(cursor.row) ? rows[cursor.row] : []
+        return (Bidi.visualColumn(cursor.column, in: Bidi.runs(row.map(\.text))), cursor.row)
+    }
+
     /// The text of each row, blanks as spaces and the right end trimmed.
     public var lines: [String] {
         rows.map { row in

@@ -49,13 +49,29 @@ extension TerminalView {
     /// Draws the glyph of the cell under a block cursor again, in the cell's
     /// background colour, so that it stays readable on the cursor. Only the
     /// part on the cursor is drawn again: a wide character or an icon that
-    /// overflows its cell keeps the rest in its own colour. A cell in a
-    /// right-to-left run keeps its joined shape and is not drawn again.
-    func drawUnderCursor(_ row: [ElabravaCore.Cell], column: Int, in rect: CGRect, on screen: RGB) {
-        guard row.indices.contains(column), !row[column].text.isEmpty, !row[column].invisible else { return }
-        let inRightToLeft = Bidi.runs(row.map(\.text)).contains { $0.rightToLeft && $0.columns.contains(column) }
-        guard !inRightToLeft, let context = NSGraphicsContext.current?.cgContext else { return }
+    /// overflows its cell keeps the rest in its own colour. In a
+    /// right-to-left run the whole run's line is drawn again, clipped to the
+    /// cursor, so the letter keeps its joined shape; `rect` is then the
+    /// cell's place on screen (`Bidi.visualColumn`), not its column, and
+    /// `left` is the grid's left edge.
+    func drawUnderCursor(_ row: [ElabravaCore.Cell], column: Int, in rect: CGRect, left: CGFloat, on screen: RGB) {
+        guard row.indices.contains(column), !row[column].text.isEmpty, !row[column].invisible,
+            let context = NSGraphicsContext.current?.cgContext
+        else { return }
         let item = row[column]
+        if let run = Bidi.rightToLeftRun(containing: column, in: Bidi.runs(row.map(\.text))) {
+            let line = rightToLeftLine(row, run: run, top: rect.minY, left: left) { item in
+                [
+                    .font: self.fonts.font(bold: item.bold, italic: item.italic),
+                    .foregroundColor: item.invisible ? NSColor.clear : NSColor(item.cursorText(on: screen)),
+                ]
+            }
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.clip(to: rect)
+            draw(line)
+            return
+        }
         let color = NSColor(item.cursorText(on: screen))
         if drawBox(item, in: rect, color: color) { return }
         context.saveGState()

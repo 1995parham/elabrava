@@ -10,6 +10,9 @@ public final class TerminalView: NSView {
     var onExit: (() -> Void)?
     /// After the program's output reached the screen.
     var onChange: (() -> Void)?
+    /// For the tests: draws the cursor as in the key window, which a view
+    /// with no window is not.
+    var drawsCursor = false
     /// A program printed that macOS refused it a folder (`[folders] ask_again`).
     var onDenial: (() -> Void)?
 
@@ -129,27 +132,7 @@ public final class TerminalView: NSView {
             }
             for run in runs {
                 if run.rightToLeft {
-                    // One line, so the letters join and the words read from
-                    // the right; its right edge is the run's last column.
-                    let text = NSMutableAttributedString()
-                    for item in row[run.columns] {
-                        text.append(
-                            NSAttributedString(
-                                string: item.text.isEmpty ? " " : item.text, attributes: attributes(item, on: screen.background)))
-                    }
-                    let width = text.size().width
-                    let left = origin.x + CGFloat(run.columns.lowerBound) * cell.width
-                    let scale = CGFloat(
-                        Bidi.fit(width: Double(width), columns: run.columns.count, cellWidth: Double(cell.width)))
-                    if abs(scale - 1) > 0.01, let context = NSGraphicsContext.current?.cgContext {
-                        context.saveGState()
-                        context.translateBy(x: left, y: top)
-                        context.scaleBy(x: scale, y: 1)
-                        text.draw(at: .zero)
-                        context.restoreGState()
-                    } else {
-                        text.draw(at: CGPoint(x: left + CGFloat(run.columns.count) * cell.width - width, y: top))
-                    }
+                    draw(rightToLeftLine(row, run: run, top: top, left: origin.x) { self.attributes($0, on: screen.background) })
                 } else {
                     for x in run.columns where !row[x].text.isEmpty {
                         let item = row[x]
@@ -163,21 +146,62 @@ public final class TerminalView: NSView {
             drawLines(row, top: top, left: origin.x, on: screen.background)
         }
 
-        if let cursor = screen.cursor, window?.isKeyWindow == true {
+        // Inside a right-to-left run the cursor shows on its cell's letter,
+        // which is mirrored: the block and the composed text both go there.
+        if let cursor = screen.cursor, let shown = screen.cursorPlace, drawsCursor || window?.isKeyWindow == true {
+            let row = screen.rows.indices.contains(cursor.row) ? screen.rows[cursor.row] : []
             let place = CGRect(
-                x: origin.x + CGFloat(cursor.column) * cell.width, y: origin.y + CGFloat(cursor.row) * cell.height,
+                x: origin.x + CGFloat(shown.column) * cell.width, y: origin.y + CGFloat(shown.row) * cell.height,
                 width: cell.width, height: cell.height)
             NSColor(settings.cursor).withAlphaComponent(0.75).setFill()
             place.fill()
-            if screen.rows.indices.contains(cursor.row) {
-                drawUnderCursor(screen.rows[cursor.row], column: cursor.column, in: place, on: screen.background)
-            }
+            drawUnderCursor(row, column: cursor.column, in: place, left: origin.x, on: screen.background)
         }
-        if let cursor = screen.cursor { drawMarkedText(at: origin, column: cursor.column, row: cursor.row) }
+        if let shown = screen.cursorPlace { drawMarkedText(at: origin, column: shown.column, row: shown.row) }
     }
 
     /// The top left of the grid: the padding, below the title bar.
     var gridOrigin: CGPoint { CGPoint(x: CGFloat(settings.padding), y: CGFloat(settings.padding) + titlebarHeight) }
+
+    /// A right-to-left run laid out as one line, so the letters join and the
+    /// words read from the right: the text, the place it is drawn at, and
+    /// the horizontal scale that fits it to the run's cells.
+    struct RightToLeftLine {
+        var text: NSAttributedString
+        var origin: CGPoint
+        var scale: CGFloat
+    }
+
+    /// The line of a right-to-left run with each cell's `attributes`. Its
+    /// right edge is the run's last column; a line wider or narrower than
+    /// its cells is scaled from the run's first column (`Bidi.fit`).
+    func rightToLeftLine(
+        _ row: [ElabravaCore.Cell], run: Bidi.Run, top: CGFloat, left: CGFloat,
+        attributes: (ElabravaCore.Cell) -> [NSAttributedString.Key: Any]
+    ) -> RightToLeftLine {
+        let text = NSMutableAttributedString()
+        for item in row[run.columns] {
+            text.append(NSAttributedString(string: item.text.isEmpty ? " " : item.text, attributes: attributes(item)))
+        }
+        let width = text.size().width
+        let start = left + CGFloat(run.columns.lowerBound) * cell.width
+        let scale = CGFloat(Bidi.fit(width: Double(width), columns: run.columns.count, cellWidth: Double(cell.width)))
+        if abs(scale - 1) > 0.01 { return RightToLeftLine(text: text, origin: CGPoint(x: start, y: top), scale: scale) }
+        return RightToLeftLine(
+            text: text, origin: CGPoint(x: start + CGFloat(run.columns.count) * cell.width - width, y: top), scale: 1)
+    }
+
+    func draw(_ line: RightToLeftLine) {
+        guard line.scale != 1, let context = NSGraphicsContext.current?.cgContext else {
+            line.text.draw(at: line.origin)
+            return
+        }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.translateBy(x: line.origin.x, y: line.origin.y)
+        context.scaleBy(x: line.scale, y: 1)
+        line.text.draw(at: .zero)
+    }
 
     private func attributes(_ item: ElabravaCore.Cell, on screen: RGB) -> [NSAttributedString.Key: Any] {
         [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: glyphColor(item, on: screen)]

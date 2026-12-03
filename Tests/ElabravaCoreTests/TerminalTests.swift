@@ -25,6 +25,21 @@ import Testing
         #expect(terminal.screen().lines[0] == "سلام دنیا")
     }
 
+    @Test func theCursorShowsOnItsLetterInPersianText() {
+        let terminal = Terminal(columns: 20, rows: 2)
+        // Three cells to the left: the cursor is on "ن" (column 6), which
+        // shows at column 2.
+        terminal.write("سلام دنیا\u{1b}[3D")
+        let screen = terminal.screen()
+        #expect(screen.cursor?.column == 6)
+        #expect(screen.cursorPlace?.column == 2)
+        #expect(screen.cursorPlace?.row == 0)
+        // Past the run, and in Latin text, it shows at its column.
+        terminal.write("\u{1b}[3C\r\necho")
+        #expect(terminal.screen().cursorPlace?.column == 4)
+        #expect(terminal.screen().cursorPlace?.row == 1)
+    }
+
     @Test func aProgramCanAskForANotification() {
         let terminal = Terminal(columns: 20, rows: 2)
         var asked: [String] = []

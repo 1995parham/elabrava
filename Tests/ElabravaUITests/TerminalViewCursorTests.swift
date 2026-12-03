@@ -1,0 +1,111 @@
+import AppKit
+import ElabravaCore
+import Foundation
+import Testing
+
+@testable import ElabravaUI
+
+/// The block cursor, drawn into a bitmap: no window, no window server, no
+/// shell. Set `ELABRAVA_TEST_PICTURES` to a folder to keep the pictures.
+@MainActor @Suite struct TerminalViewCursorTests {
+    init() { TerminalFonts.register() }
+
+    /// A view of 20 by 3 cells with `text` written to it.
+    private func view(_ text: String) -> TerminalView {
+        let view = TerminalView(settings: .standard, environment: [:])
+        let padding = CGFloat(Settings.standard.padding)
+        view.setFrameSize(NSSize(width: 20 * view.cell.width + 2 * padding, height: 3 * view.cell.height + 2 * padding))
+        view.terminal.write(text)
+        return view
+    }
+
+    private func picture(_ view: TerminalView, cursor: Bool, name: String) -> NSBitmapImageRep {
+        view.drawsCursor = cursor
+        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        if let folder = ProcessInfo.processInfo.environment["ELABRAVA_TEST_PICTURES"], !folder.isEmpty {
+            try? bitmap.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+        }
+        return bitmap
+    }
+
+    /// The pixels of one cell of row 0, as (red, green, blue) in 0...1.
+    private func pixels(_ bitmap: NSBitmapImageRep, _ view: TerminalView, column: Int) -> [[Double]] {
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        let padding = CGFloat(Settings.standard.padding)
+        let left = Int(((padding + CGFloat(column) * view.cell.width) * scale).rounded(.up))
+        let right = Int(((padding + CGFloat(column + 1) * view.cell.width) * scale).rounded(.down))
+        let top = Int((padding * scale).rounded(.up))
+        let bottom = Int(((padding + view.cell.height) * scale).rounded(.down))
+        return (top..<bottom).flatMap { y in
+            (left..<right).map { x in
+                let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                return [Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent)]
+            }
+        }
+    }
+
+    private func distance(_ a: [Double], _ b: [Double]) -> Double {
+        zip(a, b).map { ($0 - $1) * ($0 - $1) }.reduce(0, +).squareRoot()
+    }
+
+    @Test func aPersianLetterUnderTheCursorIsDrawnInTheBackgroundColourWithItsJoinedShape() throws {
+        // The cursor goes back three cells, onto "ن" (column 6), which
+        // shows mirrored at column 2.
+        let view = view("سلام دنیا\u{1b}[3D")
+        #expect(view.terminal.screen().cursor?.column == 6)
+        let plain = picture(view, cursor: false, name: "rtl-cursor-off")
+        let withCursor = picture(view, cursor: true, name: "rtl-cursor-on")
+
+        let background = try #require(pixels(plain, view, column: 15).first)
+        let letter = pixels(plain, view, column: 2)
+        let underCursor = pixels(withCursor, view, column: 2)
+        // The cell's top left corner is above the letter: the cursor's colour.
+        let block = try #require(underCursor.first)
+        #expect(distance(block, background) > 0.3)
+
+        // The letter's ink in the plain picture is where the cursor picture
+        // has the background colour: the same joined shape, drawn again.
+        // Each is measured as a share of the way from the paper to the ink.
+        let text = try #require(letter.max { distance($0, background) < distance($1, background) })
+        let ink = letter.map { distance($0, background) / distance(text, background) > 0.5 }
+        let drawnAgain = underCursor.map { distance($0, block) / distance(background, block) > 0.5 }
+        let inked = ink.filter { $0 }.count
+        #expect(inked > 10)
+        // Only the smoothed edges differ: they blend with another colour.
+        let differ = zip(ink, drawnAgain).filter { $0 != $1 }.count
+        #expect(Double(differ) < 0.2 * Double(inked))
+
+        // Column 6 on screen, where the program put the cursor, has no block.
+        #expect(pixels(withCursor, view, column: 6) == pixels(plain, view, column: 6))
+    }
+
+    @Test func composedTextAndTheInputMethodWindowGoWhereTheCursorShows() {
+        // The cursor is on "ن" (column 6), which shows at column 2: a dead
+        // key's text and the input method's window go there too.
+        let view = view("سلام دنیا\u{1b}[3D")
+        let plain = picture(view, cursor: false, name: "rtl-marked-off")
+        view.setMarkedText(
+            "´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        let composing = picture(view, cursor: false, name: "rtl-marked-on")
+        #expect(pixels(composing, view, column: 2) != pixels(plain, view, column: 2))
+        #expect(pixels(composing, view, column: 6) == pixels(plain, view, column: 6))
+
+        let rect = view.firstRect(forCharacterRange: NSRange(location: 0, length: 1), actualRange: nil)
+        #expect(rect.minX == view.gridOrigin.x + 2 * view.cell.width)
+        #expect(rect.minY == view.gridOrigin.y)
+    }
+
+    @Test func aLatinLetterUnderTheCursorStaysInItsColumn() throws {
+        let view = view("hello\u{1b}[3D")
+        let plain = picture(view, cursor: false, name: "ltr-cursor-off")
+        let withCursor = picture(view, cursor: true, name: "ltr-cursor-on")
+        let background = try #require(pixels(plain, view, column: 15).first)
+        let underCursor = pixels(withCursor, view, column: 2)
+        let block = try #require(underCursor.first)
+        #expect(distance(block, background) > 0.3)
+        #expect(underCursor.contains { distance($0, background) < distance($0, block) })
+        #expect(pixels(withCursor, view, column: 3) == pixels(plain, view, column: 3))
+    }
+}

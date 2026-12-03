@@ -199,9 +199,10 @@ extension TerminalView: @preconcurrency NSTextInputClient {
 
     public func characterIndex(for point: NSPoint) -> Int { NSNotFound }
 
-    /// The cursor's cell on the screen, where an input method puts its window.
+    /// The cursor's cell on the screen, where an input method puts its
+    /// window: mirrored inside a right-to-left run, as the block is.
     public func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        let cursor = terminal.screen().cursor ?? (0, 0)
+        let cursor = terminal.screen().cursorPlace ?? (0, 0)
         let origin = gridOrigin
         let cellRect = NSRect(
             x: origin.x + CGFloat(cursor.column) * cell.width, y: origin.y + CGFloat(cursor.row) * cell.height,

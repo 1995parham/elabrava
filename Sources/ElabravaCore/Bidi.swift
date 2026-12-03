@@ -48,11 +48,17 @@ public enum Bidi {
         return runs
     }
 
+    /// The right-to-left run that holds a column, nil when the column is
+    /// in a left-to-right run or past the row's text.
+    public static func rightToLeftRun(containing column: Int, in runs: [Run]) -> Run? {
+        runs.first { $0.rightToLeft && $0.columns.contains(column) }
+    }
+
     /// The column a cell shows at: inside a right-to-left run the glyphs
     /// are mirrored, so the run's first cell shows at its last column. It
     /// works both ways, from the program's column to the screen's and back.
     public static func visualColumn(_ column: Int, in runs: [Run]) -> Int {
-        guard let run = runs.first(where: { $0.rightToLeft && $0.columns.contains(column) }) else { return column }
+        guard let run = rightToLeftRun(containing: column, in: runs) else { return column }
         return run.columns.lowerBound + run.columns.upperBound - 1 - column
     }
 
@@ -60,8 +66,7 @@ public enum Bidi {
     /// program's columns: mirrored inside a right-to-left run, so a click
     /// on a Persian word reaches the cells of that word.
     public static func logicalX(_ x: Double, in runs: [Run]) -> Double {
-        let column = Int(x.rounded(.down))
-        guard let run = runs.first(where: { $0.rightToLeft && $0.columns.contains(column) }) else { return x }
+        guard let run = rightToLeftRun(containing: Int(x.rounded(.down)), in: runs) else { return x }
         let mirrored = Double(run.columns.lowerBound + run.columns.upperBound) - x
         return min(mirrored, Double(run.columns.upperBound).nextDown)
     }
