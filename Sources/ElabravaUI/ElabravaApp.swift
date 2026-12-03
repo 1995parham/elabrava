@@ -6,6 +6,7 @@ import ElabravaCore
 @MainActor
 public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private let notifier = Notifier()
+    private let folderGuard = FolderGuard()
     private var snapshotSignal: DispatchSourceSignal?
     private let terminals = Terminals()
     private var control: ControlServer?
@@ -55,7 +56,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
 
         if settings.agentSocket { listen(environment: environment) }
-        terminals.makeWindow = { [notifier, control] tab, command, directory in
+        terminals.makeWindow = { [notifier, control, folderGuard] tab, command, directory in
             var environment = environment
             if let control {
                 environment["ELABRAVA_SOCKET"] = control.path
@@ -76,6 +77,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.contentView = view
             window.center()
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
+            view.onDenial = { [weak window] in folderGuard.check(from: window) }
             view.onTitle = { [weak window] in window?.title = $0.isEmpty ? "Elabrava" : $0 }
             // The last window to close quits the app.
             view.onExit = { [weak window] in window?.close() }
@@ -113,6 +115,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         control?.stop()
     }
 
+    /// The menu's: asks macOS again for every folder it says no to.
+    @objc func askForFolders(_ sender: Any?) {
+        folderGuard.check(from: NSApp.keyWindow, again: true)
+    }
+
     /// The control socket for agents. When another Elabrava listens there,
     /// this one says so and goes on without a socket.
     private func listen(environment: [String: String]) {
@@ -129,6 +136,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let app = NSMenu()
         app.addItem(
             withTitle: "About Elabrava", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(
+            withTitle: "Ask for Folder Access Again", action: #selector(askForFolders(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Elabrava", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit Elabrava", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

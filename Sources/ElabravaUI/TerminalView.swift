@@ -11,6 +11,8 @@ public final class TerminalView: NSView {
     var onExit: (() -> Void)?
     /// After the program's output reached the screen.
     var onChange: (() -> Void)?
+    /// A program printed that macOS refused it a folder (`[folders] ask_again`).
+    var onDenial: (() -> Void)?
 
     private let settings: Settings
     private let environment: [String: String]
@@ -20,6 +22,7 @@ public final class TerminalView: NSView {
     private var pty: Pty?
     private let fonts: TerminalFonts
     private let cell: CGSize
+    private var denials = DenialWatch()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -56,9 +59,11 @@ public final class TerminalView: NSView {
                 command: settings.shell, arguments: command.map { ["-c", $0] } ?? [], environment: environment,
                 directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
                 onOutput: { [weak self] data in
-                    self?.terminal.write(data)
-                    self?.needsDisplay = true
-                    self?.onChange?()
+                    guard let self else { return }
+                    terminal.write(data)
+                    needsDisplay = true
+                    onChange?()
+                    if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
                 },
                 onExit: { [weak self] in self?.onExit?() })
         } catch {
