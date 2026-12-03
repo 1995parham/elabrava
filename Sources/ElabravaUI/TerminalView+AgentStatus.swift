@@ -15,20 +15,46 @@ extension TerminalView {
     }
 
     private func agentReported(_ report: AgentReport) {
-        let inFront =
-            window.map {
-                BellWatch.inFront(
-                    appActive: NSApp.isActive, windowKey: $0.isKeyWindow, miniaturized: $0.isMiniaturized,
-                    takesKeysWithoutActivating: $0.styleMask.contains(.nonactivatingPanel))
-            } ?? false
         let change = status.agent.receive(
-            report, at: ProcessInfo.processInfo.systemUptime, inFront: inFront, notify: settings.agentStatus.notify)
-        if let notice = change.notice {
-            let text = notice.text(tab: Tabs.title(terminal.title))
-            Self.agentLog.info("a program is \(report.state.rawValue, privacy: .public) behind")
-            onNotification?(text.title, text.body)
-        }
+            report, at: ProcessInfo.processInfo.systemUptime, inFront: agentInFront,
+            notify: settings.agentStatus.notify)
+        if let notice = change.notice { show(notice) }
         if change.changed { agentStatusChanged() }
+        scheduleHeldNotice()
+    }
+
+    /// Whether the person sees this tab now, as the bell decides.
+    private var agentInFront: Bool {
+        window.map {
+            BellWatch.inFront(
+                appActive: NSApp.isActive, windowKey: $0.isKeyWindow, miniaturized: $0.isMiniaturized,
+                takesKeysWithoutActivating: $0.styleMask.contains(.nonactivatingPanel))
+        } ?? false
+    }
+
+    private func show(_ notice: AgentStatusWatch.Notice) {
+        let text = notice.text(tab: Tabs.title(terminal.title))
+        Self.agentLog.info("a program is \(notice.report.state.rawValue, privacy: .public) behind")
+        onNotification?(text.title, text.body)
+    }
+
+    /// A notice the interval held back comes at its end (`heldUntil`).
+    private func scheduleHeldNotice() {
+        guard let due = status.agent.heldUntil, status.heldNotice == nil else { return }
+        let release = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.releaseHeldNotice() } }
+        status.heldNotice = release
+        let wait = max(due - ProcessInfo.processInfo.systemUptime, 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: release)
+    }
+
+    /// The timer: the held notice, for the tab's status now; a later notice
+    /// may have moved the end, so it waits again then.
+    func releaseHeldNotice(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        status.heldNotice = nil
+        if let notice = status.agent.releaseHeld(at: now, inFront: agentInFront, notify: settings.agentStatus.notify) {
+            show(notice)
+        }
+        scheduleHeldNotice()
     }
 
     /// A new shell prompt: the program that reported has ended.

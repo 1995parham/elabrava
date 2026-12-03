@@ -42,6 +42,16 @@ import Testing
         #expect(titles().last == "agent")
     }
 
+    @Test func aNoticeTheIntervalHeldComesAtItsEnd() {
+        let (view, _, notices) = view()
+        view.terminal.write(osc("state=blocked:kind=permission:app=agent") + osc("state=done:app=agent"))
+        #expect(notices() == ["\u{2068}agent\u{2069} asks for permission"])
+        #expect(view.status.heldNotice != nil)
+        view.releaseHeldNotice(at: ProcessInfo.processInfo.systemUptime + AgentStatusWatch.notifyInterval)
+        #expect(notices().last == "\u{2068}agent\u{2069} is done")
+        #expect(view.status.heldNotice == nil)
+    }
+
     @Test func doneStaysUntilTheTabIsShown() {
         let (view, titles, _) = view()
         view.terminal.write("\u{1b}]2;agent\u{07}" + osc("state=done") + "\u{1b}]133;A\u{07}")

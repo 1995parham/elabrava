@@ -145,7 +145,8 @@ public struct AgentStatusWatch: Sendable, Equatable {
     public static let limit = 256
     /// The least time between two notifications of one tab; a blocked
     /// record waits only for an earlier blocked one, so a done does not
-    /// hide it.
+    /// hide it. A notice this holds back is not lost: it comes when the
+    /// time is over (`heldUntil`), for what the tab says then.
     public static let notifyInterval: TimeInterval = 3
 
     /// What to tell the person: a program became blocked or done in a tab
@@ -193,13 +194,15 @@ public struct AgentStatusWatch: Sendable, Equatable {
     private var records: [String: Record] = [:]
     /// Counts the reports, to order the records by their last update.
     private var sequence = 0
-    /// When the last notice came, and its state.
+    /// When the last notice came, and what it said.
     private struct Sent: Sendable, Equatable {
         var at: TimeInterval
-        var state: AgentReport.State
+        var report: AgentReport
     }
 
     private var lastNotice: Sent?
+    /// A notice waits for the end of the interval (`releaseHeld`).
+    private var held = false
 
     public init() {}
 
@@ -235,12 +238,34 @@ public struct AgentStatusWatch: Sendable, Equatable {
             old?.state != report.state || old?.kind != report.kind || old?.message != report.message
         else { return Change(changed: changed, notice: nil) }
         if let lastNotice, now - lastNotice.at < Self.notifyInterval, now >= lastNotice.at,
-            report.state == .done || lastNotice.state == .blocked
+            report.state == .done || lastNotice.report.state == .blocked
         {
+            held = true
             return Change(changed: changed, notice: nil)
         }
-        lastNotice = Sent(at: now, state: report.state)
-        return Change(changed: changed, notice: Notice(report: self.report(report.id) ?? report))
+        let notice = Notice(report: self.report(report.id) ?? report)
+        lastNotice = Sent(at: now, report: notice.report)
+        return Change(changed: changed, notice: notice)
+    }
+
+    /// When the notice the interval held back is due; nil when none waits.
+    public var heldUntil: TimeInterval? {
+        guard held, let lastNotice else { return nil }
+        return lastNotice.at + Self.notifyInterval
+    }
+
+    /// The interval is over: the notice it held back comes now, for the
+    /// tab's status then (`current`), when that is still blocked or done,
+    /// is not what the last notice said, and the tab is still behind.
+    /// Before `heldUntil` it waits on and gives nil.
+    public mutating func releaseHeld(at now: TimeInterval, inFront: Bool, notify: Bool) -> Notice? {
+        guard let due = heldUntil, now >= due || now < due - Self.notifyInterval else { return nil }
+        held = false
+        guard notify, !inFront, let current, current.state == .blocked || current.state == .done,
+            current != lastNotice?.report
+        else { return nil }
+        lastNotice = Sent(at: now, report: current)
+        return Notice(report: current)
     }
 
     /// A new shell prompt: the program that reported has ended, so its idle,
@@ -251,10 +276,12 @@ public struct AgentStatusWatch: Sendable, Equatable {
     }
 
     /// The tab is shown: the person has seen the done and error records,
-    /// which go. True when one went.
+    /// which go, and a held notice has nothing more to tell. True when one
+    /// went.
     @discardableResult
     public mutating func shown() -> Bool {
-        remove { [.done, .error].contains($0.state) }
+        held = false
+        return remove { [.done, .error].contains($0.state) }
     }
 
     /// Whether a record waits for the tab to be shown (`shown`).
