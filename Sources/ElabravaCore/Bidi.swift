@@ -41,9 +41,13 @@ public enum Bidi {
     enum Direction { case leftToRight, rightToLeft, neutral }
 
     /// The strong direction of a cell's first letter; digits, spaces and
-    /// punctuation are neutral.
+    /// punctuation are neutral. A character the app draws itself (box
+    /// drawing, blocks, Powerline) is left to right: it ends a right-to-left
+    /// run, so that a tmux border between two Persian panes keeps its column
+    /// and is drawn to fill its cell.
     static func direction(_ text: String) -> Direction {
         guard let scalar = text.unicodeScalars.first else { return .neutral }
+        if BoxDrawing.handles(text) { return .leftToRight }
         if isRightToLeft(scalar) { return .rightToLeft }
         return scalar.properties.isAlphabetic ? .leftToRight : .neutral
     }
