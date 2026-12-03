@@ -256,7 +256,8 @@ import Testing
         #expect(
             Control.output(command, index: 0)
                 == [
-                    "index": 0, "command": "ls", "output": "a\nb", "complete": true, "exit": 0, "seconds": .double(0.123),
+                    "index": 0, "command": "ls", "output": "a\nb", "complete": true, "skipped": 0, "exit": 0,
+                    "seconds": .double(0.123),
                     "folder": "/tmp",
                 ])
         #expect(
@@ -268,17 +269,33 @@ import Testing
         #expect(Control.commands([], running: nil) == ["commands": [], "running": nil])
     }
 
+    @Test func aLongOutputGivesItsLastLines() {
+        let command = CommandOutput(command: "seq", output: "1\n2\n3\n4", exitCode: 0, seconds: 1, folder: nil)
+        let tail = command.last(2)
+        #expect(tail.output == "3\n4")
+        #expect(tail.skipped == 2)
+        #expect(Control.output(tail, index: 0)["skipped"] == 2)
+        #expect(command.last(4) == command)
+        #expect(command.last(nil) == command)
+        var gone = command
+        gone.output = nil
+        #expect(gone.last(1) == gone)
+    }
+
     @Test func theControlSocketParsesOutputAndCommands() throws {
         let last = try Control.parse(#"{"id":1,"method":"output","params":{"tab":2}}"#).get()
-        #expect(last.call == .output(tab: 2, index: 0))
+        #expect(last.call == .output(tab: 2, index: 0, lines: nil))
         #expect(last.call.tab == 2)
         let earlier = try Control.parse(#"{"id":2,"method":"output","params":{"tab":2,"index":3}}"#).get()
-        #expect(earlier.call == .output(tab: 2, index: 3))
+        #expect(earlier.call == .output(tab: 2, index: 3, lines: nil))
+        let tail = try Control.parse(#"{"id":2,"method":"output","params":{"tab":2,"lines":50}}"#).get()
+        #expect(tail.call == .output(tab: 2, index: 0, lines: 50))
         let commands = try Control.parse(#"{"id":3,"method":"commands","params":{"tab":4}}"#).get()
         #expect(commands.call == .commands(tab: 4))
         for line in [
             #"{"id":4,"method":"output","params":{"tab":2,"index":-1}}"#,
             #"{"id":4,"method":"output","params":{"tab":2,"index":"last"}}"#,
+            #"{"id":4,"method":"output","params":{"tab":2,"lines":0}}"#,
             #"{"id":4,"method":"commands"}"#,
         ] {
             guard case .failure(let response) = Control.parse(line) else {
@@ -297,7 +314,7 @@ import Testing
             call: { line throws(ControlClient.Failure) in
                 let request = JSON(line: line)!
                 #expect(request["method"] == "output")
-                #expect(request["params"] == ["tab": 1, "index": 1])
+                #expect(request["params"] == ["tab": 1, "index": 1, "lines": .int(MCPServer.outputLines)])
                 let command = CommandOutput(command: "ls", output: "a\nb", exitCode: 1, seconds: 2, folder: "/tmp")
                 return Control.Response(id: request["id"]!, result: Control.output(command, index: 1)).line
             }, launch: { nil })
@@ -310,5 +327,20 @@ import Testing
         #expect(rest?["exit"] == 1)
         #expect(rest?["command"] == "ls")
         #expect(rest?["output"] == nil)
+    }
+
+    @Test func theOutputToolPassesTheLinesItIsGiven() {
+        var server = MCPServer(
+            version: "1",
+            call: { line throws(ControlClient.Failure) in
+                let request = JSON(line: line)!
+                #expect(request["params"] == ["tab": 1, "lines": 5])
+                let command = CommandOutput(command: "ls", output: "a", exitCode: 0, seconds: 1, folder: nil)
+                return Control.Response(id: request["id"]!, result: Control.output(command, index: 0)).line
+            }, launch: { nil })
+        let answer = server.handle(
+            #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"elabrava_output","arguments":{"tab":1,"lines":5}}}"#
+        ).first.flatMap(JSON.init(line:))
+        #expect(answer?["result"]?["isError"] == false)
     }
 }

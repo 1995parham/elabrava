@@ -13,6 +13,8 @@ public struct CommandOutput: Sendable, Equatable {
     /// False when the history dropped its first rows: `output` then starts
     /// at the oldest row the history keeps.
     public var complete: Bool
+    /// The lines that `last(_:)` left out at the start of `output`.
+    public var skipped = 0
     /// Nil when the shell did not send it.
     public var exitCode: Int32?
     public var seconds: Double
@@ -28,6 +30,18 @@ public struct CommandOutput: Sendable, Equatable {
         self.exitCode = exitCode
         self.seconds = seconds
         self.folder = folder
+    }
+
+    /// The same command with only the last `lines` lines of its output;
+    /// all of them when `lines` is nil.
+    public func last(_ lines: Int?) -> CommandOutput {
+        guard let lines, let output else { return self }
+        let all = output.split(separator: "\n", omittingEmptySubsequences: false)
+        guard all.count > lines else { return self }
+        var tail = self
+        tail.output = all.suffix(max(lines, 0)).joined(separator: "\n")
+        tail.skipped = skipped + all.count - max(lines, 0)
+        return tail
     }
 
     /// Whether it failed: an exit status that is not 0. A command whose
@@ -78,12 +92,13 @@ public struct PromptMark: Sendable, Equatable {
 }
 
 extension Control {
-    /// What `output` gives: the command, its output, how it ended, how long
-    /// it ran and its folder.
+    /// What `output` gives: the command, its output, the lines left out at
+    /// its start, how it ended, how long it ran and its folder.
     public static func output(_ command: CommandOutput, index: Int) -> JSON {
         [
             "index": .int(index), "command": .string(command.command), "output": command.output.map(JSON.string) ?? .null,
-            "complete": .bool(command.complete), "exit": command.exitCode.map { .int(Int($0)) } ?? .null,
+            "complete": .bool(command.complete), "skipped": .int(command.skipped),
+            "exit": command.exitCode.map { .int(Int($0)) } ?? .null,
             "seconds": .double(Self.rounded(command.seconds)), "folder": command.folder.map(JSON.string) ?? .null,
         ]
     }

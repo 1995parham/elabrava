@@ -34,8 +34,9 @@ public enum Control {
         case zoom(tab: Int, step: FontZoom.Step)
         /// The quick terminal (`QuickTerminal`): show, hide, toggle or tell.
         case quick(QuickTerminal.Action)
-        /// A finished command's output: 0 is the last one, 1 the one before.
-        case output(tab: Int, index: Int)
+        /// A finished command's output: 0 is the last one, 1 the one before;
+        /// only its last `lines` lines when `lines` is given.
+        case output(tab: Int, index: Int, lines: Int?)
         /// The tab's recent commands, and the one that runs.
         case commands(tab: Int)
 
@@ -43,7 +44,7 @@ public enum Control {
             switch self {
             case .list, .open, .reload, .quick: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
-                .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _), .commands(let tab):
+                .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab):
                 tab
             }
         }
@@ -194,7 +195,14 @@ public enum Control {
         case "output":
             let index = params["index"].map(\.int) ?? 0
             guard let index, index >= 0 else { throw Failure(.badRequest, "`index` is an integer from 0, the last command.") }
-            return .output(tab: try tab(), index: index)
+            var lines: Int?
+            if let value = params["lines"], value != .null {
+                guard let count = value.int, count > 0 else {
+                    throw Failure(.badRequest, "`lines` is an integer from 1, the last lines to give.")
+                }
+                lines = count
+            }
+            return .output(tab: try tab(), index: index, lines: lines)
         case "commands":
             return .commands(tab: try tab())
         default:

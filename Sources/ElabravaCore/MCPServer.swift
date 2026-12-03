@@ -98,6 +98,13 @@ public struct MCPServer {
 
     /// A tool call: the control request, its answer as the tool's result.
     private mutating func run(_ tool: Tool, _ arguments: JSON) -> JSON {
+        var arguments = arguments
+        // A model reads the whole answer: a long output comes as its last
+        // lines unless the call asks for more.
+        if tool.method == "output", var object = arguments.object, object["lines"] == nil {
+            object["lines"] = .int(Self.outputLines)
+            arguments = .object(object)
+        }
         let request = JSON.object(["id": .int(nextID), "method": .string(tool.method), "params": arguments]).line
         nextID += 1
         var response: String
@@ -184,7 +191,7 @@ public struct MCPServer {
         Elabrava is a terminal. Open a tab with elabrava_open (it starts the app when it is not running), \
         type with elabrava_send (\\r is Return) and elabrava_keys, read the screen with elabrava_screen, \
         and wait for output with elabrava_wait instead of sleeping. With the shell integration, \
-        elabrava_output gives a finished command's whole output and exit status, also after it scrolled off \
+        elabrava_output gives a finished command's output (its last \(outputLines) lines unless you ask for more) and exit status, also after it scrolled off \
         the screen, and elabrava_commands lists the recent ones. A tab is a real shell of the user.
         """
 
@@ -207,6 +214,10 @@ public struct MCPServer {
             ]
         }
     }
+
+    /// The lines of a command's output that `elabrava_output` gives when
+    /// the call does not say.
+    static let outputLines = 2000
 
     private static let tab: JSON = ["type": "integer", "description": "The tab's id, from elabrava_list or elabrava_open."]
 
@@ -287,6 +298,13 @@ public struct MCPServer {
                 "index": [
                     "type": "integer", "minimum": 0,
                     "description": "Which command: 0 is the last one that finished, 1 the one before; 0 by default.",
+                ],
+                "lines": [
+                    "type": "integer", "minimum": 1,
+                    "description":
+                        .string(
+                            "Give only the last this many lines of the output; \(outputLines) by default. `skipped` says how many lines were left out before them."
+                        ),
                 ],
             ], required: ["tab"]),
         Tool(

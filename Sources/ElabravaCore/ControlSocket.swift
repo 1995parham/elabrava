@@ -271,8 +271,11 @@ public enum ControlClient {
         while true {
             let count = read(fd, &buffer, buffer.count)
             if count > 0 {
+                // Only the new bytes can hold the newline: a long answer
+                // is not searched again after each read.
+                let searched = response.count
                 response.append(contentsOf: buffer[0..<count])
-                if let newline = response.firstIndex(of: UInt8(ascii: "\n")) {
+                if let newline = response[searched...].firstIndex(of: UInt8(ascii: "\n")) {
                     return String(decoding: response[..<newline], as: UTF8.self)
                 }
             } else if count < 0, errno == EINTR {

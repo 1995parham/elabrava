@@ -41,7 +41,7 @@ When the history dropped the rows of C, the output starts at the oldest row kept
 
 ## The control socket
 
-- `output` with `tab` and `index` (0 by default: the last finished command, 1 the one before) gives `{"index", "command", "output", "complete", "exit", "seconds", "folder"}`. `exit` and `folder` may be null, `output` is null when it is gone, `seconds` is rounded to the millisecond. An index the tab does not keep gives the error `no_such_command`. While the alternate screen shows (a full-screen program such as `less` or `vim`), the output is on the primary screen and cannot be read: `output` gives the error `alternate_screen`, and Copy and Select Output of Last Command are off.
+- `output` with `tab`, `index` (0 by default: the last finished command, 1 the one before) and `lines` (all by default) gives `{"index", "command", "output", "complete", "skipped", "exit", "seconds", "folder"}`. With `lines`, `output` is only its last `lines` lines, and `skipped` is how many lines it left out before them (0 otherwise). An MCP tool that reads it asks for its last 2000 lines unless the call gives `lines`, so a long output does not fill a model's context. `exit` and `folder` may be null, `output` is null when it is gone, `seconds` is rounded to the millisecond. An index the tab does not keep gives the error `no_such_command`. While the alternate screen shows (a full-screen program such as `less` or `vim`), the output is on the primary screen and cannot be read: `output` gives the error `alternate_screen`, and Copy and Select Output of Last Command are off.
 - `commands` with `tab` gives `{"commands": [...], "running": ...}`: each finished command, the last first, with `index`, `command`, `exit`, `seconds` and `folder`; `running` is `{"command", "seconds"}` for the command that runs now, else null.
 
 ## How each app does it
@@ -64,7 +64,8 @@ When the history dropped the rows of C, the output starts at the oldest row kept
 11. Two commands, the second failing, then a prompt: the marks are succeeded, failed and current on rows 0, 1 and 2; a prompt drawn again adds none; the alternate screen shows none.
 12. `ls` printing three lines, then `less` that switches to the alternate screen: the output of `ls` cannot be read or selected, and `output` gives `alternate_screen` for it and `no_such_command` for index 1; after the alternate screen ends and `less` ends, `ls` (now index 1) gives its three lines again.
 13. A 6-row terminal with no history: `false`, then a command that printed ten lines, then a prompt: only the current prompt has a mark (row 5). After a clear, the prompt on row 0 has one; after one more command, the marks are on rows 0 and 2.
-14. The control socket refuses an `index` below 0 or not an integer, and `commands` without a tab.
+14. An output `1\n2\n3\n4` with `lines` 2 gives `3\n4` and `skipped` 2; with `lines` 4 or none it is unchanged.
+15. The control socket refuses an `index` below 0 or not an integer, a `lines` below 1, and `commands` without a tab.
 
 ## Where it stands
 
