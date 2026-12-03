@@ -9,10 +9,22 @@ extension Terminal {
     /// to. While no program set a shape, it applies at once; a shape a
     /// program set stays.
     public func apply(_ cursor: CursorOptions) {
+        cursorOptions = cursor
+        cursorOnAlternate = isAlternateScreen
         var style = GhosttyCursorStyle(cursor.style)
         var blink = cursor.blink
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_STYLE, &style)
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK, &blink)
+    }
+
+    /// Applies `[cursor]` again when the other screen comes to show. The
+    /// library writes the default shape only into the screen that shows, and
+    /// leaving the alternate screen does not bring the shape back, so a
+    /// change of the file during `less` would leave the shell on the old
+    /// shape. A shape a program set still stays.
+    func followCursorDefaults() {
+        guard isAlternateScreen != cursorOnAlternate else { return }
+        apply(cursorOptions)
     }
 
     /// Whether the cursor shows and should blink, at the last update

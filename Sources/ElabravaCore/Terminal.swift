@@ -166,6 +166,10 @@ public final class Terminal {
     private var palette: [RGB] = []
     /// While a read waits for the person: the library's answer, held back.
     var heldAnswer: Data?
+    /// The last `[cursor]`, and whether the alternate screen showed when it
+    /// last applied (`Terminal+Cursor`).
+    var cursorOptions = Settings.defaults.cursorOptions
+    var cursorOnAlternate = false
 
     public init(columns: Int, rows: Int, settings: Settings = .standard) {
         _ = Terminal.installDecoder
@@ -209,6 +213,7 @@ public final class Terminal {
             guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
             ghostty_terminal_vt_write(terminal, base, raw.count)
         }
+        followCursorDefaults()
     }
 
     public func write(_ text: String) { write(Data(text.utf8)) }

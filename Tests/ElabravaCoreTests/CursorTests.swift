@@ -63,6 +63,28 @@ import Testing
         #expect(terminal.screen().cursorShape == .underline)
     }
 
+    @Test func aNewConfigDuringAFullScreenProgramReachesTheShell() {
+        let terminal = Terminal(columns: 10, rows: 2)
+        terminal.write("\u{1b}[?1049h")
+        terminal.apply(CursorOptions(style: .bar, blink: false))
+        #expect(terminal.screen().cursorShape == .bar)
+        terminal.write("\u{1b}[?1049l")
+        #expect(terminal.screen().cursorShape == .bar)
+        #expect(!terminal.screen().cursorBlinks)
+        terminal.write("\u{1b}[?47h")
+        terminal.apply(CursorOptions(style: .underline, blink: true))
+        terminal.write("\u{1b}[?47l")
+        #expect(terminal.screen().cursorShape == .underline)
+    }
+
+    @Test func leavingTheAlternateScreenKeepsAShapeAProgramSet() {
+        let terminal = Terminal(columns: 10, rows: 2)
+        terminal.write("\u{1b}[?1049h\u{1b}[6 q")
+        terminal.apply(CursorOptions(style: .underline, blink: true))
+        terminal.write("\u{1b}[?1049l")
+        #expect(terminal.screen().cursorShape == .block)
+    }
+
     @Test func aHiddenCursorDoesNotBlink() {
         let terminal = Terminal(columns: 10, rows: 2)
         terminal.write("\u{1b}[?25l")
