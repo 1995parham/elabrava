@@ -22,12 +22,12 @@ Neither mode has a setting.
 ## What each app does
 
 1. **The cells.** The app draws each cell's whole grapheme (the text the render state gives) in its cell, two cells wide when the cell is wide, and leaves the second cell of a wide one empty.
-2. **A hold.** While a hold lasts, output marks nothing for drawing. At its end the app draws the whole screen once.
+2. **A hold.** While a hold lasts, output marks nothing for drawing, and a drawing for another reason (a blink, an expose, a resize) draws the last whole frame again, not the screen as it is. At its end the app draws the whole screen once.
 3. **At most 1 second.** A hold that lasts more than 1 second (a program that stopped half way, or one that crashed) is not obeyed any more, as in Ghostty: at 1 second the app draws the whole screen, and output after that draws as usual, though the library still says the hold lasts. A new hold (a reset, then a set) starts a new second.
 
 ## How it is shown on each platform
 
-- **macOS.** The view does not mark rows from output while it holds (`holdsDrawing`) and calls `needsDisplay = true` at the hold's end and at the second; a one-shot `Timer` counts the second.
+- **macOS.** The view does not mark rows from output while it holds (`holdsDrawing`) and calls `needsDisplay = true` at the hold's end and at the second; a one-shot `Timer` counts the second. `draw` keeps the screen and the images it drew last (`drawnScreen`) and draws them again while it holds.
 - **Linux.** The widget does not queue a draw (`gtk_widget_queue_draw`) from output while it holds, queues one at the hold's end and at the second; a GLib timeout counts the second.
 
 ## The tests every app must have
@@ -37,6 +37,7 @@ Neither mode has a setting.
 - A reset sets 2027 again: `CSI ? 2027 l`, `ESC c`, then `🇮🇷` gives `🇮🇷` in cell 0.
 - A hold: `CSI ? 2026 h` begins one (the app is told `true`); `frame` then `CSI ? 2026 l` ends it (told `false`), in that order.
 - The view: after `CSI ? 2026 h` it holds; after `half a frame` and `CSI ? 2026 l` it does not, and no timer is left.
+- A drawing during a hold: after `the whole frame`, `CSI ? 2026 h` and `half of the next`, a drawing equals the one before the hold; after `CSI ? 2026 l` it differs.
 - The second: after `CSI ? 2026 h` and 1.3 seconds with no reset, the view no longer holds, while the terminal still says the hold lasts.
 - A resize during a hold ends it.
 
