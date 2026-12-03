@@ -1,0 +1,269 @@
+import Foundation
+
+/// The app's settings as a TOML file the person can read, edit and keep in
+/// their dotfiles: `$XDG_CONFIG_HOME/elabrava/config.toml`, else
+/// `~/.config/elabrava/config.toml`.
+///
+/// A small subset of TOML: `[section]` headers and `key = value`, where a
+/// value is a quoted string, an integer, a number with a fraction, a boolean
+/// or a list of strings. That is every setting the app has. A change from the
+/// app rewrites one value on its own line, so the person's comments and order
+/// stay as they wrote them. The reader is the one of Daftar for macOS
+/// (`parham-alvani/notes-mac`, `ConfigFile.swift`), with numbers added.
+public struct ConfigFile: Sendable, Equatable {
+    public enum Value: Sendable, Equatable {
+        case string(String)
+        case int(Int)
+        case double(Double)
+        case bool(Bool)
+        case strings([String])
+
+        var toml: String {
+            switch self {
+            case .string(let text):
+                Self.quoted(text)
+            case .strings(let list):
+                "[" + list.map(Self.quoted).joined(separator: ", ") + "]"
+            case .int(let number): String(number)
+            case .double(let number): String(number)
+            case .bool(let flag): flag ? "true" : "false"
+            }
+        }
+
+        private static func quoted(_ text: String) -> String {
+            "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        }
+    }
+
+    public private(set) var text: String
+
+    public init(text: String) { self.text = text }
+
+    /// The file's place for an environment: tests give their own.
+    public static func url(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        let base =
+            environment["XDG_CONFIG_HOME"].flatMap { $0.isEmpty ? nil : URL(filePath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config")
+        return base.appending(path: "elabrava/config.toml")
+    }
+
+    /// `section.key`, or `key` for the top of the file.
+    public subscript(path: String) -> Value? {
+        let (section, key) = Self.split(path)
+        var current = ""
+        for line in text.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let header = Self.header(trimmed) {
+                current = header
+                continue
+            }
+            guard current == section, let (name, raw) = Self.assignment(trimmed), name == key else { continue }
+            return Self.value(raw)
+        }
+        return nil
+    }
+
+    /// Every key the file sets, as `section.key`, in the file's order.
+    public var keys: [String] {
+        var current = ""
+        var keys: [String] = []
+        for line in text.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let header = Self.header(trimmed) {
+                current = header
+            } else if let (name, _) = Self.assignment(trimmed) {
+                keys.append(current.isEmpty ? name : current + "." + name)
+            }
+        }
+        return keys
+    }
+
+    public func string(_ path: String) -> String? {
+        if case .string(let text) = self[path] { return text }
+        return nil
+    }
+
+    public func int(_ path: String) -> Int? {
+        if case .int(let number) = self[path] { return number }
+        return nil
+    }
+
+    /// A number, with or without a fraction.
+    public func double(_ path: String) -> Double? {
+        switch self[path] {
+        case .double(let number): number
+        case .int(let number): Double(number)
+        default: nil
+        }
+    }
+
+    public func bool(_ path: String) -> Bool? {
+        if case .bool(let flag) = self[path] { return flag }
+        return nil
+    }
+
+    public func strings(_ path: String) -> [String]? {
+        if case .strings(let list) = self[path] { return list }
+        return nil
+    }
+
+    /// Sets one value: in place when the key is there, else at the end of its
+    /// section, else in a new section at the end of the file.
+    public mutating func set(_ path: String, _ value: Value) {
+        let (section, key) = Self.split(path)
+        var lines = text.components(separatedBy: "\n")
+        var current = ""
+        var lastInSection: Int?
+        var sectionSeen = section.isEmpty
+        if section.isEmpty { lastInSection = -1 }
+        for (index, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let header = Self.header(trimmed) {
+                current = header
+                if header == section { sectionSeen = true; lastInSection = index }
+                continue
+            }
+            guard current == section else { continue }
+            if !trimmed.isEmpty { lastInSection = index }
+            if let (name, _) = Self.assignment(trimmed), name == key {
+                let indent = line.prefix { $0 == " " || $0 == "\t" }
+                let comment = Self.trailingComment(line)
+                lines[index] = "\(indent)\(key) = \(value.toml)" + (comment.map { " " + $0 } ?? "")
+                text = lines.joined(separator: "\n")
+                return
+            }
+        }
+        let entry = "\(key) = \(value.toml)"
+        if sectionSeen, let at = lastInSection {
+            lines.insert(entry, at: at + 1)
+        } else {
+            while lines.last?.isEmpty == true { lines.removeLast() }
+            // One blank line before a new section, and none at the top of an empty file.
+            lines += (lines.isEmpty ? [] : [""]) + ["[\(section)]", entry]
+        }
+        text = lines.joined(separator: "\n")
+        if !text.hasSuffix("\n") { text += "\n" }
+    }
+
+    private static func split(_ path: String) -> (String, String) {
+        guard let dot = path.lastIndex(of: ".") else { return ("", path) }
+        return (String(path[..<dot]), String(path[path.index(after: dot)...]))
+    }
+
+    private static func header(_ line: String) -> String? {
+        guard line.hasPrefix("["), let end = line.firstIndex(of: "]") else { return nil }
+        return line[line.index(after: line.startIndex)..<end].trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func assignment(_ line: String) -> (String, String)? {
+        guard !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else { return nil }
+        let key = line[..<equals].trimmingCharacters(in: .whitespaces)
+        let raw = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+        return key.isEmpty ? nil : (key, raw)
+    }
+
+    private static func value(_ raw: String) -> Value? {
+        // By scalars, so a combining mark after a quote leaves it a quote.
+        let scalars = Substring(raw).unicodeScalars
+        if scalars.first == "\"" { return string(scalars.dropFirst()).map { .string($0.text) } }
+        if scalars.first == "[" {
+            // `["a", "b"]`: quoted strings, a comma between them.
+            let blank = { (scalar: Unicode.Scalar) in scalar == " " || scalar == "\t" }
+            var list: [String] = []
+            var rest = scalars.dropFirst().drop(while: blank)
+            while rest.first != "]" {
+                guard rest.first == "\"", let item = string(rest.dropFirst()) else { return nil }
+                list.append(item.text)
+                rest = item.rest.drop(while: blank)
+                if rest.first == "," { rest = rest.dropFirst().drop(while: blank) } else if rest.first != "]" { return nil }
+            }
+            return .strings(list)
+        }
+        let bare = raw.split(separator: "#", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        if bare == "true" { return .bool(true) }
+        if bare == "false" { return .bool(false) }
+        let digits = bare.replacingOccurrences(of: "_", with: "")
+        if let number = Int(digits) { return .int(number) }
+        // TOML's floats: digits, a dot and an exponent only; no inf or nan.
+        if digits.contains("."), digits.allSatisfy({ $0.isASCII && ($0.isNumber || "+-.eE".contains($0)) }),
+            let number = Double(digits), number.isFinite
+        {
+            return .double(number)
+        }
+        return nil
+    }
+
+    /// The text of a quoted string whose opening quote is gone, and what
+    /// follows its closing quote; nil when it is not closed.
+    private static func string(_ raw: Substring.UnicodeScalarView) -> (text: String, rest: Substring.UnicodeScalarView)? {
+        var out = String.UnicodeScalarView()
+        var escaped = false
+        for index in raw.indices {
+            let scalar = raw[index]
+            if escaped {
+                out.append(scalar == "n" ? "\n" : scalar == "t" ? "\t" : scalar)
+                escaped = false
+            } else if scalar == "\\" {
+                escaped = true
+            } else if scalar == "\"" {
+                return (String(out), raw[raw.index(after: index)...])
+            } else {
+                out.append(scalar)
+            }
+        }
+        return nil
+    }
+
+    /// A `# comment` after the value, outside any quotes.
+    private static func trailingComment(_ line: String) -> String? {
+        var quoted = false
+        var escaped = false
+        guard let equals = line.firstIndex(of: "=") else { return nil }
+        for index in line[line.index(after: equals)...].indices {
+            let ch = line[index]
+            if escaped { escaped = false; continue }
+            if ch == "\\" { escaped = true; continue }
+            if ch == "\"" { quoted.toggle(); continue }
+            if ch == "#", !quoted { return String(line[index...]) }
+        }
+        return nil
+    }
+
+    /// The file a new install starts from: every setting, at its default,
+    /// with what it does.
+    public static let template = """
+        # Elabrava. These are all of the app's settings; the app reads this
+        # file when it starts. A key that is missing or not valid takes its
+        # default, and the app says which keys it did not take.
+
+        [font]
+        # A font family; empty is the system's monospaced font (SF Mono).
+        family = ""
+        # The size of the text, in points.
+        size = 14.0
+
+        [window]
+        # The space between the window's edge and the text, in points.
+        padding = 12
+
+        [shell]
+        # The program a new tab starts; empty is $SHELL, else /bin/zsh.
+        command = ""
+
+        [notifications]
+        # Show what a program asks for with OSC 9 or OSC 777 as a macOS
+        # notification.
+        desktop = true
+
+        # The colours: "Costa Brava", sand on a night sea. Each is "#rrggbb".
+        [theme]
+        background = "#0b1a24"
+        foreground = "#e8e1d3"
+        cursor = "#f2a65a"
+        # The 16 colours programs ask for by number: black, red, green,
+        # yellow, blue, magenta, cyan, white, then the bright eight. The list
+        # stays on one line.
+        palette = ["#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5", "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee"]
+
+        """
+}

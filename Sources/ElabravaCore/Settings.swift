@@ -1,0 +1,90 @@
+/// A colour as the config writes it, `#rrggbb`.
+public struct RGB: Sendable, Equatable {
+    public var red: UInt8
+    public var green: UInt8
+    public var blue: UInt8
+
+    public init(red: UInt8, green: UInt8, blue: UInt8) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+
+    /// `#rrggbb`, case ignored; nil for anything else.
+    public init?(hex: String) {
+        guard hex.count == 7, hex.first == "#", let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
+        self.init(red: UInt8(value >> 16 & 0xff), green: UInt8(value >> 8 & 0xff), blue: UInt8(value & 0xff))
+    }
+}
+
+/// Every setting, resolved: the config file's value when it is valid, else
+/// the default from `ConfigFile.template`. `refused` names the keys the file
+/// sets to a value the app cannot take, so the app can say so.
+public struct Settings: Sendable, Equatable {
+    public var fontFamily: String
+    public var fontSize: Double
+    public var padding: Int
+    public var shell: String
+    public var desktopNotifications: Bool
+    public var background: RGB
+    public var foreground: RGB
+    public var cursor: RGB
+    public var palette: [RGB]
+    public private(set) var refused: [String] = []
+
+    public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
+
+    public init(config: ConfigFile, environment: [String: String] = [:]) {
+        let fallback = Self.defaults
+        var refused: [String] = []
+
+        func take<T>(_ key: String, _ read: (String) -> T?, _ valid: (T) -> Bool = { _ in true }, else value: T) -> T {
+            guard config[key] != nil else { return value }
+            if let found = read(key), valid(found) { return found }
+            refused.append(key)
+            return value
+        }
+        func color(_ key: String, else value: RGB) -> RGB {
+            take(key, { config.string($0).flatMap(RGB.init(hex:)) }, else: value)
+        }
+
+        fontFamily = take("font.family", config.string, else: fallback.fontFamily)
+        fontSize = take("font.size", config.double, { (6...72).contains($0) }, else: fallback.fontSize)
+        padding = take("window.padding", config.int, { (0...200).contains($0) }, else: fallback.padding)
+        let command = take("shell.command", config.string, else: "")
+        shell = command.isEmpty ? (environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh") : command
+        desktopNotifications = take("notifications.desktop", config.bool, else: fallback.desktopNotifications)
+        background = color("theme.background", else: fallback.background)
+        foreground = color("theme.foreground", else: fallback.foreground)
+        cursor = color("theme.cursor", else: fallback.cursor)
+        palette = take(
+            "theme.palette", { config.strings($0)?.compactMap(RGB.init(hex:)) }, { $0.count == 16 }, else: fallback.palette)
+        self.refused = refused
+    }
+
+    private init(
+        fontFamily: String, fontSize: Double, padding: Int, desktopNotifications: Bool,
+        background: RGB, foreground: RGB, cursor: RGB, palette: [RGB]
+    ) {
+        self.fontFamily = fontFamily
+        self.fontSize = fontSize
+        self.padding = padding
+        self.shell = "/bin/zsh"
+        self.desktopNotifications = desktopNotifications
+        self.background = background
+        self.foreground = foreground
+        self.cursor = cursor
+        self.palette = palette
+    }
+
+    /// The values a missing or broken key falls back to; the template says
+    /// the same, and a test holds the two together.
+    static let defaults = Settings(
+        fontFamily: "", fontSize: 14, padding: 12, desktopNotifications: true,
+        background: RGB(hex: "#0b1a24")!, foreground: RGB(hex: "#e8e1d3")!, cursor: RGB(hex: "#f2a65a")!,
+        palette: [
+            "#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5",
+            "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee",
+        ].map { RGB(hex: $0)! }
+    )
+}

@@ -1,0 +1,89 @@
+import CPty
+import Foundation
+
+/// A program on a pseudo terminal: what it writes comes to `onOutput` on the
+/// main queue, and `write` sends it input.
+public final class Pty: @unchecked Sendable {
+    public enum Failure: Error, Equatable {
+        case spawn(errno: Int32)
+    }
+
+    public let pid: pid_t
+    private let fd: Int32
+    private let reader: DispatchSourceRead
+    // Only the main queue touches this after `init`.
+    private var closed = false
+
+    /// Starts `command` as a login shell (`-zsh` as its `argv[0]`) with
+    /// `environment` and the variables a terminal sets.
+    public init(
+        command: String, environment: [String: String], directory: String? = nil, columns: Int, rows: Int,
+        onOutput: @escaping @MainActor (Data) -> Void, onExit: @escaping @MainActor () -> Void
+    ) throws(Failure) {
+        let name = "-" + (command as NSString).lastPathComponent
+        var variables = environment
+        variables["TERM"] = "xterm-256color"
+        variables["COLORTERM"] = "truecolor"
+        variables["TERM_PROGRAM"] = "Elabrava"
+        if variables["LANG"] == nil { variables["LANG"] = "en_US.UTF-8" }
+        let argv = [name].map { strdup($0) } + [nil]
+        let envp = variables.sorted { $0.key < $1.key }.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer {
+            argv.forEach { free($0) }
+            envp.forEach { free($0) }
+        }
+        var parent: Int32 = -1
+        let pid = elabrava_spawn(command, argv, envp, directory, UInt16(columns), UInt16(rows), &parent)
+        guard pid > 0 else { throw .spawn(errno: errno) }
+        self.pid = pid
+        self.fd = parent
+
+        reader = DispatchSource.makeReadSource(fileDescriptor: parent, queue: .main)
+        reader.setEventHandler { [fd = parent, reader] in
+            var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+            let count = read(fd, &buffer, buffer.count)
+            if count > 0 {
+                MainActor.assumeIsolated { onOutput(Data(buffer[0..<count])) }
+            } else if count == 0 || (errno != EAGAIN && errno != EINTR) {
+                // The program and every child holding the terminal are gone.
+                reader.cancel()
+                MainActor.assumeIsolated { onExit() }
+            }
+        }
+        reader.setCancelHandler { [fd = parent] in close(fd) }
+        reader.resume()
+    }
+
+    deinit { terminate() }
+
+    public func write(_ data: Data) {
+        guard !closed else { return }
+        data.withUnsafeBytes { raw in
+            var offset = 0
+            while offset < raw.count {
+                let count = Darwin.write(fd, raw.baseAddress! + offset, raw.count - offset)
+                if count > 0 {
+                    offset += count
+                } else if errno != EAGAIN && errno != EINTR {
+                    return
+                }
+            }
+        }
+    }
+
+    public func resize(columns: Int, rows: Int, width: Int, height: Int) {
+        guard !closed else { return }
+        var size = winsize(ws_row: UInt16(rows), ws_col: UInt16(columns), ws_xpixel: UInt16(width), ws_ypixel: UInt16(height))
+        _ = ioctl(fd, TIOCSWINSZ, &size)
+    }
+
+    /// Hangs up: the program gets SIGHUP, as when a terminal window closes.
+    public func terminate() {
+        guard !closed else { return }
+        closed = true
+        kill(pid, SIGHUP)
+        reader.cancel()
+        var status: Int32 = 0
+        _ = waitpid(pid, &status, WNOHANG)
+    }
+}

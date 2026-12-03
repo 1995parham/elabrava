@@ -1,0 +1,17 @@
+#ifndef ELABRAVA_CPTY_H
+#define ELABRAVA_CPTY_H
+
+#include <sys/types.h>
+
+/// Starts `path` with `argv` and `envp` on a new pseudo terminal of `columns`
+/// by `rows`, in `directory` when it is not NULL, as the leader of a new
+/// session with the terminal as its controlling terminal. Gives the parent's
+/// end of the terminal in `parent_fd`, non-blocking and closed on exec.
+/// Returns the child's process id, or -1 with errno set.
+///
+/// In C because the child may only call async-signal-safe functions between
+/// fork and exec, and Swift gives no such promise.
+pid_t elabrava_spawn(const char *path, char *const argv[], char *const envp[], const char *directory,
+                     unsigned short columns, unsigned short rows, int *parent_fd);
+
+#endif

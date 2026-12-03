@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+
+@testable import ElabravaCore
+
+@Suite struct TerminalTests {
+    @Test func textAndColoursReachTheScreen() {
+        let terminal = Terminal(columns: 20, rows: 3)
+        terminal.write("hola \u{1b}[31mmar\u{1b}[0m\r\nbrava")
+        let screen = terminal.screen()
+        #expect(screen.rows.count == 3)
+        #expect(screen.rows[0].count == 20)
+        #expect(screen.lines == ["hola mar", "brava", ""])
+        // "mar" in the theme's red, "hola" in its foreground.
+        #expect(screen.rows[0][5].foreground == Settings.defaults.palette[1])
+        #expect(screen.rows[0][0].foreground == Settings.defaults.foreground)
+        #expect(screen.background == Settings.defaults.background)
+        #expect(screen.cursor?.column == 5)
+        #expect(screen.cursor?.row == 1)
+    }
+
+    @Test func persianIsKeptInLogicalOrder() {
+        let terminal = Terminal(columns: 20, rows: 2)
+        terminal.write("سلام دنیا")
+        #expect(terminal.screen().lines[0] == "سلام دنیا")
+    }
+
+    @Test func aProgramCanAskForANotification() {
+        let terminal = Terminal(columns: 20, rows: 2)
+        var asked: [String] = []
+        terminal.onNotification = { title, body in asked.append("\(title)|\(body)") }
+        terminal.write("\u{1b}]9;build done\u{07}")
+        terminal.write("\u{1b}]777;notify;tests;all green\u{07}")
+        #expect(asked == ["|build done", "tests|all green"])
+    }
+
+    @Test func theTitleAndTheBellReachTheApp() {
+        let terminal = Terminal(columns: 20, rows: 2)
+        var titles: [String] = []
+        var bells = 0
+        terminal.onTitle = { titles.append($0) }
+        terminal.onBell = { bells += 1 }
+        terminal.write("\u{1b}]2;Cala Montjoi\u{07}\u{07}")
+        #expect(titles == ["Cala Montjoi"])
+        #expect(terminal.title == "Cala Montjoi")
+        #expect(bells == 1)
+    }
+
+    @Test func aQueryIsAnswered() {
+        let terminal = Terminal(columns: 20, rows: 2)
+        var replies = Data()
+        terminal.onReply = { replies.append($0) }
+        terminal.write("ab\u{1b}[6n")
+        #expect(String(decoding: replies, as: UTF8.self) == "\u{1b}[1;3R")
+    }
+
+    @Test func resizeChangesTheGrid() {
+        let terminal = Terminal(columns: 10, rows: 2)
+        terminal.resize(columns: 30, rows: 5, cellWidth: 8, cellHeight: 16)
+        let screen = terminal.screen()
+        #expect(screen.rows.count == 5)
+        #expect(screen.rows[0].count == 30)
+    }
+}
