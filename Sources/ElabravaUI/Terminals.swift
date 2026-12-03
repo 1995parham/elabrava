@@ -128,6 +128,10 @@ final class Terminals {
         case .close(let tab):
             entries[tab]!.window.close()
             answer([:])
+        case .search(let tab, let text, let show):
+            let view = entries[tab]!.view
+            if show { view.showFind(text) }
+            answer(Control.search(text, matches: view.terminal.search(text), history: view.terminal.historyRows))
         }
     }
 

@@ -22,6 +22,7 @@ public enum ControlCommand {
           Elabrava ctl keys tab=1 keys=ctrl+c
           Elabrava ctl wait tab=1 text=hola timeout_ms=5000
           Elabrava ctl screen tab=1
+          Elabrava ctl search tab=1 text=error show=true
         """
 
     /// The request line for the arguments after `ctl`, or a message.

@@ -79,6 +79,7 @@ public final class TerminalView: NSView {
                     guard let self else { return }
                     terminal.write(data)
                     needsDisplay = true
+                    findBar?.terminalChanged()
                     onChange?()
                     if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
                 },
@@ -94,6 +95,8 @@ public final class TerminalView: NSView {
         let (columns, rows) = grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: Int(cell.width), cellHeight: Int(cell.height))
         pty?.resize(columns: columns, rows: rows, width: columns * Int(cell.width), height: rows * Int(cell.height))
+        placeFindBar()
+        findBar?.terminalChanged()
         needsDisplay = true
     }
 
@@ -118,6 +121,7 @@ public final class TerminalView: NSView {
         NSColor(screen.background).setFill()
         bounds.fill()
         let origin = gridOrigin
+        let found = findBar?.search.highlights() ?? []
 
         for (y, row) in screen.rows.enumerated() {
             let top = origin.y + CGFloat(y) * cell.height
@@ -130,6 +134,7 @@ public final class TerminalView: NSView {
             if y < screen.selected.count, let columns = screen.selected[y] {
                 for part in Bidi.visualColumns(columns, in: runs) { fillSelection(part, top: top, left: origin.x) }
             }
+            if y < found.count { fillMatches(found[y], runs: runs, top: top, left: origin.x) }
             for run in runs {
                 if run.rightToLeft {
                     draw(

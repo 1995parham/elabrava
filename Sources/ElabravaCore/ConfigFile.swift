@@ -296,5 +296,11 @@ public struct ConfigFile: Sendable, Equatable {
         # stays on one line.
         palette = ["#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5", "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee"]
 
+        [search]
+        # The find bar (Command-F): the colour over each match, and over the
+        # current one, which Return and Command-G move from. "#rrggbbaa".
+        match = "#f2c46d4d"
+        current = "#f2a65ab3"
+
         """
 }

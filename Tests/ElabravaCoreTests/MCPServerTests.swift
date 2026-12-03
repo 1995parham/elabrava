@@ -72,7 +72,7 @@ import Testing
         #expect(
             tools.compactMap { $0["name"]?.string } == [
                 "elabrava_open", "elabrava_send", "elabrava_keys", "elabrava_screen", "elabrava_wait", "elabrava_list",
-                "elabrava_close",
+                "elabrava_search", "elabrava_close",
             ])
         for tool in tools {
             #expect(tool["inputSchema"]?["type"] == "object")
