@@ -35,6 +35,10 @@ Each terminal is a native macOS tab, and the tab shows the title that the progra
 
 When the last tab of the last window closes, Elabrava quits.
 
+## Font size
+
+**View › Bigger** (⌘+ or ⌘=), **View › Smaller** (⌘−) and **View › Actual Size** (⌘0) change the font size of the tab in front, from 6 to 72 points: one point at a time up to 16 points, and two points above. Actual Size goes back to `font.size`. The window keeps its size, so a bigger font gives fewer columns and rows, and the program gets the new size as after a resize. The control socket's `zoom` (`step` is `in`, `out` or `reset`) does the same for a tab.
+
 ## Configuration
 
 One TOML file, `~/.config/elabrava/config.toml` (or under `$XDG_CONFIG_HOME`). Start one with every setting at its default:
@@ -63,7 +67,7 @@ The mouse wheel and the trackpad scroll through the history, and Shift-Page Up a
 An agent such as Claude Code can open a terminal in Elabrava, type in it and read its screen, with no Accessibility permission and no screenshots.
 
 - **The control socket.** `open` adds a tab to the window in front without selecting it, `list` lists the tabs and `close` closes one; a tab keeps its id while it is open. The running app listens on a Unix socket: `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else `~/.local/state/elabrava/control.sock`. Its folder is `0700` and the socket is `0600`. Each shell in Elabrava gets `ELABRAVA_SOCKET` and `ELABRAVA_TAB`. `[agent] socket = false` in the config turns it off.
-- **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait` and `close`. A key name has modifiers before it (`ctrl+c`, `alt+b`, `shift+f5`), and a key sends what the keyboard sends in that program. For example, `Elabrava ctl send tab=1 'text="ls\r"'`, `Elabrava ctl keys tab=1 keys=ctrl+c,up` and `Elabrava ctl wait tab=1 text=done timeout_ms=5000`. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
+- **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait`, `close` and `zoom`. A key name has modifiers before it (`ctrl+c`, `alt+b`, `shift+f5`), and a key sends what the keyboard sends in that program. For example, `Elabrava ctl send tab=1 'text="ls\r"'`, `Elabrava ctl keys tab=1 keys=ctrl+c,up` and `Elabrava ctl wait tab=1 text=done timeout_ms=5000`. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
 - **`Elabrava mcp`** is an MCP server over stdio with the tools `elabrava_open`, `elabrava_send`, `elabrava_keys`, `elabrava_screen`, `elabrava_wait`, `elabrava_list` and `elabrava_close`. It speaks MCP 2026-07-28 (`server/discover`) and the older versions with `initialize`. `elabrava_open` starts the app when it does not run.
 
 To add it to Claude Code, run this once, with the path of your copy of the app:

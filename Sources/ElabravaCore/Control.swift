@@ -25,11 +25,14 @@ public enum Control {
         case screen(tab: Int)
         case wait(tab: Int, pattern: Pattern, timeoutMilliseconds: Int)
         case close(tab: Int)
+        /// One step of the tab's font size, as ⌘+, ⌘− and ⌘0 take.
+        case zoom(tab: Int, step: FontZoom.Step)
 
         public var tab: Int? {
             switch self {
             case .list, .open: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab): tab
+            case .zoom(let tab, _): tab
             }
         }
     }
@@ -144,12 +147,17 @@ public enum Control {
             return .wait(tab: try tab(), pattern: pattern, timeoutMilliseconds: timeout)
         case "close":
             return .close(tab: try tab())
+        case "zoom":
+            guard let step = try string("step").flatMap(FontZoom.Step.init(rawValue:)) else {
+                throw Failure(.badRequest, "`step` is \"in\", \"out\" or \"reset\".")
+            }
+            return .zoom(tab: try tab(), step: step)
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
     }
 
-    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close"]
+    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "zoom"]
 
     static var keyNames: String {
         "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")

@@ -128,6 +128,10 @@ final class Terminals {
         case .close(let tab):
             entries[tab]!.window.close()
             answer([:])
+        case .zoom(let tab, let step):
+            let view = entries[tab]!.view
+            view.zoom(step)
+            answer(["tab": info(tab), "font_size": .double(view.fontSize)])
         }
     }
 

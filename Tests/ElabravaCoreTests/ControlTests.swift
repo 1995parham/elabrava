@@ -25,6 +25,9 @@ import Testing
         #expect(keys.call == .keys(tab: 1, keys: ["ctrl+c", "up", "enter"].compactMap(KeyChord.init(named:))))
         let wait = try Control.parse(#"{"id":5,"method":"wait","params":{"tab":1,"regex":"^\\$ $"}}"#).get()
         #expect(wait.call == .wait(tab: 1, pattern: .regex("^\\$ $"), timeoutMilliseconds: Control.defaultWait))
+        let zoom = try Control.parse(#"{"id":6,"method":"zoom","params":{"tab":2,"step":"out"}}"#).get()
+        #expect(zoom.call == .zoom(tab: 2, step: .smaller))
+        #expect(zoom.call.tab == 2)
     }
 
     @Test func aBadRequestSaysWhyWithItsId() {
@@ -40,6 +43,8 @@ import Testing
         #expect(error(#"{"id":7,"method":"wait","params":{"tab":1,"regex":"("}}"#) != nil)
         #expect(error(#"{"id":7,"method":"wait","params":{"tab":1,"text":"a","regex":"a"}}"#) != nil)
         #expect(error(#"{"id":7,"method":"wait","params":{"tab":1,"text":"a","timeout_ms":60001}}"#) != nil)
+        #expect(error(#"{"id":7,"method":"zoom","params":{"tab":1,"step":"up"}}"#) != nil)
+        #expect(error(#"{"id":7,"method":"zoom","params":{"tab":1}}"#) != nil)
     }
 
     @Test func aResponseIsOneLine() {
