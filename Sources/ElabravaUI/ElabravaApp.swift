@@ -77,7 +77,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.title = "Elabrava"
             window.backgroundColor = NSColor(settings.background)
             window.appearance = NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua)
-            window.contentView = view
+            window.setTerminal(view, settings: settings)
             window.center()
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
             view.onDenial = { [weak window] in folderGuard.check(from: window) }

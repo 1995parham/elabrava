@@ -52,6 +52,8 @@ A key that is missing takes its default. A key with a value that is not valid al
 
 The app carries its fonts and uses them for its own process only, so nothing needs to be installed. `font.family` is JetBrains Mono by default; an empty value, or a family that is not installed, is also JetBrains Mono. A character the family has no glyph for goes to Vazir Code (Persian and Arabic letters), then to Symbols Nerd Font Mono (the icons of shell prompts), then to macOS's own fallback. Vazir Code has no bold or italic face, so bold Persian is drawn with a stroke of its own colour and italic Persian is slanted. An icon is made small enough for its cell (two cells for a character the terminal makes wide), so it does not cover the next letter, also between Persian words.
 
+`window.opacity` (0.0 to 1.0, 1.0 by default) makes the window's background translucent: the text, the cursor, the selection and every cell a program colours stay opaque. With `window.blur = true` and an opacity below 1.0, what is under the window is blurred.
+
 `[terminal] scrollback` is the number of lines of output a terminal keeps above the screen (10000; 0 keeps none), and `theme.selection` is the colour over selected text, as `#rrggbbaa` where `aa` is how much it covers.
 
 The left Option key types as Alt (Meta), so Option-B sends ESC b to the shell and Emacs, and the right Option key keeps the characters of the layout, such as the Persian ones. `keyboard.option_as_alt` is `"left"`, `"right"`, `"both"` or `"none"`. Keys follow what the program asks for: application cursor keys (vim, less), modifyOtherKeys and the kitty keyboard protocol. Dead keys and input methods work, and the composed text shows at the cursor, on the cursor's letter in Persian text too.

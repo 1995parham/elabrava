@@ -47,6 +47,11 @@ public struct Settings: Sendable, Equatable {
     public var fontFamily: String
     public var fontSize: Double
     public var padding: Int
+    /// How much the window's background covers (`[window] opacity`), 0 to 1;
+    /// the text, the cursor and the selection always cover all.
+    public var opacity = 1.0
+    /// Blur what is under a translucent window (`[window] blur`).
+    public var blur = false
     /// The lines of history a terminal keeps (`[terminal] scrollback`); 0 keeps none.
     public var scrollback: Int
     public var shell: String
@@ -84,6 +89,8 @@ public struct Settings: Sendable, Equatable {
         fontFamily = take("font.family", config.string, else: fallback.fontFamily)
         fontSize = take("font.size", config.double, { FontZoom.sizes.contains($0) }, else: fallback.fontSize)
         padding = take("window.padding", config.int, { (0...200).contains($0) }, else: fallback.padding)
+        opacity = take("window.opacity", config.double, { (0...1).contains($0) }, else: fallback.opacity)
+        blur = take("window.blur", config.bool, else: fallback.blur)
         scrollback = take("terminal.scrollback", config.int, { (0...1_000_000).contains($0) }, else: fallback.scrollback)
         let command = take("shell.command", config.string, else: "")
         shell = command.isEmpty ? (environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh") : command

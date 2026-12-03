@@ -119,7 +119,8 @@ public final class TerminalView: NSView {
 
     public override func draw(_ dirtyRect: NSRect) {
         let screen = terminal.screen()
-        NSColor(screen.background).setFill()
+        // Only the default background is translucent (`[window] opacity`).
+        NSColor(screen.background).withAlphaComponent(CGFloat(settings.opacity)).setFill()
         bounds.fill()
         let origin = gridOrigin
 
