@@ -436,6 +436,7 @@ public final class Terminal {
         connectSize()
         connectColorScheme()
         clusterGraphemes()
+        connectIdentity()
     }
 
     private static func from(_ userdata: UnsafeMutableRawPointer) -> Terminal {

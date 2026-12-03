@@ -26,7 +26,7 @@ public final class Pty: @unchecked Sendable {
     ) throws(Failure) {
         let name = "-" + (command as NSString).lastPathComponent
         var variables = environment
-        variables["TERM"] = "xterm-256color"
+        variables["TERM"] = Terminal.terminfoName
         variables["COLORTERM"] = "truecolor"
         variables["TERM_PROGRAM"] = "Elabrava"
         if variables["LANG"] == nil { variables["LANG"] = "en_US.UTF-8" }
