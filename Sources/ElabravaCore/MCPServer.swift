@@ -129,6 +129,7 @@ public struct MCPServer {
             return Self.toolResult("\(code): \(error["message"]?.string ?? "")", isError: true)
         }
         let result = answer["result"] ?? [:]
+        if tool.method == "output" { return Self.outputResult(result) }
         guard tool.method == "screen" || tool.method == "wait" else { return Self.toolResult(result.line, isError: false) }
         // The screen as text a model reads directly, then the rest as JSON.
         var lines = result["lines"]?.array?.compactMap(\.string) ?? []
@@ -139,6 +140,20 @@ public struct MCPServer {
             "resultType": "complete", "isError": false,
             "content": [
                 ["type": "text", "text": .string(lines.joined(separator: "\n"))],
+                ["type": "text", "text": .string(JSON.object(rest).line)],
+            ],
+        ]
+    }
+
+    /// A command's output as text a model reads directly, then the rest
+    /// (the command, its exit status, its time, its folder) as JSON.
+    private static func outputResult(_ result: JSON) -> JSON {
+        var rest = result.object ?? [:]
+        rest["output"] = nil
+        return [
+            "resultType": "complete", "isError": false,
+            "content": [
+                ["type": "text", "text": .string(result["output"]?.string ?? "")],
                 ["type": "text", "text": .string(JSON.object(rest).line)],
             ],
         ]
@@ -168,7 +183,9 @@ public struct MCPServer {
     static let instructions = """
         Elabrava is a terminal. Open a tab with elabrava_open (it starts the app when it is not running), \
         type with elabrava_send (\\r is Return) and elabrava_keys, read the screen with elabrava_screen, \
-        and wait for output with elabrava_wait instead of sleeping. A tab is a real shell of the user.
+        and wait for output with elabrava_wait instead of sleeping. With the shell integration, \
+        elabrava_output gives a finished command's whole output and exit status, also after it scrolled off \
+        the screen, and elabrava_commands lists the recent ones. A tab is a real shell of the user.
         """
 
     // MARK: The tools
@@ -261,6 +278,48 @@ public struct MCPServer {
             description:
                 "List the links on a tab's screen: OSC 8 hyperlinks and http, https, mailto and file URLs in the text. Each has its url, its text and its cells by row (columns from 0, both ends included).",
             properties: ["tab": tab], required: ["tab"]),
+        Tool(
+            name: "elabrava_output", method: "output",
+            description:
+                "Read the output of a command that finished in a tab, as text in the order it was written, then its command line, exit status (null when the shell did not send one), seconds and folder as JSON. Needs the shell integration (zsh in Elabrava). `complete` is false when the history dropped its first lines; `output` is null when it dropped them all.",
+            properties: [
+                "tab": tab,
+                "index": [
+                    "type": "integer", "minimum": 0,
+                    "description": "Which command: 0 is the last one that finished, 1 the one before; 0 by default.",
+                ],
+            ], required: ["tab"]),
+        Tool(
+            name: "elabrava_commands", method: "commands",
+            description:
+                "List the commands that finished in a tab, the last first, each with its index for elabrava_output, command line, exit status, seconds and folder, and the command that runs now (null at a prompt).",
+            properties: ["tab": tab], required: ["tab"]),
+        Tool(
+            name: "elabrava_zoom", method: "zoom",
+            description:
+                "Change a tab's font size by one step, as Command-plus, Command-minus and Command-0 do; gives the new size.",
+            properties: [
+                "tab": tab,
+                "step": [
+                    "type": "string", "enum": .array(FontZoom.Step.allCases.map { .string($0.rawValue) }),
+                    "description": "\"in\" is larger, \"out\" smaller, \"reset\" the size of the config file.",
+                ],
+            ], required: ["tab", "step"]),
+        Tool(
+            name: "elabrava_reload", method: "reload",
+            description:
+                "Read Elabrava's config file again and apply it to every window. Gives `changed`; fails with bad_config, and keeps the settings, when the file has a problem.",
+            properties: [:], required: []),
+        Tool(
+            name: "elabrava_quick", method: "quick",
+            description:
+                "The quick terminal that the global hotkey shows: show, hide or toggle it, or only tell its state (status, the default), with whether its hotkey is registered.",
+            properties: [
+                "action": [
+                    "type": "string", "enum": .array(QuickTerminal.Action.allCases.map { .string($0.rawValue) }),
+                    "description": "What to do; status by default.",
+                ]
+            ], required: []),
     ]
 
     // MARK: The process

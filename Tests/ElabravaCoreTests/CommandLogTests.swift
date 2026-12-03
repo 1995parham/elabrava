@@ -245,3 +245,26 @@ import Testing
         }
     }
 }
+
+@Suite struct CommandOutputToolTests {
+    @Test func theOutputToolGivesTheTextFirst() {
+        var server = MCPServer(
+            version: "1",
+            call: { line throws(ControlClient.Failure) in
+                let request = JSON(line: line)!
+                #expect(request["method"] == "output")
+                #expect(request["params"] == ["tab": 1, "index": 1])
+                let command = CommandOutput(command: "ls", output: "a\nb", exitCode: 1, seconds: 2, folder: "/tmp")
+                return Control.Response(id: request["id"]!, result: Control.output(command, index: 1)).line
+            }, launch: { nil })
+        let answer = server.handle(
+            #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"elabrava_output","arguments":{"tab":1,"index":1}}}"#
+        ).first.flatMap(JSON.init(line:))
+        let content = answer?["result"]?["content"]?.array ?? []
+        #expect(content.first == ["type": "text", "text": "a\nb"])
+        let rest = content.last?["text"]?.string.flatMap(JSON.init(line:))
+        #expect(rest?["exit"] == 1)
+        #expect(rest?["command"] == "ls")
+        #expect(rest?["output"] == nil)
+    }
+}
