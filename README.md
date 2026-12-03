@@ -60,7 +60,7 @@ The mouse wheel and the trackpad scroll through the history, and Shift-Page Up a
 
 ## Find
 
-**Edit › Find** (⌘F) opens a find bar at the top right of the terminal. It finds the text in the history and on the screen as you type, also across a line that wrapped, highlights every match and shows the count, such as "3 of 12". Case is ignored unless the text has an upper-case letter (smart case). The first match is the newest one, at the bottom; Return or ⌘G goes to the next one, up into the history, and Shift-Return or ⇧⌘G goes back. The view scrolls to show the match. Escape closes the bar and gives the keys back to the terminal. Persian text is found too, and its highlight is on the letters you see. `[search] match` and `[search] current` are the colours over the matches and over the current one, as `#rrggbbaa`.
+**Edit › Find** (⌘F) opens a find bar at the top right of the terminal. It finds the text in the history and on the screen as you type, also across a line that wrapped, highlights every match and shows the count, such as "3 of 12". Case is ignored unless the text has an upper-case letter (smart case). The first match is the newest one, at the bottom; Return or ⌘G goes to the next one, up into the history, and Shift-Return or ⇧⌘G goes back. The view scrolls to show the match, also when the bar covers it. Escape closes the bar and gives the keys back to the terminal. Persian text is found too, and its highlight is on the letters you see. `[search] match` and `[search] current` are the colours over the matches and over the current one, as `#rrggbbaa`.
 
 ## Agents
 
