@@ -94,6 +94,8 @@ import Testing
         #expect(opaque.contentView === plain && opaque.isOpaque)
         let (clear, bare) = window(settings("opacity = 0.85\n"))
         #expect(clear.contentView === bare && !clear.isOpaque)
+        // A clear pixel still takes the clicks (`opacity = 0`).
+        #expect(!clear.ignoresMouseEvents)
         let (blurred, terminal) = window(settings("opacity = 0.85\nblur = true\n"))
         let glass = try! #require(blurred.contentView as? NSVisualEffectView)
         #expect(terminal.superview === glass && terminal.frame == glass.bounds)

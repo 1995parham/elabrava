@@ -15,6 +15,9 @@ extension TerminalWindow {
         }
         isOpaque = false
         backgroundColor = .clear
+        // Set, not left at its default: by default a click on a pixel of
+        // alpha 0 (`opacity = 0`) goes to the window below.
+        ignoresMouseEvents = false
         guard settings.blursBehind else {
             contentView = view
             return
