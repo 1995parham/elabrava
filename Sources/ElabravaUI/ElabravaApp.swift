@@ -13,6 +13,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// The command palette (⇧⌘P), with its recently used items.
     lazy var palette = CommandPaletteController(
         terminals: terminals, configURL: ConfigFile.url(environment: ProcessInfo.processInfo.environment))
+    /// The window with the keys, for ⇧⌘P; a test gives a window it never
+    /// orders in.
+    var keyWindow: () -> NSWindow? = { NSApp.keyWindow }
     private var control: ControlServer?
     private var live: LiveConfig?
     private var quick: QuickTerminalController?

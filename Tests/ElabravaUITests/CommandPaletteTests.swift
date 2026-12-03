@@ -47,10 +47,12 @@ import Testing
         return (window, view)
     }
 
-    private func key(_ code: Int, _ characters: String, flags: NSEvent.ModifierFlags = [], in window: NSWindow) -> NSEvent {
+    private func key(
+        _ code: Int, _ characters: String, ignoring: String? = nil, flags: NSEvent.ModifierFlags = [], in window: NSWindow
+    ) -> NSEvent {
         NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 1, windowNumber: window.windowNumber,
-            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+            context: nil, characters: characters, charactersIgnoringModifiers: ignoring ?? characters, isARepeat: false,
             keyCode: UInt16(code))!
     }
 
@@ -267,6 +269,55 @@ import Testing
         NSEvent.mouseEvent(
             with: .mouseMoved, location: point, modifierFlags: [], timestamp: 1,
             windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!
+    }
+
+    @Test func shiftCommandPOpensOverTheKeyWindowAndClosesFromTheField() {
+        let app = ElabravaApp()
+        let menu = ElabravaApp.menu()
+        app.palette.menu = { menu }
+        app.terminals.makeWindow = terminals.makeWindow
+        let (_, _, one) = app.terminals.open()!
+        let (_, second, two) = app.terminals.open()!
+        app.keyWindow = { second }
+        let previous = NSApp.delegate
+        NSApp.delegate = app
+        defer { NSApp.delegate = previous }
+        let shiftCommandP = key(kVK_ANSI_P, "P", flags: [.command, .shift], in: second)
+        #expect(menu.performKeyEquivalent(with: shiftCommandP))
+        #expect(two.commandPalette != nil)
+        #expect(one.commandPalette == nil)
+        let palette = try! #require(two.commandPalette)
+        #expect(second.firstResponder === palette.field.currentEditor())
+        // The field does not take ⇧⌘P, so it reaches the menu and closes the
+        // palette.
+        #expect(!second.performKeyEquivalent(with: shiftCommandP))
+        #expect(menu.performKeyEquivalent(with: shiftCommandP))
+        #expect(two.commandPalette == nil)
+        #expect(second.firstResponder === two)
+    }
+
+    @Test func controlPAndNAndThePageKeysMove() {
+        let (window, view) = open()
+        controller.show(in: view, focus: true)
+        let palette = try! #require(view.commandPalette)
+        #expect(palette.rows.count > CommandPalette.visibleRows + 1)
+        window.sendEvent(key(kVK_ANSI_N, "\u{0e}", ignoring: "n", flags: .control, in: window))
+        window.sendEvent(key(kVK_ANSI_N, "\u{0e}", ignoring: "n", flags: .control, in: window))
+        #expect(palette.selected == 2)
+        window.sendEvent(key(kVK_ANSI_P, "\u{10}", ignoring: "p", flags: .control, in: window))
+        #expect(palette.selected == 1)
+        window.sendEvent(key(kVK_PageDown, "\u{F72D}", flags: .function, in: window))
+        #expect(palette.selected == 1 + CommandPalette.visibleRows)
+        // Page Down stops at the last line.
+        window.sendEvent(key(kVK_PageDown, "\u{F72D}", flags: .function, in: window))
+        #expect(palette.selected == palette.rows.count - 1)
+        window.sendEvent(key(kVK_PageUp, "\u{F72C}", flags: .function, in: window))
+        #expect(palette.selected == palette.rows.count - 1 - CommandPalette.visibleRows)
+        window.sendEvent(key(kVK_PageUp, "\u{F72C}", flags: .function, in: window))
+        #expect(palette.selected == 0)
+        // The field kept the keys and took no letter.
+        #expect(palette.field.stringValue.isEmpty)
+        #expect(window.firstResponder === palette.field.currentEditor())
     }
 
     @Test func theControlSocketShowsRanksAndCloses() {
