@@ -78,4 +78,22 @@ import Testing
         #expect(abs(bar.frame.maxX - (view.bounds.width - 6)) < 0.5)
         #expect(bar.frame.minY == 6)
     }
+
+    @Test func aClickOnTheBarStaysOnTheBar() {
+        let view = view("costa brava")
+        view.terminal.selectAll()
+        view.showFind("costa")
+        let bar = try! #require(view.findBar)
+        // Between the field and the count. Without a window, the event is in
+        // the view's space, from the bottom.
+        let point = bar.convert(NSPoint(x: bar.count.frame.minX - 4, y: FindBar.size.height / 2), to: view)
+        let event = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: NSPoint(x: point.x, y: view.bounds.height - point.y), modifierFlags: [],
+            timestamp: 1, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        bar.mouseDown(with: event)
+        bar.mouseUp(with: event)
+        bar.rightMouseDown(with: event)
+        // The click did not reach the terminal, which kept its selection.
+        #expect(view.terminal.selectedText == "costa brava")
+    }
 }

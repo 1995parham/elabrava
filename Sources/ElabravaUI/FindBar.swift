@@ -59,6 +59,19 @@ final class FindBar: NSView, NSTextFieldDelegate {
 
     override var isFlipped: Bool { true }
 
+    // A click on the bar outside its controls stays on the bar: in the
+    // terminal view under it, it would take the keys from the field and
+    // reach the program as a click on the rows below.
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {}
+    override func rightMouseDown(with event: NSEvent) {}
+    override func rightMouseDragged(with event: NSEvent) {}
+    override func rightMouseUp(with event: NSEvent) {}
+    override func otherMouseDown(with event: NSEvent) {}
+    override func otherMouseDragged(with event: NSEvent) {}
+    override func otherMouseUp(with event: NSEvent) {}
+
     private func button(_ symbol: String, _ tip: String, _ action: Selector) -> NSButton {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip) ?? NSImage()
         let button = NSButton(image: image, target: self, action: action)
