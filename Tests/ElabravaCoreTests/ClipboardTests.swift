@@ -66,6 +66,12 @@ import Testing
         #expect(Clipboard.ReadRequest(emptyAnswer: Data()) == nil)
     }
 
+    @Test func theNoticeCountsWhatThePersonSees() {
+        #expect(Clipboard.notice(for: "a") == "Copied 1 character")
+        #expect(Clipboard.notice(for: "سلام 👍🏽") == "Copied 6 characters")
+        #expect(Clipboard.notice(for: "") == "Copied 0 characters")
+    }
+
     // MARK: Through libghostty-vt
 
     @Test func osc52PutsTextOnThePasteboard() {

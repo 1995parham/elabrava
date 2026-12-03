@@ -121,6 +121,12 @@ public enum Clipboard {
         return text
     }
 
+    /// The notice after a copy (`[clipboard] notice`): "Copied 12 characters",
+    /// counted as the person sees them (grapheme clusters).
+    public static func notice(for text: String) -> String {
+        text.count == 1 ? "Copied 1 character" : "Copied \(text.count) characters"
+    }
+
     /// The MIME types that name plain text, as libghostty-vt's
     /// `clipboard.isTextMime` takes them.
     public static func isText(_ mime: String) -> Bool {

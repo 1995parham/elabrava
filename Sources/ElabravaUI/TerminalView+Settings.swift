@@ -16,6 +16,7 @@ extension TerminalView {
             cell = fonts.cell
         }
         if new.theme != old.theme { terminal.apply(new.theme) }
+        terminal.clipboard = new.clipboard
         setFrameSize(frame.size)
         needsDisplay = true
     }
