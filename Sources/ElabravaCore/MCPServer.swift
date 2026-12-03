@@ -255,10 +255,14 @@ public struct MCPServer {
         Tool(
             name: "elabrava_wait", method: "wait",
             description:
-                "Wait until a tab's screen shows a text or matches a regex (lines joined with newlines; ^ and $ match at each line), then read the screen. Fails with timeout when it does not. The screen also shows the command you typed, so wait for text that only the output has (after `echo hola-$((6*7))`, wait for `hola-42`).",
+                "Wait until a tab's screen shows a text or matches a regex (lines joined with newlines; ^ and $ match at each line), or until the tab's program status (see elabrava_list) is a state, then read the screen. Fails with timeout when it does not. The screen also shows the command you typed, so wait for text that only the output has (after `echo hola-$((6*7))`, wait for `hola-42`).",
             properties: [
                 "tab": tab, "text": ["type": "string", "description": "Text to wait for."],
                 "regex": ["type": "string", "description": "A regular expression to wait for, instead of text."],
+                "status": [
+                    "type": "string", "enum": ["idle", "working", "done", "blocked", "error", "none"],
+                    "description": "A program status to wait for, instead of text; none is no status.",
+                ],
                 "timeout_ms": [
                     "type": "integer", "minimum": 0, "maximum": .int(Control.longestWait),
                     "description": "How long to wait, in milliseconds; 10000 by default.",
@@ -267,7 +271,7 @@ public struct MCPServer {
         Tool(
             name: "elabrava_list", method: "list",
             description:
-                "List the open tabs: id, title, columns, rows, the pid of the shell, its folder (null until the shell reports one), the progress a program reports (OSC 9;4: state and percent, or null) and whether the tab rang its bell behind.",
+                "List the open tabs: id, title, columns, rows, the pid of the shell, its folder (null until the shell reports one), the progress a program reports (OSC 9;4: state and percent, or null), whether the tab rang its bell behind, and `status`, what a program such as a coding agent says it is doing (OSC 7501), or null: its most urgent record's state (idle, working, done, blocked, error), kind when blocked (permission, question, auth), percent, app, title and message, and every record in `records`.",
             properties: [:], required: []),
         Tool(
             name: "elabrava_search", method: "search",

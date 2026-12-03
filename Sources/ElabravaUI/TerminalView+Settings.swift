@@ -24,6 +24,7 @@ extension TerminalView {
             _ = terminal.changedRows()
             updateBlink()
         }
+        if new.agentStatus != old.agentStatus { applyAgentStatus(new.agentStatus) }
         setFrameSize(frame.size)
         needsDisplay = true
     }

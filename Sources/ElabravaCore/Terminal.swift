@@ -124,6 +124,8 @@ public final class Terminal {
     public var onFolder: ((String?) -> Void)?
     /// A progress report (OSC 9;4; `Terminal+Progress`).
     public var onProgress: ((ProgressReport) -> Void)?
+    /// A program status report (OSC 7501; `Terminal+AgentStatus`).
+    public var onAgentStatus: ((AgentReport) -> Void)?
     /// A program began (true) or ended (false) a render hold with
     /// synchronized output, mode 2026 (`Terminal+Hold`).
     public var onRenderHold: ((Bool) -> Void)?
@@ -387,6 +389,7 @@ public final class Terminal {
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines)
         apply(settings.images)
         apply(settings.cursorOptions)
+        apply(settings.agentStatus)
     }
 
     /// The library calls back with this object as its userdata, during `write`.

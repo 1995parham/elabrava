@@ -103,6 +103,8 @@ public struct Settings: Sendable, Equatable {
     public var images = Settings.imageDefaults
     /// The cursor's shape and blink until a program sets its own (`[cursor]`).
     public var cursorOptions = Settings.cursorDefaults
+    /// A program's status reports, OSC 7501 (`[agent_status]`).
+    public var agentStatus = Settings.agentStatusDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -179,6 +181,10 @@ public struct Settings: Sendable, Equatable {
                 "cursor.style", { config.string($0).flatMap(CursorShape.init(rawValue:)) },
                 { CursorOptions.styles.contains($0) }, else: caret.style),
             blink: take("cursor.blink", config.bool, else: caret.blink))
+        let agent = fallback.agentStatus
+        agentStatus = AgentStatusOptions(
+            enabled: take("agent_status.enabled", config.bool, else: agent.enabled),
+            notify: take("agent_status.notify", config.bool, else: agent.notify))
         self.refused = refused
     }
 
@@ -233,4 +239,6 @@ public struct Settings: Sendable, Equatable {
     static let imageDefaults = ImageOptions(enabled: true, memoryLimit: 320)
     /// `[cursor]`'s defaults, as the template writes them.
     static let cursorDefaults = CursorOptions(style: .block, blink: true)
+    /// `[agent_status]`'s defaults, as the template writes them.
+    static let agentStatusDefaults = AgentStatusOptions(enabled: true, notify: true)
 }

@@ -24,7 +24,9 @@ extension TerminalView {
         case .commandEnd(let exitCode):
             if let finished = commands.ended(exitCode: exitCode, at: now) { onCommandFinished?(finished) }
             progressEnded()
-        case .promptStart, .inputStart:
+        case .promptStart:
+            agentPromptStarted()
+        case .inputStart:
             break
         }
     }

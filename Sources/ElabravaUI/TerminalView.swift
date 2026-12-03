@@ -8,7 +8,8 @@ public final class TerminalView: NSView {
     var onTitle: ((String) -> Void)?
     var onNotification: ((String, String) -> Void)?
     var onExit: (() -> Void)?
-    /// After the program's output reached the screen.
+    /// After the program's output reached the screen, or its status
+    /// (OSC 7501) changed.
     var onChange: (() -> Void)?
     /// For the tests: draws the cursor as in the key window (true) or as in
     /// a window behind (false), whatever the window is; nil follows it.
@@ -84,6 +85,7 @@ public final class TerminalView: NSView {
         connectShell()
         connectProgress()
         connectClipboard()
+        connectAgentStatus()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`). The visible rect follows the frame.
         addTrackingArea(

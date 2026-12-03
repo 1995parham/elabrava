@@ -133,7 +133,8 @@ final class Terminals {
         case .screen(let tab):
             answer(screen(tab))
         case .wait(let tab, let pattern, let milliseconds):
-            if pattern.matches(entries[tab]!.view.screen.lines) { return answer(screen(tab)) }
+            let view = entries[tab]!.view
+            if pattern.matches(view.screen.lines, status: view.status.agent.current) { return answer(screen(tab)) }
             let waiter = Waiter(id: id, pattern: pattern, reply: reply)
             let timeout = DispatchWorkItem { [weak self, weak waiter] in
                 guard let self, let waiter else { return }
@@ -192,7 +193,7 @@ final class Terminals {
         let view = entries[tab]!.view
         return Control.Tab(
             id: tab, title: view.title, columns: view.columns, rows: view.rows, pid: view.pid, folder: view.folder,
-            progress: view.status.progress.report, bell: view.status.bell.marked
+            progress: view.status.progress.report, bell: view.status.bell.marked, status: view.status.agent
         ).json
     }
 
@@ -214,7 +215,11 @@ final class Terminals {
         guard let pending = waiters[tab], !pending.isEmpty, let view = entries[tab]?.view else { return }
         let lines = view.screen.lines
         let (matched, waiting) = pending.reduce(into: ([Waiter](), [Waiter]())) { split, waiter in
-            if waiter.pattern.matches(lines) { split.0.append(waiter) } else { split.1.append(waiter) }
+            if waiter.pattern.matches(lines, status: view.status.agent.current) {
+                split.0.append(waiter)
+            } else {
+                split.1.append(waiter)
+            }
         }
         guard !matched.isEmpty else { return }
         waiters[tab] = waiting

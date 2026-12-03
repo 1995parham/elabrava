@@ -7,6 +7,10 @@ import ElabravaCore
 struct TabStatus {
     var progress = ProgressWatch()
     var bell = BellWatch()
+    /// The program status records (OSC 7501; `TerminalView+AgentStatus`).
+    var agent = AgentStatusWatch()
+    /// Waits for the window to become key, to take the done and error records away.
+    var agentShownObserver: NSObjectProtocol?
     /// Clears the report at its deadline.
     var expiry: DispatchWorkItem?
     var strip: ProgressStrip?
@@ -73,6 +77,8 @@ extension TerminalView {
 
     /// The tab's title: the program's, after the bell's mark and the progress.
     func showTitle() {
-        onTitle?(Tabs.title(terminal.title, progress: status.progress.report, bell: status.bell.marked))
+        onTitle?(
+            Tabs.title(
+                terminal.title, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current))
     }
 }
