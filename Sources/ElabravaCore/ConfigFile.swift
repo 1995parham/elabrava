@@ -370,6 +370,13 @@ public struct ConfigFile: Sendable, Equatable {
         # Hide the panel when you click another window or app.
         hide_on_blur = true
 
+        [session]
+        # Save the windows and their tabs when Elabrava quits, and open them
+        # again at the next launch: each window where it was, each tab with
+        # a new shell in its folder (the home folder when the folder is
+        # gone). Programs and their output are not kept.
+        restore = true
+
         [theme]
         # "system" follows the macOS appearance: "Costa Brava Night" when
         # it is dark and "Costa Brava Day" when it is light. "light" and

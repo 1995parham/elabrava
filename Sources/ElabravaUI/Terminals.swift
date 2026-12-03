@@ -35,6 +35,9 @@ final class Terminals {
     var reload: (() -> ConfigState.Change)?
     /// The control socket's `quick`; the app delegate sets it.
     var onQuick: ((QuickTerminal.Action) -> Result<JSON, Control.Failure>)?
+    /// A tab is closing, while its window is still in its tab group; the
+    /// app delegate keeps it for ⇧⌘T.
+    var onClosing: ((NSWindow, TerminalView) -> Void)?
 
     private var entries: [Int: Entry] = [:]
     private var waiters: [Int: [Waiter]] = [:]
@@ -71,6 +74,9 @@ final class Terminals {
 
     /// Every open terminal and its window.
     var all: [(window: NSWindow, view: TerminalView)] { entries.values.map { ($0.window, $0.view) } }
+
+    /// The terminal of `window`, while it is open.
+    func view(of window: NSWindow) -> TerminalView? { entries.values.first { $0.window === window }?.view }
 
     /// The terminal window in front: the key window, else the main window,
     /// else the frontmost one on the screen. Never the quick terminal's
@@ -202,6 +208,7 @@ final class Terminals {
     }
 
     private func closed(_ tab: Int) {
+        if let entry = entries[tab] { onClosing?(entry.window, entry.view) }
         guard let entry = entries.removeValue(forKey: tab) else { return }
         entry.view.hangUp()
         NotificationCenter.default.removeObserver(entry.observer)

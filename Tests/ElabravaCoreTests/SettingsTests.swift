@@ -42,6 +42,8 @@ import Testing
         #expect(Settings(config: ConfigFile(text: "[keyboard]\noption_as_alt = \"both\"\n")).optionAsAlt == .both)
         #expect(!Settings(config: ConfigFile(text: "[links]\nenabled = false\n")).links)
         #expect(Settings.defaults.links)
+        #expect(!Settings(config: ConfigFile(text: "[session]\nrestore = false\n")).restoreSession)
+        #expect(Settings.defaults.restoreSession)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))
         #expect(settings.refused.isEmpty)
     }

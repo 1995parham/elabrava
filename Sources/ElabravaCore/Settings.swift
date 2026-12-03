@@ -94,6 +94,8 @@ public struct Settings: Sendable, Equatable {
     public var bell = Settings.bellDefaults
     /// A program's use of the clipboard and copy on select (`[clipboard]`).
     public var clipboard = Settings.clipboardDefaults
+    /// Open the windows and tabs of the last quit again at launch (`[session] restore`).
+    public var restoreSession = true
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -157,6 +159,7 @@ public struct Settings: Sendable, Equatable {
             read: take("clipboard.read", { config.string($0).flatMap(ClipboardAccess.init(rawValue:)) }, else: clip.read),
             copyOnSelect: take("clipboard.copy_on_select", config.bool, else: clip.copyOnSelect),
             notice: take("clipboard.notice", config.bool, else: clip.notice))
+        restoreSession = take("session.restore", config.bool, else: fallback.restoreSession)
         self.refused = refused
     }
 
