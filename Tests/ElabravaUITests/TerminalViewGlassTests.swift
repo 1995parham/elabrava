@@ -12,11 +12,15 @@ import Testing
     private func settings(_ window: String) -> Settings { Settings(config: ConfigFile(text: "[window]\n" + window)) }
 
     /// The alpha of each pixel of the view after `text` is written.
-    private func alphas(_ settings: Settings, _ text: String) -> (view: TerminalView, rep: NSBitmapImageRep) {
+    /// `prepare` runs on the view before it is drawn.
+    private func alphas(
+        _ settings: Settings, _ text: String, prepare: (TerminalView) -> Void = { _ in }
+    ) -> (view: TerminalView, rep: NSBitmapImageRep) {
         let view = TerminalView(settings: settings, environment: [:])
         let padding = CGFloat(settings.padding)
         view.setFrameSize(NSSize(width: 10 * view.cell.width + 2 * padding, height: 2 * view.cell.height + 2 * padding))
         view.terminal.write(text)
+        prepare(view)
         let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: rep)
         return (view, rep)
@@ -45,6 +49,29 @@ import Testing
             for y in 0..<rep.pixelsHigh { most = max(most, rep.colorAt(x: x, y: y)!.alphaComponent) }
         }
         #expect(most > 0.98)
+    }
+
+    @Test func theSelectionAndTheCursorCoverAll() {
+        // Blank cells of the default background: the selection is on
+        // columns 1 to 3 and the cursor on column 6.
+        func draw(_ settings: Settings) -> (view: TerminalView, rep: NSBitmapImageRep) {
+            alphas(settings, "\u{1B}[7G") { view in
+                view.drawsCursor = true
+                view.terminal.select(
+                    SelectionRange(start: GridPoint(column: 1, row: 0), end: GridPoint(column: 3, row: 0)))
+            }
+        }
+        let (view, rep) = draw(settings("opacity = 0.3\n"))
+        let (opaque, solid) = draw(.standard)
+        for (column, name) in [(2, "a selected cell"), (6, "the cursor")] {
+            let glass = middle(of: column, view, rep).usingColorSpace(.sRGB)!
+            let plain = middle(of: column, opaque, solid).usingColorSpace(.sRGB)!
+            #expect(glass.alphaComponent > 0.98, "\(name)")
+            // The same colour as in an opaque window.
+            #expect(abs(glass.redComponent - plain.redComponent) < 0.02, "\(name)")
+            #expect(abs(glass.blueComponent - plain.blueComponent) < 0.02, "\(name)")
+        }
+        #expect(abs(middle(of: 8, view, rep).alphaComponent - 0.3) < 0.02, "a blank cell")
     }
 
     @Test func anOpaqueWindowIsUnchanged() {

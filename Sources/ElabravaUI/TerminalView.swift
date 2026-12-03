@@ -119,7 +119,8 @@ public final class TerminalView: NSView {
 
     public override func draw(_ dirtyRect: NSRect) {
         let screen = terminal.screen()
-        // Only the default background is translucent (`[window] opacity`).
+        // Only the default background is translucent (`[window] opacity`);
+        // the selection and the cursor cover it (`coverBackground`).
         NSColor(screen.background).withAlphaComponent(CGFloat(settings.opacity)).setFill()
         bounds.fill()
         let origin = gridOrigin
@@ -133,7 +134,9 @@ public final class TerminalView: NSView {
             }
             let runs = Bidi.runs(row.map(\.text))
             if y < screen.selected.count, let columns = screen.selected[y] {
-                for part in Bidi.visualColumns(columns, in: runs) { fillSelection(part, top: top, left: origin.x) }
+                for part in Bidi.visualColumns(columns, in: runs) {
+                    fillSelection(part, top: top, left: origin.x, on: screen.background)
+                }
             }
             for run in runs {
                 if run.rightToLeft {
@@ -172,6 +175,7 @@ public final class TerminalView: NSView {
                 width: cell.width, height: cell.height)
             NSColor(settings.cursor).withAlphaComponent(0.75).setFill()
             place.fill()
+            coverBackground(place, with: screen.background)
             drawUnderCursor(row, column: cursor.column, in: place, left: origin.x, on: screen.background)
         }
         if let shown = screen.cursorPlace { drawMarkedText(at: origin, column: shown.column, row: shown.row) }
