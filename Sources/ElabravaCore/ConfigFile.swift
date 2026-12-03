@@ -264,6 +264,12 @@ public struct ConfigFile: Sendable, Equatable {
         # `Elabrava mcp`. Any program of your user can then drive your shells.
         socket = true
 
+        [folders]
+        # When a program says "Operation not permitted" because macOS keeps a
+        # "no" for Desktop, Documents or Downloads, forget that answer for
+        # Elabrava and ask again, so the dialog comes back.
+        ask_again = true
+
         # The colours: "Costa Brava", sand on a night sea. Each is "#rrggbb".
         [theme]
         background = "#0b1a24"

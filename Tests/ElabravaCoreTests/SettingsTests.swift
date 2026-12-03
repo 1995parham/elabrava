@@ -31,6 +31,7 @@ import Testing
         #expect(settings.fontSize == 15.5)
         #expect(settings.padding == 4)
         #expect(!Settings(config: ConfigFile(text: "[agent]\nsocket = false\n")).agentSocket)
+        #expect(!Settings(config: ConfigFile(text: "[folders]\nask_again = false\n")).askAgain)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))
         #expect(settings.refused.isEmpty)
     }
