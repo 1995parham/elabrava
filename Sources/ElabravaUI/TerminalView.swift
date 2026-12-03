@@ -22,8 +22,11 @@ public final class TerminalView: NSView {
     private let directory: String?
     let terminal: Terminal
     var pty: Pty?
-    let fonts: TerminalFonts
-    let cell: CGSize
+    /// The faces and the cell change with the font size (`TerminalView+Zoom`).
+    var fonts: TerminalFonts
+    var cell: CGSize
+    /// The size of the text now: the config's, until ⌘+, ⌘− or `zoom`.
+    var fontSize: Double
     /// The text an input method or a dead key composes, not yet typed.
     var markedText = NSMutableAttributedString()
     /// While `keyDown` runs `interpretKeyEvents`: the text it typed.
@@ -44,6 +47,7 @@ public final class TerminalView: NSView {
         self.environment = environment
         self.command = command
         self.directory = directory
+        fontSize = settings.fontSize
         fonts = TerminalFonts(family: settings.fontFamily, size: CGFloat(settings.fontSize))
         cell = fonts.cell
         terminal = Terminal(columns: 80, rows: 24, settings: settings)

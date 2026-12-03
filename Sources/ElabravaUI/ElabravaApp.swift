@@ -178,6 +178,15 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: "Copy", action: #selector(TerminalView.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(TerminalView.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(TerminalView.selectAll(_:)), keyEquivalent: "a")
+        let view = NSMenu(title: "View")
+        view.addItem(withTitle: "Bigger", action: #selector(TerminalView.increaseFontSize(_:)), keyEquivalent: "+")
+        // ⌘= is ⌘+ without Shift, as in Safari and Terminal.
+        let bigger = view.addItem(
+            withTitle: "Bigger", action: #selector(TerminalView.increaseFontSize(_:)), keyEquivalent: "=")
+        bigger.isHidden = true
+        bigger.allowsKeyEquivalentWhenHidden = true
+        view.addItem(withTitle: "Smaller", action: #selector(TerminalView.decreaseFontSize(_:)), keyEquivalent: "-")
+        view.addItem(withTitle: "Actual Size", action: #selector(TerminalView.resetFontSize(_:)), keyEquivalent: "0")
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         // ⌘1 to ⌘9: hidden items, as in Terminal, whose keys still work.
@@ -191,7 +200,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
         window.addItem(withTitle: "Show Previous Tab", action: #selector(NSWindow.selectPreviousTab(_:)), keyEquivalent: "{")
         window.addItem(withTitle: "Show Next Tab", action: #selector(NSWindow.selectNextTab(_:)), keyEquivalent: "}")
-        for submenu in [app, shell, edit, window] {
+        for submenu in [app, shell, edit, view, window] {
             let item = NSMenuItem()
             item.submenu = submenu
             main.addItem(item)

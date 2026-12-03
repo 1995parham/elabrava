@@ -183,9 +183,11 @@ public final class Terminal {
     public func write(_ text: String) { write(Data(text.utf8)) }
 
     public func resize(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {
+        // A new font size can keep the grid and change only the cell's pixels.
+        let sameCell = max(cellWidth, 1) == self.cellWidth && max(cellHeight, 1) == self.cellHeight
         self.cellWidth = max(cellWidth, 1)
         self.cellHeight = max(cellHeight, 1)
-        guard columns > 0, rows > 0, columns != self.columns || rows != rowCount else { return }
+        guard columns > 0, rows > 0, columns != self.columns || rows != rowCount || !sameCell else { return }
         ghostty_terminal_resize(terminal, UInt16(columns), UInt16(rows), UInt32(cellWidth), UInt32(cellHeight))
         self.columns = columns
         self.rowCount = rows

@@ -82,7 +82,7 @@ public struct Settings: Sendable, Equatable {
         }
 
         fontFamily = take("font.family", config.string, else: fallback.fontFamily)
-        fontSize = take("font.size", config.double, { (6...72).contains($0) }, else: fallback.fontSize)
+        fontSize = take("font.size", config.double, { FontZoom.sizes.contains($0) }, else: fallback.fontSize)
         padding = take("window.padding", config.int, { (0...200).contains($0) }, else: fallback.padding)
         scrollback = take("terminal.scrollback", config.int, { (0...1_000_000).contains($0) }, else: fallback.scrollback)
         let command = take("shell.command", config.string, else: "")
