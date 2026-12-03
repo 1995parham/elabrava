@@ -255,6 +255,11 @@ public struct MCPServer {
         Tool(
             name: "elabrava_close", method: "close", description: "Close a tab; its shell gets SIGHUP.",
             properties: ["tab": tab], required: ["tab"]),
+        Tool(
+            name: "elabrava_links", method: "links",
+            description:
+                "List the links on a tab's screen: OSC 8 hyperlinks and http, https, mailto and file URLs in the text. Each has its url, its text and its cells by row (columns from 0, both ends included).",
+            properties: ["tab": tab], required: ["tab"]),
     ]
 
     // MARK: The process

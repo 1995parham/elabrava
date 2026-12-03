@@ -96,6 +96,7 @@ extension TerminalView {
     /// A modifier key alone: only the kitty protocol's "report all keys"
     /// sends something for it.
     public override func flagsChanged(with event: NSEvent) {
+        hoverLink(flags: event.modifierFlags)
         guard let down = MacKeyCode.modifierIsDown(event.keyCode, macFlags: event.modifierFlags.rawValue) else { return }
         let press = KeyPress(
             keyCode: event.keyCode, action: down ? .press : .release, mods: KeyMods(macFlags: event.modifierFlags.rawValue))

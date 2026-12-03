@@ -283,6 +283,13 @@ public struct ConfigFile: Sendable, Equatable {
         # layout's.
         option_as_alt = "left"
 
+        [links]
+        # Hold ⌘ over a link to underline it, and ⌘-click to open it: an OSC 8
+        # link a program writes, or an http, https, mailto or file URL in the
+        # text. Only http, https and mailto open; a file on this Mac shows in
+        # the Finder. false turns off the underline and the click.
+        enabled = true
+
         # The colours: "Costa Brava", sand on a night sea. Each is "#rrggbb".
         [theme]
         background = "#0b1a24"

@@ -132,6 +132,8 @@ final class Terminals {
             let view = entries[tab]!.view
             if show { view.showFind(text) }
             answer(Control.search(text, matches: view.terminal.search(text), history: view.terminal.historyRows))
+        case .links(let tab):
+            answer(Control.links(entries[tab]!.view.terminal.activeLinks()))
         }
     }
 

@@ -40,6 +40,8 @@ import Testing
         #expect(!Settings(config: ConfigFile(text: "[agent]\nsocket = false\n")).agentSocket)
         #expect(!Settings(config: ConfigFile(text: "[folders]\nask_again = false\n")).askAgain)
         #expect(Settings(config: ConfigFile(text: "[keyboard]\noption_as_alt = \"both\"\n")).optionAsAlt == .both)
+        #expect(!Settings(config: ConfigFile(text: "[links]\nenabled = false\n")).links)
+        #expect(Settings.defaults.links)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))
         #expect(settings.refused.isEmpty)
     }

@@ -84,7 +84,7 @@ extension TerminalView {
     private var backingScale: CGFloat { window?.backingScaleFactor ?? 2 }
 
     /// The font's lines in one cell, in device pixels.
-    private var lineMetrics: Decoration.Metrics {
+    var lineMetrics: Decoration.Metrics {
         let font = fonts.regular
         let scale = Double(backingScale)
         return Decoration.Metrics(
@@ -94,7 +94,7 @@ extension TerminalView {
             thickness: max(1, font.underlineThickness) * scale)
     }
 
-    private func draw(_ pieces: [BoxDrawing.Piece], in rect: CGRect, color: NSColor) {
+    func draw(_ pieces: [BoxDrawing.Piece], in rect: CGRect, color: NSColor) {
         guard !pieces.isEmpty, let context = NSGraphicsContext.current?.cgContext else { return }
         let scale = 1 / backingScale
         context.saveGState()
