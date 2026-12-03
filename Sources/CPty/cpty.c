@@ -21,6 +21,11 @@ pid_t elabrava_spawn(const char *path, char *const argv[], char *const envp[], c
         sigprocmask(SIG_SETMASK, &none, NULL);
         signal(SIGPIPE, SIG_DFL);
         signal(SIGCHLD, SIG_DFL);
+        // The app ignores these to take them through a dispatch source (a
+        // quit that saves the session, the snapshot); an ignored signal
+        // stays ignored across execve.
+        signal(SIGTERM, SIG_DFL);
+        signal(SIGUSR1, SIG_DFL);
         if (directory != NULL) (void)chdir(directory);
         execve(path, argv, envp);
         _exit(127);
