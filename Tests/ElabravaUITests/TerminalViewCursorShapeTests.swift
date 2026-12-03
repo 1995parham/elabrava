@@ -80,7 +80,17 @@ import Testing
     @Test func anUnderlineIsALineAtTheBottomThatLeavesTheLetter() {
         let view = view("hello\u{1b}[3D\u{1b}[4 q")
         let shot = picture(view, name: "shape-underline")
-        #expect(cursorShare(shot, view, column: 2) { _, y in y > 0.75 } > 0.05)
+        // At a scale of 1 (CI has no display) the thin line is smoothed into
+        // the rows beside it, so its pixels only lean to the cursor colour.
+        let cursor = NSColor(Settings.standard.cursor).usingColorSpace(.sRGB)!
+        let background = NSColor(Settings.standard.background).usingColorSpace(.sRGB)!
+        func distance(_ a: NSColor, _ b: NSColor) -> Double {
+            abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent)
+                + abs(a.blueComponent - b.blueComponent)
+        }
+        let bottom = pixels(shot, view, column: 2).filter { $0.1 > 0.75 }
+        let leaning = bottom.filter { distance($0.2, cursor) < distance($0.2, background) }.count
+        #expect(Double(leaning) > 0.05 * Double(bottom.count))
         #expect(cursorShare(shot, view, column: 2) { _, y in y < 0.6 } == 0)
     }
 
