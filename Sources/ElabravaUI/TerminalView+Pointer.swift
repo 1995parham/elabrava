@@ -33,6 +33,8 @@ extension TerminalView: NSMenuItemValidation {
         guard rows != 0 else { return }
         report(terminal.wheel(rows: rows, at: location(of: event), modifiers: modifiers(of: event)))
         needsDisplay = true
+        // The rows moved under the pointer, and the hovered link with them.
+        if links.hovered != nil { hoverLink(at: location(of: event), flags: event.modifierFlags) }
     }
 
     /// Shift-Page Up and Shift-Page Down move the viewport a screen; true
@@ -57,6 +59,8 @@ extension TerminalView: NSMenuItemValidation {
     public override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let location = location(of: event)
+        links.clicked = openLink(event, at: location)
+        if links.clicked { return }
         pointer.location = location
         pointer.reporting = sendsMouse(event)
         pointer.anchor = nil
@@ -72,6 +76,7 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     public override func mouseDragged(with event: NSEvent) {
+        if links.clicked { return }
         let location = location(of: event)
         pointer.location = location
         if pointer.reporting {
@@ -86,6 +91,10 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     public override func mouseUp(with event: NSEvent) {
+        if links.clicked {
+            links.clicked = false
+            return
+        }
         let location = location(of: event)
         stopAutoscroll()
         if pointer.reporting {
@@ -99,7 +108,9 @@ extension TerminalView: NSMenuItemValidation {
     /// The pointer moved with no button held: the core sends it only to a
     /// program in any-event tracking (mode 1003), once per cell.
     public override func mouseMoved(with event: NSEvent) {
-        report(terminal.hover(at: location(of: event), modifiers: modifiers(of: event)))
+        let location = location(of: event)
+        hoverLink(at: location, flags: event.modifierFlags)
+        report(terminal.hover(at: location, modifiers: modifiers(of: event)))
     }
 
     public override func rightMouseDown(with event: NSEvent) {
@@ -183,8 +194,11 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     /// The event's place on the grid, in cells from the grid's top left.
-    private func location(of event: NSEvent) -> GridLocation {
-        let point = convert(event.locationInWindow, from: nil)
+    private func location(of event: NSEvent) -> GridLocation { gridLocation(inWindow: event.locationInWindow) }
+
+    /// A point of the window as a place on the grid.
+    func gridLocation(inWindow point: NSPoint) -> GridLocation {
+        let point = convert(point, from: nil)
         let padding = CGFloat(settings.padding)
         return GridGeometry(cellWidth: Double(cell.width), cellHeight: Double(cell.height))
             .location(x: Double(point.x - padding), y: Double(point.y - padding - titlebarHeight))

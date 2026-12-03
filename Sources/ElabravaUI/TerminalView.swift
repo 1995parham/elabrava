@@ -36,6 +36,8 @@ public final class TerminalView: NSView {
     private var denials = DenialWatch()
     /// The wheel, the clicks and the drag (`TerminalView+Pointer`).
     var pointer = PointerState()
+    /// The link under the pointer while ⌘ is held (`TerminalView+Links`).
+    var links = LinkState()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -79,6 +81,8 @@ public final class TerminalView: NSView {
                     guard let self else { return }
                     terminal.write(data)
                     needsDisplay = true
+                    // The output may have moved the link under the pointer.
+                    if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
                     onChange?()
                     if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
                 },
@@ -156,6 +160,7 @@ public final class TerminalView: NSView {
                 }
             }
             drawLines(row, top: top, left: origin.x, on: screen.background)
+            drawLinkUnderline(row, y: y, runs: runs, top: top, left: origin.x, on: screen.background)
         }
 
         // Inside a right-to-left run the cursor shows on its cell's letter,
