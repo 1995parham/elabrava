@@ -49,6 +49,10 @@ public final class TerminalView: NSView {
         terminal.onTitle = { [weak self] in self?.onTitle?($0) }
         terminal.onNotification = { [weak self] in self?.onNotification?($0, $1) }
         terminal.onBell = { NSSound.beep() }
+        // Mouse motion with no button held, for a program that asked for
+        // every motion (`mouseMoved`). The visible rect follows the frame.
+        addTrackingArea(
+            NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
     @available(*, unavailable)

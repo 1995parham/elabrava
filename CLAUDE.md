@@ -101,7 +101,7 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 - **The control socket reads `Terminal.activeScreen()`,** not the viewport: the library keeps a scrolled viewport where it is while output arrives, so `screen` and `wait` would see old rows. It scrolls to the bottom, renders and puts the viewport back by its scrollbar row.
 - **A Shift-click returns the anchor** (the end that stays), and a drag after it selects from that anchor; extending again at each drag event moved the anchor when the pointer crossed it. Shift-Page Up and Down scroll only the primary screen; on the alternate screen they go to the program.
-- **The core does the work** (`Terminal+Scroll.swift`, `Terminal+Selection.swift`, the pure `ScrollAccumulator`, `SelectionRange` and `GridGeometry`); `TerminalView+Pointer.swift` only turns events into calls. A wheel goes to a program with mouse tracking through the mouse encoder, to a program on the alternate screen with mode 1007 as arrows through the key encoder, else to the viewport.
+- **The core does the work** (`Terminal+Scroll.swift`, `Terminal+Selection.swift`, the pure `ScrollAccumulator`, `SelectionRange` and `GridGeometry`); `TerminalView+Pointer.swift` only turns events into calls. A wheel goes to a program with mouse tracking through the mouse encoder, to a program on the alternate screen with mode 1007 as arrows through the key encoder, else to the viewport. A move with no button (`mouseMoved`, from a tracking area active in the key window) goes through `Terminal.hover`, which clears the event's button and leaves the choice to the encoder: it writes a motion only in any-event tracking (1003), only when the cell changes (`TRACK_LAST_CELL`; every move with SGR-Pixels), and nothing for a place outside the grid, so the view needs no `mouseExited`.
 - **`CGEvent.postToPid` reaches the app with keys but not with the mouse or the wheel** (tried on 2026-12-03, with and without the app active), and a menu key equivalent (⌘A, ⌘C) needs the app active. So the mouse path is tested with `NSEvent`s made in `TerminalViewPointerTests`, and a real run checks the keys, Select All, Copy and the drawing.
 
 ## Folder access
@@ -124,5 +124,5 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 - Desktop notifications in the built app (the tests prove only that OSC 9 and OSC 777 reach `onNotification`).
 - The macOS permission prompts that the usage descriptions in `Info.plist` allow.
-- The mouse and the wheel in the built app with real events (the tests send made `NSEvent`s to the view), and mouse motion with no button for any-event tracking (mode 1003), which the view does not send.
+- The mouse and the wheel in the built app with real events, mouse motion with no button for any-event tracking (mode 1003) included: the tests send made `NSEvent`s to the view, and a real run only shows that nothing arrives without input.
 - Input methods that compose more than one character (Japanese, Chinese, Korean) in the window; dead keys are tried (Option-E then E gives é), and the encoder's modes are tried with `cat -v` and vim.
