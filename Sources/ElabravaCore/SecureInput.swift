@@ -40,10 +40,13 @@ public struct SecureInput: Sendable, Equatable {
         localModes & tcflag_t(ECHO) == 0 && localModes & tcflag_t(ICANON) != 0
     }
 
-    /// Whether a tab wants secure input: always when the person turned it
-    /// on, else while it asks for a password and `automatic` is on.
-    public static func wanted(manual: Bool, automatic: Bool, passwordPrompt: Bool) -> Bool {
-        manual || (automatic && passwordPrompt)
+    /// Whether a tab wants secure input: when the person turned it on and
+    /// the tab has the keys (`hasKeys`: the tab in front, or the one that
+    /// had them last while the app is behind), and in any tab while it asks
+    /// for a password and `automatic` is on. A tab behind gets no keys, so
+    /// the person's choice alone does not lock it.
+    public static func wanted(manual: Bool, hasKeys: Bool, automatic: Bool, passwordPrompt: Bool) -> Bool {
+        (manual && hasKeys) || (automatic && passwordPrompt)
     }
 
     /// Follows the front tab's wish while the app is active; the change to

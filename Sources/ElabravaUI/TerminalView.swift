@@ -70,6 +70,9 @@ public final class TerminalView: NSView {
     var passwordPrompt = false
     /// Whether the person turned secure keyboard entry on; the app delegate sets it.
     var secureManual: () -> Bool = { false }
+    /// Whether this tab has the keys, or had them last while the app is
+    /// behind (`SecureKeyboard.keyed`); the app delegate sets it.
+    var hasKeys: () -> Bool = { false }
     /// The output started or ended a password prompt: the owner of secure
     /// input acts now, before the first key of the password, not at its next poll.
     var onPasswordPrompt: (() -> Void)?

@@ -17,10 +17,16 @@ import Testing
     }
 
     @Test func aTabWantsItWhenTurnedOnOrAtAPrompt() {
-        #expect(SecureInput.wanted(manual: true, automatic: false, passwordPrompt: false))
-        #expect(SecureInput.wanted(manual: false, automatic: true, passwordPrompt: true))
-        #expect(!SecureInput.wanted(manual: false, automatic: false, passwordPrompt: true))
-        #expect(!SecureInput.wanted(manual: false, automatic: true, passwordPrompt: false))
+        #expect(SecureInput.wanted(manual: true, hasKeys: true, automatic: false, passwordPrompt: false))
+        // The person's choice locks only the tab with the keys.
+        #expect(!SecureInput.wanted(manual: true, hasKeys: false, automatic: false, passwordPrompt: false))
+        #expect(!SecureInput.wanted(manual: true, hasKeys: false, automatic: true, passwordPrompt: false))
+        // A prompt locks its tab, with the keys or behind.
+        #expect(SecureInput.wanted(manual: false, hasKeys: true, automatic: true, passwordPrompt: true))
+        #expect(SecureInput.wanted(manual: false, hasKeys: false, automatic: true, passwordPrompt: true))
+        #expect(SecureInput.wanted(manual: true, hasKeys: false, automatic: true, passwordPrompt: true))
+        #expect(!SecureInput.wanted(manual: false, hasKeys: true, automatic: false, passwordPrompt: true))
+        #expect(!SecureInput.wanted(manual: false, hasKeys: true, automatic: true, passwordPrompt: false))
     }
 
     /// One enable at most, each with its disable: the count macOS keeps for

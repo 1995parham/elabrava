@@ -98,6 +98,7 @@ import Testing
         var front: TerminalView? = view
         let (keyboard, recorder) = keyboard(.init(manual: false, automatic: true), front: { front }, views: [view])
         view.secureManual = { keyboard.manual }
+        view.hasKeys = { keyboard.keyed === view }
         var title = ""
         view.onTitle = { title = $0 }
         keyboard.refresh()
@@ -119,6 +120,47 @@ import Testing
         #expect(title == "Elabrava")
         keyboard.stop()
         #expect(recorder.calls == ["enable", "disable", "enable", "disable"])
+    }
+
+    /// The person's choice locks the title of the tab with the keys only;
+    /// a password prompt locks its own tab, in front or behind.
+    @Test func theLockShowsOnlyInTheTabThatWantsIt() async throws {
+        let first = TerminalView(settings: .standard, environment: [:])
+        let second = TerminalView(settings: .standard, environment: [:])
+        let prompt = try await promptView()
+        var front: TerminalView? = first
+        let (keyboard, recorder) = keyboard(
+            .init(manual: false, automatic: true), front: { front }, views: [first, second, prompt])
+        var titles: [ObjectIdentifier: String] = [:]
+        for view in [first, second, prompt] {
+            view.secureManual = { keyboard.manual }
+            view.hasKeys = { keyboard.keyed === view }
+            view.onTitle = { titles[ObjectIdentifier(view)] = $0 }
+        }
+        func title(_ view: TerminalView) -> String? { titles[ObjectIdentifier(view)] }
+        keyboard.refresh()
+        prompt.checkPasswordPrompt()
+        // Automatic: the prompt behind has the lock, the tab in front not.
+        #expect(title(prompt) == "🔒 Elabrava")
+        #expect(!first.wantsSecureInput)
+        #expect(recorder.calls.isEmpty)
+        // The menu's choice: the tab in front too, not the other one.
+        keyboard.toggle()
+        #expect(title(first) == "🔒 Elabrava")
+        #expect(title(second) == "Elabrava")
+        #expect(title(prompt) == "🔒 Elabrava")
+        // The keys move: the lock moves with them.
+        front = second
+        keyboard.refresh()
+        #expect(title(first) == "Elabrava")
+        #expect(title(second) == "🔒 Elabrava")
+        // The app behind: the tab that had the keys keeps the lock.
+        front = nil
+        keyboard.refresh()
+        #expect(title(second) == "🔒 Elabrava")
+        #expect(recorder.calls == ["enable", "disable"])
+        keyboard.stop()
+        prompt.hangUp()
     }
 
     @Test func theMenuItemShowsTheChoice() throws {

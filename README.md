@@ -177,7 +177,7 @@ Over the terminal the pointer is the I-beam. A program may ask for another shape
 
 ## Secure keyboard entry
 
-**Elabrava › Secure Keyboard Entry** turns on macOS's secure input, as in Terminal and iTerm2: while Elabrava is the active app, your keys go to it only, and no other app can read them with an event tap. It goes off while another app is active and on again when you come back, and it ends when Elabrava quits. With `auto_secure_input` (on by default) it also turns on by itself while the tab with the keys asks for a password: sudo, ssh, gopass and the shell's `read -s` turn the terminal's echo off but still read a line, which Elabrava sees in the terminal's settings. A 🔒 in the tab's title shows that the tab wants secure input, and `Elabrava ctl list` gives it as `secure_input`.
+**Elabrava › Secure Keyboard Entry** turns on macOS's secure input, as in Terminal and iTerm2: while Elabrava is the active app, your keys go to it only, and no other app can read them with an event tap. It goes off while another app is active and on again when you come back, and it ends when Elabrava quits. With `auto_secure_input` (on by default) it also turns on by itself while the tab with the keys asks for a password: sudo, ssh, gopass and the shell's `read -s` turn the terminal's echo off but still read a line, which Elabrava sees in the terminal's settings. A 🔒 in a tab's title shows that the tab wants secure input: with the menu item on, the tab you type in (or typed in last, while Elabrava is behind), and with `auto_secure_input`, any tab that asks for a password, also a tab behind. `Elabrava ctl list` gives the same as `secure_input`.
 
 ```toml
 [security]
