@@ -25,7 +25,7 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
-Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt (its scrolling and selection in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs
+Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt (its scrolling and selection in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes
 Sources/ElabravaUI/    AppKit: the app delegate, the terminal window (a native tab), the terminal view, the fonts, the notifier
 Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
@@ -46,7 +46,8 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **Zig's own xcframework step runs `xcodebuild`,** which the command line tools do not have. `scripts/vt.sh` builds the static library with `zig build -Demit-lib-vt` and writes the xcframework's `Info.plist` and `module.modulemap` itself. It is arm64 only.
 - **The library is not thread safe.** Use a `Terminal` from the main thread only. Its callbacks (`onReply`, `onTitle`, `onNotification`, `onBell`) run inside `write`.
 - **A sized struct needs its `size` set** before a `get` (`GhosttyRenderStateColors`, `GhosttyRenderStateCursor`). `GhosttyStyle` has no `size` field.
-- **The `GHOSTTY_STYLE_FLAG_*` macros do not reach Swift** (they are casts). `Terminal.cell` reads the bits directly: bold is bit 0, italic bit 1.
+- **The `GHOSTTY_STYLE_FLAG_*` macros do not reach Swift** (they are casts). `StyleFlag` in `Terminal.swift` names the bits of `style.h` (bold, italic, faint, blink, inverse, invisible, strikethrough, overline, then the underline style in bits 8 to 10); keep it equal to the header when the pin moves.
+- **The cell colours come as set, not swapped:** `FG_COLOR` and `BG_COLOR` ignore inverse, so `Cell.colors(on:)` swaps them, and a palette underline colour is looked up in `GhosttyRenderStateColors.palette`.
 - **`ghostty_mode_new` reaches Swift** (it is `static inline`); the `GHOSTTY_MODE_*` macros that call it do not. `Terminal` reads a mode with `GHOSTTY_TERMINAL_DATA_MODE`.
 - **The scrollback's byte limit is 10,000 bytes by default,** which is one page in practice. `Terminal` sets it to no limit and lets `GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES` (`[terminal] scrollback`) decide; 0 lines sets 0 bytes, which keeps no history.
 - **The selection is the terminal's own** (`GHOSTTY_TERMINAL_OPT_SELECTION`): the library tracks its ends, so it stays on its text while output arrives, and the render state gives each row's selected columns. A `GhosttySelection` read back is only valid until the next call that changes the terminal. The library's selection gesture tells a click from a double and a triple click by the event times it is given, and its formatter (unwrap and trim on) gives the text the way Ghostty copies it, in logical order.
@@ -55,7 +56,13 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 ## Right-to-left text
 
-`Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column, so inside a run the glyphs are mirrored. A place the pointer reaches is mirrored back to the program's column (`Bidi.logicalX`, in `Terminal+Selection`), and the selection's highlight is mirrored to where the text shows (`Bidi.visualColumns`). The mirror assumes one cell per letter, which the Vazir Code matrix gives; a ligature such as لا makes the drawn line a little narrower than the run, so the pointer can be off by a fraction of a cell at the run's left end. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
+`Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column, so inside a run the glyphs are mirrored. A place the pointer reaches is mirrored back to the program's column (`Bidi.logicalX`, in `Terminal+Selection`), and the selection's highlight is mirrored to where the text shows (`Bidi.visualColumns`). The mirror assumes one cell per letter, which the Vazir Code matrix gives; a ligature such as لا makes the drawn line a little narrower than the run, so the pointer can be off by a fraction of a cell at the run's left end. Persian digits are neutral, so a number inside Persian text stays in the Persian run. A character the app draws itself (box drawing, blocks, Powerline) counts as left to right: it ends a right-to-left run, so a tmux border between two Persian panes keeps its column and is not drawn by Core Text inside the Persian line. The program's grid never changes: only the drawing does.
+
+## Drawing the cells
+
+- **Box drawing, block elements and the Powerline triangles are drawn by the app,** not the font, so tmux borders and htop meters join between rows and columns. `BoxDrawing` (core) holds each character's shape as data (the arms of U+2500 to U+257F as a table of `.lhd` codes, the blocks in eighths) and lays it out in whole device pixels; its joins follow Ghostty's `box.zig`. `TerminalView+Decorations.swift` only fills and strokes the pieces, scaled by the window's `backingScaleFactor`. The pieces overlap at the joins, so a translucent colour (faint) is applied once to all of them in one transparency layer; filled one by one, every join is darker. A slanted stroke (a curly underline, a chevron, a diagonal) goes on past the cell edge and the clip cuts it: its flat end would leave a notch at the edge.
+- **`Decoration` (core) lays out the underline styles, the strikethrough and the overline** in one cell, so that a curly underline keeps its wave over many cells. The overline sits just above the capital letters: at the top of the cell it looked like the underline of the row above.
+- **Faint is half opacity, blink is steady, invisible hides the glyph but not its lines.** Under a block cursor the glyph is drawn again in the cell's background colour, clipped to the cursor so that a wide character or an icon that overflows its cell keeps the rest, except in a right-to-left run, where one glyph alone would lose its joined shape.
 
 ## Fonts
 

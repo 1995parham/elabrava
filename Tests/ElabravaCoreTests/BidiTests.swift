@@ -45,6 +45,19 @@ import Testing
         #expect(Bidi.direction("") == .neutral)
     }
 
+    @Test func aBorderEndsARightToLeftRun() {
+        // Two tmux panes with Persian on both sides of the border: "سلام   │دنیا".
+        let row = cells("سلام   │دنیا")
+        #expect(
+            Bidi.runs(row) == [
+                .init(columns: 0..<4, rightToLeft: true),
+                .init(columns: 4..<8, rightToLeft: false),
+                .init(columns: 8..<12, rightToLeft: true),
+            ])
+        #expect(Bidi.direction("█") == .leftToRight)
+        #expect(Bidi.direction("\u{E0B0}") == .leftToRight)
+    }
+
     @Test func blankCellsAndAnEmptyRow() {
         #expect(Bidi.runs([]) == [])
         #expect(Bidi.runs(["", "", ""]) == [.init(columns: 0..<3, rightToLeft: false)])

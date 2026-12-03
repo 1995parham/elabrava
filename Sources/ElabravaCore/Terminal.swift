@@ -10,6 +10,63 @@ public struct Cell: Sendable, Equatable {
     public var background: RGB?
     public var bold: Bool
     public var italic: Bool
+    /// SGR 2: the glyph and its lines are drawn at `Cell.faintOpacity`.
+    public var faint = false
+    /// SGR 5 and 6: kept, and drawn as steady text.
+    public var blink = false
+    /// SGR 7: the foreground and the background change places.
+    public var inverse = false
+    /// SGR 8: the glyph is not drawn; its lines are.
+    public var invisible = false
+    /// SGR 9.
+    public var strikethrough = false
+    /// SGR 53.
+    public var overline = false
+    /// SGR 4, 4:n and 21.
+    public var underline = Underline.none
+    /// SGR 58; nil draws the underline in the foreground colour.
+    public var underlineColor: RGB?
+
+    /// The opacity of faint text.
+    public static let faintOpacity = 0.5
+
+    /// The colours to draw the cell with, `inverse` applied. A nil
+    /// background is the screen's own, which is `screen`.
+    public func colors(on screen: RGB) -> (foreground: RGB, background: RGB?) {
+        inverse ? (background ?? screen, foreground) : (foreground, background)
+    }
+
+    /// The colour of the glyph under a block cursor: the cell's background
+    /// as drawn, so the glyph stays readable on the cursor.
+    public func cursorText(on screen: RGB) -> RGB {
+        colors(on: screen).background ?? screen
+    }
+}
+
+/// The underline styles of SGR 4:n, as `GhosttySgrUnderline` numbers them.
+public enum Underline: Int, Sendable, Equatable {
+    case none = 0
+    case single = 1
+    case double = 2
+    case curly = 3
+    case dotted = 4
+    case dashed = 5
+}
+
+/// The bits of `GhosttyStyleFlags` (style.h). Its `GHOSTTY_STYLE_FLAG_*`
+/// macros are casts, so they do not reach Swift.
+enum StyleFlag {
+    static let bold: UInt16 = 1 << 0
+    static let italic: UInt16 = 1 << 1
+    static let faint: UInt16 = 1 << 2
+    static let blink: UInt16 = 1 << 3
+    static let inverse: UInt16 = 1 << 4
+    static let invisible: UInt16 = 1 << 5
+    static let strikethrough: UInt16 = 1 << 6
+    static let overline: UInt16 = 1 << 7
+    /// Bits 8 to 10 hold the underline style, a `GhosttySgrUnderline`.
+    static let underlineShift: UInt16 = 8
+    static let underlineMask: UInt16 = 0x7 << underlineShift
 }
 
 /// What the view draws: the rows of the viewport, the cursor and the selection.
@@ -64,6 +121,8 @@ public final class Terminal {
     let mouseEvent: GhosttyMouseEvent
     let keyEncoder: GhosttyKeyEncoder
     let keyEvent: GhosttyKeyEvent
+    /// The 256 colours of the last `screen()`, for the underline colour.
+    private var palette: [RGB] = []
 
     public init(columns: Int, rows: Int, settings: Settings = .standard) {
         var made: GhosttyTerminal?
@@ -146,6 +205,7 @@ public final class Terminal {
         cursor.size = MemoryLayout<GhosttyRenderStateCursor>.size
         ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor)
         let foreground = RGB(colors.foreground)
+        palette = withUnsafeBytes(of: colors.palette) { Array($0.bindMemory(to: GhosttyColorRgb.self)).map(RGB.init) }
 
         var rows: [[Cell]] = []
         var selected: [ClosedRange<Int>?] = []
@@ -191,11 +251,25 @@ public final class Terminal {
         var bg = GhosttyColorRgb()
         let hasBackground =
             ghostty_render_state_row_cells_get(cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_BG_COLOR, &bg) == GHOSTTY_SUCCESS
-        // The bits of GhosttyStyleFlags (style.h); its macros do not reach Swift.
-        let flags = UInt32(style.flags)
+        let flags = UInt16(style.flags)
         return Cell(
             text: text, foreground: hasForeground ? RGB(fg) : foreground, background: hasBackground ? RGB(bg) : nil,
-            bold: flags & 1 != 0, italic: flags & 2 != 0)
+            bold: flags & StyleFlag.bold != 0, italic: flags & StyleFlag.italic != 0, faint: flags & StyleFlag.faint != 0,
+            blink: flags & StyleFlag.blink != 0, inverse: flags & StyleFlag.inverse != 0,
+            invisible: flags & StyleFlag.invisible != 0, strikethrough: flags & StyleFlag.strikethrough != 0,
+            overline: flags & StyleFlag.overline != 0,
+            underline: Underline(rawValue: Int((flags & StyleFlag.underlineMask) >> StyleFlag.underlineShift)) ?? .single,
+            underlineColor: color(style.underline_color))
+    }
+
+    /// A colour of a style: nil when unset, a palette colour looked up.
+    private func color(_ color: GhosttyStyleColor) -> RGB? {
+        switch Int(color.tag) {
+        case Int(GHOSTTY_STYLE_COLOR_RGB.rawValue): RGB(color.value.rgb)
+        case Int(GHOSTTY_STYLE_COLOR_PALETTE.rawValue):
+            palette.indices.contains(Int(color.value.palette)) ? palette[Int(color.value.palette)] : nil
+        default: nil
+        }
     }
 
     /// The palette and the default colours from the settings.

@@ -8,7 +8,7 @@ The terminal engine is [libghostty-vt](https://github.com/ghostty-org/ghostty), 
 
 ## Status
 
-Version 0.1.0 is a first working terminal: native tabs, the Costa Brava colours, a config file, desktop notifications from programs, and right-to-left runs. It is not ready for daily use yet.
+Version 0.1.0 is a first working terminal: native tabs, the Costa Brava colours, a config file, desktop notifications from programs, and right-to-left runs. It is not ready for daily use yet. Bold, italic, faint, inverse and invisible text, the five underline styles of SGR 4 (with the underline colour of SGR 58), strikethrough and overline are drawn. Box drawing, block elements and the Powerline triangles are drawn by the app to fill their cells, so tmux borders and htop meters have no gaps.
 
 ## The plan
 
