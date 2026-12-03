@@ -38,6 +38,18 @@ import Testing
         #expect(Bidi.visualColumns(0...14, in: runs) == [0...14])
     }
 
+    @Test func aCursorInPersianTextShowsOnItsLetter() {
+        // "سلام دنیا" then three cells to the left: the cursor is on "ن"
+        // (column 6), which shows at column 2; at the end it is past the run.
+        let runs = Bidi.runs(cells("سلام دنیا"))
+        #expect(Bidi.rightToLeftRun(containing: 6, in: runs) == .init(columns: 0..<9, rightToLeft: true))
+        #expect(Bidi.visualColumn(6, in: runs) == 2)
+        #expect(Bidi.rightToLeftRun(containing: 9, in: runs) == nil)
+        #expect(Bidi.visualColumn(9, in: runs) == 9)
+        // A Latin column is in no right-to-left run.
+        #expect(Bidi.rightToLeftRun(containing: 1, in: Bidi.runs(cells("echo سلام"))) == nil)
+    }
+
     @Test func persianDigitsAreNotLetters() {
         #expect(Bidi.direction("۱") == .neutral)
         #expect(Bidi.direction("٣") == .neutral)
