@@ -284,6 +284,7 @@ public struct ConfigFile: Sendable, Equatable {
         # A control socket, so an agent (Claude Code, a script) can open a
         # terminal, type in it and read its screen: `Elabrava ctl` and
         # `Elabrava mcp`. Any program of your user can then drive your shells.
+        # A change applies at once: false closes the socket.
         socket = true
 
         [folders]

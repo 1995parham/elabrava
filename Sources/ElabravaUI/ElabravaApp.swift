@@ -44,11 +44,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let settings = live.settings
         if settings.desktopNotifications { notifier.prepare() }
         if settings.agentSocket { listen(environment: environment) }
-        terminals.makeWindow = { [notifier, control, folderGuard, live] tab, command, directory in
+        terminals.makeWindow = { [weak self, notifier, folderGuard, live] tab, command, directory in
             // The settings now: a change of the file reaches new tabs too.
             let settings = live.settings
             var environment = environment
-            if let control {
+            if let control = self?.control {
                 environment["ELABRAVA_SOCKET"] = control.path
                 environment["ELABRAVA_TAB"] = String(tab)
             }
@@ -76,8 +76,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             return (window, view)
         }
         terminals.reload = { [live] in live.reload(again: true) }
-        live.onChange = { [terminals, notifier] settings in
+        live.onChange = { [weak self, terminals, notifier] settings in
             if settings.desktopNotifications { notifier.prepare() }
+            self?.follow(socket: settings.agentSocket, environment: environment)
             for (window, view) in terminals.all {
                 (window as? TerminalWindow)?.apply(settings)
                 view.apply(settings)
@@ -157,6 +158,17 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             control = try ControlServer(path: path) { [terminals] request, reply in terminals.handle(request, reply: reply) }
         } catch {
             NSLog("Elabrava: no control socket at %@: %@", path, String(describing: error))
+        }
+    }
+
+    /// Starts or stops the control socket when `[agent] socket` changes.
+    /// The stop waits for the main queue's next turn, so a `reload` over the
+    /// socket that turns it off still gets its answer.
+    private func follow(socket: Bool, environment: [String: String]) {
+        if socket, control == nil { listen(environment: environment) }
+        if !socket, let control {
+            self.control = nil
+            DispatchQueue.main.async { control.stop() }
         }
     }
 
