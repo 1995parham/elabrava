@@ -18,9 +18,10 @@ extension TerminalView {
     var cursorFocused: Bool? { drawsCursor ?? window.map(\.isKeyWindow) }
 
     /// Draws the cursor of `screen` at its place (`Screen.cursorPlace`,
-    /// mirrored in a right-to-left run). A block shows the letter under it
-    /// in the cell's background colour; a bar, an underline and the hollow
-    /// block leave the letter as it is.
+    /// mirrored in a right-to-left run), in the colour a program set (OSC
+    /// 12) or the theme's. A block shows the letter under it in the cell's
+    /// background colour (`Cell.cursorText`); a bar, an underline and the
+    /// hollow block leave the letter as it is.
     func drawCursor(_ screen: Screen, origin: CGPoint) {
         guard let cursor = screen.cursor, let shown = screen.cursorPlace,
             let focused = cursorFocused, let shape = screen.cursorShape.shown(focused: focused, blinkOn: cursorBlink.on)
@@ -28,9 +29,9 @@ extension TerminalView {
         let place = CGRect(
             x: origin.x + CGFloat(shown.column) * cell.width, y: origin.y + CGFloat(shown.row) * cell.height,
             width: cell.width, height: cell.height)
+        let color = screen.cursorColor ?? settings.cursor
         guard shape == .block else {
-            let color = NSColor(settings.cursor)
-            color.setFill()
+            NSColor(color).setFill()
             let scale = window?.backingScaleFactor ?? 2
             for piece in shape.pieces(lineMetrics, rightToLeft: screen.cursorRightToLeft) {
                 CGRect(
@@ -41,10 +42,10 @@ extension TerminalView {
             return
         }
         let row = screen.rows.indices.contains(cursor.row) ? screen.rows[cursor.row] : []
-        NSColor(settings.cursor).withAlphaComponent(0.75).setFill()
+        NSColor(color).withAlphaComponent(0.75).setFill()
         place.fill()
         coverBackground(place, with: screen.background)
-        drawUnderCursor(row, column: cursor.column, in: place, left: origin.x, on: screen.background)
+        drawUnderCursor(row, column: cursor.column, in: place, left: origin.x, on: screen.background, cursor: color)
     }
 
     /// A key was pressed: the cursor shows at once and stays solid for a

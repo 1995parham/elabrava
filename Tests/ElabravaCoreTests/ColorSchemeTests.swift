@@ -11,7 +11,7 @@ import Testing
 
     private func terminal(_ scheme: ColorScheme) -> (Terminal, () -> String) {
         var settings = Settings.standard
-        settings.colorScheme = scheme
+        settings.theme = scheme == .dark ? .night : .day
         let terminal = Terminal(columns: 20, rows: 2, settings: settings)
         var replies = Data()
         terminal.onReply = { replies.append($0) }
@@ -72,5 +72,23 @@ import Testing
         #expect(
             Settings(config: ConfigFile(text: "[theme]\nmode = \"dark\"\n")).appearance(systemIsDark: false)
                 .colorScheme == .dark)
+    }
+
+    @Test func theBackgroundDecidesAsForTheWindow() {
+        // A light theme of the person's own with a dark background is dark,
+        // as the window's look is, and a dark one with a light background
+        // is light.
+        let own = Settings(
+            config: ConfigFile(
+                text: "[theme]\nmode = \"system\"\n[theme.light]\nbackground = \"#101010\"\n"
+                    + "[theme.dark]\nbackground = \"#fafafa\"\n"))
+        let light = own.appearance(systemIsDark: false)
+        #expect(light.background.isDark)
+        #expect(light.colorScheme == .dark)
+        let dark = own.appearance(systemIsDark: true)
+        #expect(!dark.background.isDark)
+        #expect(dark.colorScheme == .light)
+        #expect(Theme.night.colorScheme == .dark)
+        #expect(Theme.day.colorScheme == .light)
     }
 }

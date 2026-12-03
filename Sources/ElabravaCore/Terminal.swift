@@ -39,11 +39,22 @@ public struct Cell: Sendable, Equatable {
         inverse ? (background ?? screen, foreground) : (foreground, background)
     }
 
-    /// The colour of the glyph under a block cursor: the cell's background
-    /// as drawn, so the glyph stays readable on the cursor.
-    public func cursorText(on screen: RGB) -> RGB {
-        colors(on: screen).background ?? screen
+    /// The colour of the glyph under a block cursor of colour `cursor`: the
+    /// cell's background as drawn, or black or white, whichever reads
+    /// better, when that background is too close to the cursor's colour (a
+    /// contrast under `Cell.cursorTextContrast`), as a program's OSC 12 can
+    /// make it.
+    public func cursorText(on screen: RGB, cursor: RGB) -> RGB {
+        let background = colors(on: screen).background ?? screen
+        guard background.contrast(with: cursor) < Cell.cursorTextContrast else { return background }
+        let black = RGB(red: 0, green: 0, blue: 0)
+        let white = RGB(red: 255, green: 255, blue: 255)
+        return black.contrast(with: cursor) >= white.contrast(with: cursor) ? black : white
     }
+
+    /// The least contrast (WCAG 2) of the glyph under a block cursor with
+    /// the cursor, below which it is drawn in black or white instead.
+    public static let cursorTextContrast = 3.0
 }
 
 /// The underline styles of SGR 4:n, as `GhosttySgrUnderline` numbers them.
@@ -85,6 +96,9 @@ public struct Screen: Sendable, Equatable {
     public var cursorShape = CursorShape.block
     /// The cursor blinks, as `[cursor]` or the program set it.
     public var cursorBlinks = false
+    /// The cursor's colour: the one a program set (OSC 12) until it resets
+    /// it (OSC 112), else the theme's. Nil when the library has none.
+    public var cursorColor: RGB?
 
     /// Where the cursor shows: its row, and its column mirrored inside a
     /// right-to-left run (`Bidi.visualColumn`), so the block, the text being
@@ -104,7 +118,8 @@ public struct Screen: Sendable, Equatable {
 
     public static func == (lhs: Screen, rhs: Screen) -> Bool {
         lhs.rows == rhs.rows && lhs.background == rhs.background && lhs.selected == rhs.selected
-            && lhs.cursor?.column == rhs.cursor?.column && lhs.cursor?.row == rhs.cursor?.row
+            && lhs.cursorColor == rhs.cursorColor && lhs.cursor?.column == rhs.cursor?.column
+            && lhs.cursor?.row == rhs.cursor?.row
     }
 }
 
@@ -313,7 +328,8 @@ public final class Terminal {
         return Screen(
             rows: rows, background: RGB(colors.background),
             cursor: shown ? (Int(cursor.viewport_x), Int(cursor.viewport_y)) : nil, selected: selected,
-            cursorShape: CursorShape(cursor.visual_style), cursorBlinks: cursor.blinking)
+            cursorShape: CursorShape(cursor.visual_style), cursorBlinks: cursor.blinking,
+            cursorColor: colors.cursor_has_value ? RGB(colors.cursor) : nil)
     }
 
     private func cell(default foreground: RGB) -> Cell {

@@ -98,16 +98,16 @@ extension TerminalView {
     /// edge on the run's last column, or scaled from the run's first column
     /// when the line is wider or narrower than its cells (`Bidi.fit`). The
     /// baseline is the main face's, as for every other letter of the row.
-    /// With `cursor`, each letter has the cursor's text colour: the cursor
-    /// draws the run again, clipped to its cell, so its letter keeps its
-    /// joined shape.
+    /// With the colour of a block `cursor`, each letter has the text colour
+    /// under that cursor: the cursor draws the run again, clipped to its
+    /// cell, so its letter keeps its joined shape.
     func drawRightToLeft(
-        _ row: [ElabravaCore.Cell], run: Bidi.Run, top: CGFloat, left: CGFloat, on background: RGB, cursor: Bool = false
+        _ row: [ElabravaCore.Cell], run: Bidi.Run, top: CGFloat, left: CGFloat, on background: RGB, cursor: RGB? = nil
     ) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let color = { (item: ElabravaCore.Cell) -> NSColor in
-            guard cursor else { return self.glyphColor(item, on: background) }
-            return item.invisible ? .clear : NSColor(item.cursorText(on: background))
+            guard let cursor else { return self.glyphColor(item, on: background) }
+            return item.invisible ? .clear : NSColor(item.cursorText(on: background, cursor: cursor))
         }
         var key = ShapedLines.Key()
         key.styles.reserveCapacity(run.columns.count)
@@ -138,16 +138,16 @@ extension TerminalView {
     }
 
     /// What decides a cell's glyph in a shaped line, in one number: the
-    /// colour of its letter (`glyphColor`, or the cursor's text colour),
-    /// faint, invisible, bold and italic.
-    func style(_ item: ElabravaCore.Cell, on background: RGB, cursor: Bool) -> UInt32 {
-        let color = cursor ? item.cursorText(on: background) : item.colors(on: background).foreground
+    /// colour of its letter (`glyphColor`, or the text colour under a block
+    /// `cursor` of that colour), faint, invisible, bold and italic.
+    func style(_ item: ElabravaCore.Cell, on background: RGB, cursor: RGB?) -> UInt32 {
+        let color = cursor.map { item.cursorText(on: background, cursor: $0) } ?? item.colors(on: background).foreground
         var style = UInt32(color.red) << 16 | UInt32(color.green) << 8 | UInt32(color.blue)
         if item.faint { style |= 1 << 24 }
         if item.invisible { style |= 1 << 25 }
         if item.bold { style |= 1 << 26 }
         if item.italic { style |= 1 << 27 }
-        if cursor { style |= 1 << 28 }
+        if cursor != nil { style |= 1 << 28 }
         return style
     }
 }

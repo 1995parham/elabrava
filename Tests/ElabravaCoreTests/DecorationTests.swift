@@ -61,8 +61,20 @@ import Testing
 
     @Test func theGlyphUnderTheCursorTakesTheCellsBackground() {
         let screen = Settings.defaults.background
-        #expect(cell("0").cursorText(on: screen) == screen)
-        #expect(cell("42").cursorText(on: screen) == Settings.defaults.palette[2])
-        #expect(cell("7").cursorText(on: screen) == Settings.defaults.foreground)
+        let cursor = Settings.defaults.cursor
+        #expect(cell("0").cursorText(on: screen, cursor: cursor) == screen)
+        #expect(cell("40").cursorText(on: screen, cursor: cursor) == Settings.defaults.palette[0])
+        #expect(cell("7").cursorText(on: screen, cursor: RGB(hex: "#1d5f9e")!) == Settings.defaults.foreground)
+    }
+
+    @Test func theGlyphUnderACursorOfAColourCloseToItsBackgroundIsBlackOrWhite() {
+        let screen = Settings.defaults.background
+        let black = RGB(red: 0, green: 0, blue: 0)
+        let white = RGB(red: 255, green: 255, blue: 255)
+        // A dark cursor on the night sea, as a program's OSC 12 can set it.
+        #expect(cell("0").cursorText(on: screen, cursor: RGB(hex: "#102030")!) == white)
+        // Inverse text has the sand as its background: on the orange cursor
+        // the letter is black.
+        #expect(cell("7").cursorText(on: screen, cursor: Settings.defaults.cursor) == black)
     }
 }

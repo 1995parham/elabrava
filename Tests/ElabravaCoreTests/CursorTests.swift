@@ -148,6 +148,28 @@ import Testing
         #expect(CursorShape.underline.pieces(thin) == [BoxDrawing.Rect(x: 0, y: 32, width: 16, height: 2)])
     }
 
+    @Test func aProgramSetsTheCursorsColourAndResetsIt() {
+        let terminal = Terminal(columns: 10, rows: 2)
+        var replies = Data()
+        terminal.onReply = { replies.append($0) }
+        #expect(terminal.screen().cursorColor == Settings.standard.cursor)
+        terminal.write("\u{1b}]12;#ff0000\u{1b}\\")
+        #expect(terminal.screen().cursorColor == RGB(red: 255, green: 0, blue: 0))
+        // A query gets the colour that shows.
+        terminal.write("\u{1b}]12;?\u{1b}\\")
+        #expect(String(decoding: replies, as: UTF8.self).contains("12;rgb:ffff/0000/0000"))
+        replies = Data()
+        // A new theme keeps the program's colour; OSC 112 gives the theme's back.
+        terminal.apply(Theme.day)
+        #expect(terminal.screen().cursorColor == RGB(red: 255, green: 0, blue: 0))
+        terminal.write("\u{1b}]112\u{1b}\\")
+        #expect(terminal.screen().cursorColor == Theme.day.cursor)
+        terminal.write("\u{1b}]12;?\u{1b}\\")
+        let day = Theme.day.cursor
+        let osc = [day.red, day.green, day.blue].map { String(format: "%02x%02x", $0, $0) }.joined(separator: "/")
+        #expect(String(decoding: replies, as: UTF8.self).contains("12;rgb:\(osc)"))
+    }
+
     @Test func theBarGoesRightInPersianText() {
         let terminal = Terminal(columns: 20, rows: 2)
         terminal.write("سلام دنیا\u{1b}[3D")

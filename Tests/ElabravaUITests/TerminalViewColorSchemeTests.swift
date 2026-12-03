@@ -49,6 +49,17 @@ import Testing
         #expect(replies() == "")
     }
 
+    @Test func aLightThemeWithADarkBackgroundStaysDark() {
+        let (view, replies) = view()
+        view.terminal.write("\u{1b}[?2031h")
+        let own = Settings(
+            config: ConfigFile(text: "[theme]\nmode = \"system\"\n[theme.light]\nbackground = \"#101010\"\n"))
+        view.apply(own.appearance(systemIsDark: false))
+        #expect(replies() == "")
+        view.terminal.write("\u{1b}[?996n")
+        #expect(replies() == "\u{1b}[?997;1n")
+    }
+
     @Test func theColourQueriesAnswerTheNewTheme() {
         let (view, replies) = view()
         view.terminal.write("\u{1b}]10;?\u{1b}\\\u{1b}]11;?\u{1b}\\")
