@@ -25,6 +25,11 @@ public final class TerminalView: NSView {
     var markedText = NSMutableAttributedString()
     /// While `keyDown` runs `interpretKeyEvents`: the text it typed.
     var typedText: [String]?
+    /// While `keyDown` runs `interpretKeyEvents`: whether AppKit gave the key
+    /// a command (insertNewline:, moveUp:, …), so the key acts too.
+    var keyCommanded = false
+    /// The keys whose press went to the encoder: only they get a release.
+    var pressedKeys = Set<UInt16>()
     private var denials = DenialWatch()
 
     /// A terminal with the shell, or with `command` run by the shell

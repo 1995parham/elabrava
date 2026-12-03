@@ -26,9 +26,12 @@ extension TerminalView {
 
         let composedBefore = markedText.length > 0
         typedText = []
+        keyCommanded = false
         interpretKeyEvents([translated])
         let typed = typedText ?? []
+        let commanded = keyCommanded
         typedText = nil
+        keyCommanded = false
         needsDisplay = true
 
         // The text of the key itself, without Control: the encoder makes the
@@ -45,25 +48,34 @@ extension TerminalView {
         }
 
         if composedBefore {
-            // An input method or a dead key gave its text (é after ´ and e);
-            // a control key that only ended the composition sends nothing.
+            // An input method or a dead key gave its text (é after ´ and e).
             for text in typed where !KeyPress.typed(text).isEmpty { send(text) }
+            // A key that ended the composition and also acts (Return after
+            // 한 or ´) got a command from AppKit, so it goes too; a key that
+            // only ended the composition sends nothing.
+            if commanded, markedText.length == 0 { sendKey(press(keyText)) }
             return
         }
         if !typed.isEmpty {
-            for text in typed {
-                let text = KeyPress.typed(text).isEmpty ? keyText : text
-                write(terminal.encode(press(text), optionAsAlt: settings.optionAsAlt))
-            }
+            for text in typed { sendKey(press(KeyPress.typed(text).isEmpty ? keyText : text)) }
             return
         }
         // Nothing typed: a function key, Return, an arrow, a control key, or
         // the first key of a composition.
-        write(terminal.encode(press(keyText, composing: markedText.length > 0), optionAsAlt: settings.optionAsAlt))
+        sendKey(press(keyText, composing: markedText.length > 0))
     }
 
+    /// A key's press through the encoder; a press that is not part of a
+    /// composition gets its release later.
+    private func sendKey(_ press: KeyPress) {
+        if !press.composing { pressedKeys.insert(press.keyCode) }
+        write(terminal.encode(press, optionAsAlt: settings.optionAsAlt))
+    }
+
+    /// The release of a key whose press went to the encoder; not of a key
+    /// a menu took (⌘C) or that only composed text.
     public override func keyUp(with event: NSEvent) {
-        guard markedText.length == 0 else { return }
+        guard pressedKeys.remove(event.keyCode) != nil else { return }
         let mods = KeyMods(macFlags: event.modifierFlags.rawValue)
         var translation = event.modifierFlags
         if settings.optionAsAlt.applies(to: mods) { translation.remove(.option) }
@@ -192,6 +204,6 @@ extension TerminalView: @preconcurrency NSTextInputClient {
     }
 
     /// AppKit's commands for keys (insertNewline:, moveUp:, …): the encoder
-    /// sends those keys, so nothing is done here, and nothing beeps.
-    public override func doCommand(by selector: Selector) {}
+    /// sends those keys, so only the fact is kept, and nothing beeps.
+    public override func doCommand(by selector: Selector) { keyCommanded = true }
 }
