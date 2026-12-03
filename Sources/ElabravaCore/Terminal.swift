@@ -118,6 +118,8 @@ public final class Terminal {
     public var onPrompt: ((PromptEvent) -> Void)?
     /// The shell's folder changed (OSC 7): the new `folder`, nil when cleared.
     public var onFolder: ((String?) -> Void)?
+    /// A progress report (OSC 9;4; `Terminal+Progress`).
+    public var onProgress: ((ProgressReport) -> Void)?
 
     public private(set) var columns: Int
     public private(set) var rowCount: Int
@@ -345,6 +347,7 @@ public final class Terminal {
         ghostty_terminal_set(
             terminal, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, unsafeBitCast(notify, to: UnsafeRawPointer.self))
         connectShell()
+        connectProgress()
     }
 
     private static func from(_ userdata: UnsafeMutableRawPointer) -> Terminal {

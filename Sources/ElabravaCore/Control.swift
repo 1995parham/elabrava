@@ -236,20 +236,30 @@ public enum Control {
         public var pid: Int32?
         /// The shell's folder (OSC 7); nil before the shell said it.
         public var folder: String?
+        /// The program's progress (OSC 9;4); nil when none shows.
+        public var progress: ProgressReport?
+        /// The tab rang its bell behind and has not been shown since.
+        public var bell = false
 
-        public init(id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil) {
+        public init(
+            id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil,
+            progress: ProgressReport? = nil, bell: Bool = false
+        ) {
             self.id = id
             self.title = title
             self.columns = columns
             self.rows = rows
             self.pid = pid
             self.folder = folder
+            self.progress = progress
+            self.bell = bell
         }
 
         public var json: JSON {
             [
                 "id": .int(id), "title": .string(title), "columns": .int(columns), "rows": .int(rows),
                 "pid": pid.map { .int(Int($0)) } ?? .null, "folder": folder.map(JSON.string) ?? .null,
+                "progress": progress?.json ?? .null, "bell": .bool(bell),
             ]
         }
     }

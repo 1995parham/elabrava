@@ -298,6 +298,17 @@ public struct ConfigFile: Sendable, Equatable {
         # Elabrava and ask again, so the dialog comes back.
         ask_again = true
 
+        [bell]
+        # What a program's bell (^G) does. At most one ring in half a second
+        # acts. A short flash of the terminal; with Reduce Motion, a frame
+        # that does not fade.
+        visual = true
+        # The macOS alert sound.
+        sound = true
+        # For a tab that is not in front: one bounce of the Dock icon, and a
+        # bell in the tab's title until you show the tab.
+        attention = true
+
         [keyboard]
         # Which Option key types as Alt (Meta), so Option-B sends ESC b for
         # the shell and Emacs: "left", "right", "both" or "none". The other
