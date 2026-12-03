@@ -90,6 +90,8 @@ public struct Settings: Sendable, Equatable {
     public var palette: [RGB] { theme.palette }
     /// The drop-down terminal of the global hotkey (`[quick_terminal]`).
     public var quickTerminal = Settings.quickDefaults
+    /// A program's use of the clipboard and copy on select (`[clipboard]`).
+    public var clipboard = Settings.clipboardDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -140,6 +142,14 @@ public struct Settings: Sendable, Equatable {
             hotkey: take("quick_terminal.hotkey", { config.string($0).flatMap { try? Hotkey($0) } }, else: quick.hotkey),
             height: take("quick_terminal.height", config.double, { QuickTerminal.heights.contains($0) }, else: quick.height),
             hideOnBlur: take("quick_terminal.hide_on_blur", config.bool, else: quick.hideOnBlur))
+        let clip = fallback.clipboard
+        clipboard = Clipboard.Options(
+            write: take(
+                "clipboard.write", { config.string($0).flatMap(ClipboardAccess.init(rawValue:)) }, { $0 != .ask },
+                else: clip.write),
+            read: take("clipboard.read", { config.string($0).flatMap(ClipboardAccess.init(rawValue:)) }, else: clip.read),
+            copyOnSelect: take("clipboard.copy_on_select", config.bool, else: clip.copyOnSelect),
+            notice: take("clipboard.notice", config.bool, else: clip.notice))
         self.refused = refused
     }
 
@@ -185,4 +195,7 @@ public struct Settings: Sendable, Equatable {
     /// `[quick_terminal]`'s defaults, as the template writes them.
     static let quickDefaults = QuickTerminal.Options(
         enabled: false, hotkey: try! Hotkey("ctrl+`"), height: 0.4, hideOnBlur: true)
+
+    /// `[clipboard]`'s defaults, as the template writes them.
+    static let clipboardDefaults = Clipboard.Options(write: .allow, read: .deny, copyOnSelect: false, notice: false)
 }

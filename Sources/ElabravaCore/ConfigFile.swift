@@ -298,6 +298,22 @@ public struct ConfigFile: Sendable, Equatable {
         # Elabrava and ask again, so the dialog comes back.
         ask_again = true
 
+        [clipboard]
+        # A program in a tab (tmux with set-clipboard on, vim or a shell over
+        # ssh) may put text on the clipboard with OSC 52: "allow" or "deny".
+        # Up to 1 MiB of text; only the standard clipboard, never X11's
+        # selection or primary selection.
+        write = "allow"
+        # A program may read the clipboard with OSC 52: "deny", "ask" (a
+        # sheet on the tab's window asks you each time, and the program gets
+        # the text only after you allow it) or "allow". A program that reads
+        # the clipboard can send it anywhere, also from another machine.
+        read = "deny"
+        # Copy a selection as soon as the mouse button goes up.
+        copy_on_select = false
+        # Show "Copied N characters" in the tab for a moment after a copy.
+        notice = false
+
         [keyboard]
         # Which Option key types as Alt (Meta), so Option-B sends ESC b for
         # the shell and Emacs: "left", "right", "both" or "none". The other
