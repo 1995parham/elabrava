@@ -49,6 +49,14 @@ public enum Search {
         return "\((current ?? 0) + 1) of \(total)"
     }
 
+    /// The milliseconds the find bar waits after output before it searches
+    /// again: 100, or four times the seconds the last search took
+    /// (`cost`), so that a search of a long history takes at most a fifth
+    /// of the main thread while output comes.
+    public static func refreshDelay(cost: Double) -> Int {
+        max(100, Int((cost * 4000).rounded(.up)))
+    }
+
     /// The highlights of each row of a viewport whose top row is `top` in
     /// the whole screen: `rows` rows of `columns` columns. `current` indexes
     /// `matches`.

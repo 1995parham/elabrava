@@ -96,6 +96,7 @@ public final class TerminalView: NSView {
         terminal.resize(columns: columns, rows: rows, cellWidth: Int(cell.width), cellHeight: Int(cell.height))
         pty?.resize(columns: columns, rows: rows, width: columns * Int(cell.width), height: rows * Int(cell.height))
         placeFindBar()
+        findBar?.terminalChanged()
         needsDisplay = true
     }
 

@@ -103,12 +103,14 @@ final class FindBar: NSView, NSTextFieldDelegate {
 
     @objc func close(_ sender: Any?) { onClose?() }
 
-    /// The program wrote: the matches catch up a moment later, once for a
-    /// burst of output.
+    /// The program wrote, or the terminal changed its size: the matches
+    /// catch up a moment later, once for a burst of output. The moment is
+    /// longer when a search takes long (`Search.refreshDelay`).
     func terminalChanged() {
         guard !refreshing, !search.query.isEmpty else { return }
         refreshing = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
+        let delay = Search.refreshDelay(cost: search.cost)
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.refreshing = false

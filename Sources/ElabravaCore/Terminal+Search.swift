@@ -13,10 +13,28 @@ public final class TerminalSearch {
     /// What it looks for; empty when it looks for nothing.
     public private(set) var query = ""
     /// The matches, the newest first: from the bottom of the screen up
-    /// through the history.
+    /// through the history. Their rows are those of the last `find` or
+    /// `refresh`; `highlights` and `reveal` allow for the rows the history
+    /// dropped since.
     public private(set) var matches: [SearchMatch] = []
     /// The index in `matches` of the match that Return moves from.
     public private(set) var current: Int?
+    /// The seconds the last `find` or `refresh` took to run the search and
+    /// read its matches.
+    public private(set) var cost = 0.0
+    /// The last row of the screen when the matches were read, followed by
+    /// the library. A full history drops its oldest rows as output comes,
+    /// and every row of the whole screen moves up by as many: so do the
+    /// matches, and this row tells how far.
+    private var anchor: GhosttyTrackedGridRef?
+    /// The anchor's row when the matches were read.
+    private var anchorRow = 0
+    /// The width when the matches were read. A new width rewraps the rows,
+    /// so the matches show nothing until the next `refresh`.
+    private var width = 0
+    /// The first cell of the current match, followed by the library through
+    /// dropped and rewrapped rows, so `refresh` keeps the same match.
+    private var currentStart: GhosttyTrackedGridRef?
 
     public init(_ terminal: Terminal) {
         self.terminal = terminal
@@ -25,7 +43,11 @@ public final class TerminalSearch {
         search = made!
     }
 
-    deinit { ghostty_search_free(search) }
+    deinit {
+        ghostty_tracked_grid_ref_free(anchor)
+        ghostty_tracked_grid_ref_free(currentStart)
+        ghostty_search_free(search)
+    }
 
     /// Looks for `query`; the newest match becomes the current one. The
     /// viewport stays where it is (`reveal`).
@@ -39,16 +61,20 @@ public final class TerminalSearch {
         }
         collect()
         current = matches.isEmpty ? nil : 0
+        trackCurrent()
     }
 
-    /// Catches up with the output since the last call: the current match
-    /// stays current when it is still there.
+    /// Catches up with the output since the last call, or with a new width:
+    /// the current match stays current when it is still there.
     public func refresh() {
         guard !query.isEmpty else { return }
-        let kept = current.map { matches[$0] }
+        let kept = currentStart.flatMap(terminal.screenPoint(tracked:))
         let index = current ?? 0
         collect()
-        current = matches.isEmpty ? nil : kept.flatMap(matches.firstIndex(of:)) ?? min(index, matches.count - 1)
+        current =
+            matches.isEmpty
+            ? nil : kept.flatMap { start in matches.firstIndex { $0.start == start } } ?? min(index, matches.count - 1)
+        trackCurrent()
     }
 
     /// The next match, toward the older output, round to the newest after
@@ -61,35 +87,68 @@ public final class TerminalSearch {
     private func move(_ step: Int) {
         guard !matches.isEmpty else { return }
         current = ((current ?? -step) + step + matches.count) % matches.count
+        trackCurrent()
         reveal()
     }
 
     /// Scrolls the viewport so the current match shows.
     public func reveal() {
-        guard let current, let top = terminal.viewportTop,
-            let row = Search.reveal(matches[current], top: top, rows: terminal.rowCount)
+        guard let current, let top = terminal.viewportTop, let shift,
+            let row = Search.reveal(matches[current], top: top - shift, rows: terminal.rowCount)
         else { return }
         var behavior = GhosttyTerminalScrollViewport()
         behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
-        behavior.value.row = row
+        behavior.value.row = max(row + shift, 0)
         ghostty_terminal_scroll_viewport(terminal.terminal, behavior)
     }
 
     /// "3 of 12" for the find bar.
     public var count: String { Search.count(current: current, total: matches.count, query: query) }
 
-    /// What to highlight on each row of the viewport.
+    /// What to highlight on each row of the viewport; nothing while the
+    /// matches cannot be placed (`shift`).
     public func highlights() -> [[SearchHighlight]] {
-        guard let top = terminal.viewportTop else { return [] }
+        guard let top = terminal.viewportTop, let shift else { return [] }
         return Search.highlights(
-            matches, current: current, top: top, rows: terminal.rowCount, columns: terminal.columns)
+            matches, current: current, top: top - shift, rows: terminal.rowCount, columns: terminal.columns)
+    }
+
+    /// How many rows the matches moved since they were read: negative when
+    /// the history dropped rows. Nil when the width changed or every row
+    /// since then was dropped, until the next `refresh`.
+    private var shift: Int? {
+        guard terminal.columns == width, let anchor, let row = terminal.screenPoint(tracked: anchor)?.row else {
+            return nil
+        }
+        return row - anchorRow
+    }
+
+    /// Follows the current match's first cell where it is now.
+    private func trackCurrent() {
+        guard let current, let shift else {
+            ghostty_tracked_grid_ref_free(currentStart)
+            currentStart = nil
+            return
+        }
+        let start = matches[current].start
+        terminal.track(&currentStart, GridPoint(column: start.column, row: start.row + shift))
     }
 
     /// Runs the search to the end of the output and reads its matches as
     /// places in the whole screen. A match is a snapshot that the next
     /// change of the terminal makes stale, so it is read at once.
     private func collect() {
+        let clock = ContinuousClock()
+        let started = clock.now
+        defer {
+            let took = (clock.now - started).components
+            cost = Double(took.seconds) + Double(took.attoseconds) * 1e-18
+        }
         matches = []
+        width = terminal.columns
+        if terminal.trackLastRow(&anchor), let row = anchor.flatMap(terminal.screenPoint(tracked:))?.row {
+            anchorRow = row
+        }
         guard !query.isEmpty, ghostty_search_run(search) == GHOSTTY_SUCCESS else { return }
         var buffer = GhosttySelectionBuffer(ptr: nil, cap: 0, len: 0)
         let sized = ghostty_search_get(search, GHOSTTY_SEARCH_DATA_MATCHES, &buffer)
@@ -100,13 +159,57 @@ public final class TerminalSearch {
             return ghostty_search_get(search, GHOSTTY_SEARCH_DATA_MATCHES, &buffer)
         }
         guard read == GHOSTTY_SUCCESS else { return }
-        let exact = Search.isCaseSensitive(query)
+        // Smart case: one formatter reads every match's text.
+        let reader = Search.isCaseSensitive(query) ? TextReader(terminal) : nil
+        let needle = Array(query.utf8)
+        matches.reserveCapacity(buffer.len)
         for selection in found.prefix(buffer.len) {
-            if exact, terminal.text(of: selection) != query { continue }
+            if let reader, !reader.reads(needle, in: selection) { continue }
             guard let start = terminal.screenPoint(selection.start), let end = terminal.screenPoint(selection.end)
             else { continue }
             matches.append(SearchMatch(start: start, end: end))
         }
+    }
+}
+
+/// Reads the text of selections as the program wrote it, a row that only
+/// wrapped joined to the next and nothing trimmed, with one formatter and
+/// one buffer for all of them.
+private final class TextReader {
+    private let formatter: GhosttyFormatter?
+    private var buffer: [UInt8] = []
+
+    init(_ terminal: Terminal) {
+        var made: GhosttyFormatter?
+        guard ghostty_formatter_terminal_new(nil, &made, terminal.terminal) == GHOSTTY_SUCCESS, let made else {
+            formatter = nil
+            return
+        }
+        var on = true
+        ghostty_formatter_set(made, GHOSTTY_FORMATTER_OPT_UNWRAP, &on)
+        // Trim is on by default: a query that ends in a space would not match.
+        var off = false
+        ghostty_formatter_set(made, GHOSTTY_FORMATTER_OPT_TRIM, &off)
+        formatter = made
+    }
+
+    deinit { ghostty_formatter_free(formatter) }
+
+    /// Whether the text of `selection` is `bytes`, byte for byte. Text
+    /// longer than `bytes` does not fit the buffer, so nothing longer is
+    /// read.
+    func reads(_ bytes: [UInt8], in selection: GhosttySelection) -> Bool {
+        guard let formatter else { return false }
+        var selection = selection
+        guard ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection) == GHOSTTY_SUCCESS else {
+            return false
+        }
+        if buffer.count != bytes.count { buffer = [UInt8](repeating: 0, count: bytes.count) }
+        var written = 0
+        let result = buffer.withUnsafeMutableBufferPointer { storage in
+            ghostty_formatter_format_buf(formatter, storage.baseAddress, storage.count, &written)
+        }
+        return result == GHOSTTY_SUCCESS && written == bytes.count && buffer == bytes
     }
 }
 
@@ -124,26 +227,34 @@ extension Terminal {
         ref(GHOSTTY_POINT_TAG_VIEWPORT, column: 0, row: 0).flatMap(screenPoint)?.row
     }
 
-    /// The text of a selection as the program wrote it, a row that only
-    /// wrapped joined to the next and nothing trimmed.
-    func text(of selection: GhosttySelection) -> String? {
-        var selection = selection
-        var formatter: GhosttyFormatter?
-        guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else {
-            return nil
-        }
-        defer { ghostty_formatter_free(formatter) }
-        var on = true
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &on)
-        // Trim is on by default: a query that ends in a space would not match.
-        var off = false
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &off)
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection)
-        var bytes: UnsafeMutablePointer<UInt8>?
-        var length = 0
-        guard ghostty_formatter_format_alloc(formatter, nil, &bytes, &length) == GHOSTTY_SUCCESS else { return nil }
-        defer { ghostty_free(nil, bytes, length) }
-        guard let bytes else { return "" }
-        return String(decoding: UnsafeBufferPointer(start: bytes, count: length), as: UTF8.self)
+    /// Points `tracked` at a cell of the whole screen, made on first use.
+    /// The library moves it with its cell as rows scroll, are dropped from
+    /// the history or rewrap. False when the cell is not there.
+    @discardableResult
+    func track(_ tracked: inout GhosttyTrackedGridRef?, _ point: GridPoint) -> Bool {
+        track(&tracked, GHOSTTY_POINT_TAG_SCREEN, column: point.column, row: point.row)
+    }
+
+    /// Points `tracked` at the first cell of the screen's last row.
+    func trackLastRow(_ tracked: inout GhosttyTrackedGridRef?) -> Bool {
+        track(&tracked, GHOSTTY_POINT_TAG_ACTIVE, column: 0, row: rowCount - 1)
+    }
+
+    private func track(_ tracked: inout GhosttyTrackedGridRef?, _ tag: GhosttyPointTag, column: Int, row: Int) -> Bool {
+        guard column >= 0, row >= 0 else { return false }
+        var point = GhosttyPoint()
+        point.tag = tag
+        point.value.coordinate = GhosttyPointCoordinate(x: UInt16(column), y: UInt32(row))
+        if let tracked { return ghostty_tracked_grid_ref_set(tracked, terminal, point) == GHOSTTY_SUCCESS }
+        return ghostty_terminal_grid_ref_track(terminal, point, &tracked) == GHOSTTY_SUCCESS
+    }
+
+    /// Where a tracked cell is now in the whole screen; nil when its row
+    /// was dropped.
+    func screenPoint(tracked: GhosttyTrackedGridRef) -> GridPoint? {
+        var coordinate = GhosttyPointCoordinate()
+        guard ghostty_tracked_grid_ref_point(tracked, GHOSTTY_POINT_TAG_SCREEN, &coordinate) == GHOSTTY_SUCCESS
+        else { return nil }
+        return GridPoint(column: Int(coordinate.x), row: Int(coordinate.y))
     }
 }

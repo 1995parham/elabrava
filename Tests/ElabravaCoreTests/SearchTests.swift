@@ -56,6 +56,12 @@ import Testing
         #expect(Search.reveal(SearchMatch(start: at(0, 2), end: at(1, 2)), top: 50, rows: 10) == 0)
     }
 
+    @Test func aLongSearchWaitsLongerAfterOutput() {
+        #expect(Search.refreshDelay(cost: 0) == 100)
+        #expect(Search.refreshDelay(cost: 0.01) == 100)
+        #expect(Search.refreshDelay(cost: 0.05) == 200)
+    }
+
     @Test func itFindsTheHistoryAndTheScreenNewestFirst() {
         let terminal = terminal((1...10).map { "error \($0)" }.joined(separator: "\r\n"))
         let matches = terminal.search("error")
@@ -129,6 +135,62 @@ import Testing
         #expect(search.matches.count == 3)
         #expect(search.matches[search.current!] == current)
         #expect(search.count == "3 of 3")
+    }
+
+    /// The line of the viewport that the current match is drawn on.
+    private func currentLine(_ terminal: Terminal, _ search: TerminalSearch) -> String? {
+        let row = search.highlights().firstIndex { $0.contains { $0.current } }
+        return row.map { terminal.screen().lines[$0] }
+    }
+
+    @Test func theMatchesFollowTheRowsAFullHistoryDrops() {
+        // The default history keeps 10,000 rows; the library drops its
+        // oldest rows a page at a time when it is full.
+        let terminal = terminal("")
+        var written = 0
+        func write(until dropped: Int) {
+            var drops = 0
+            var rows = terminal.historyRows
+            while drops < dropped {
+                written += 1
+                terminal.write((written % 100 == 0 ? "mark \(written)" : "line \(written)") + "\r\n")
+                if terminal.historyRows < rows { drops += 1 }
+                rows = terminal.historyRows
+            }
+        }
+        write(until: 1)
+        for _ in 0..<500 {
+            written += 1
+            terminal.write((written % 100 == 0 ? "mark \(written)" : "line \(written)") + "\r\n")
+        }
+        let search = TerminalSearch(terminal)
+        search.find("mark")
+        search.next()
+        search.next()
+        let picked = try! #require(currentLine(terminal, search))
+        // The history drops its oldest rows: every row moves up.
+        write(until: 1)
+        #expect(currentLine(terminal, search) == picked)
+        search.refresh()
+        #expect(currentLine(terminal, search) == picked)
+    }
+
+    @Test func aNewWidthHidesTheMatchesUntilTheyCatchUp() {
+        let terminal = terminal("find costa brava one\r\nfind two")
+        let search = TerminalSearch(terminal)
+        search.find("find")
+        search.next()
+        #expect(currentLine(terminal, search) == "find costa brava one")
+        // Ten columns: the first line wraps, and the rows move.
+        terminal.resize(columns: 10, rows: 4, cellWidth: 8, cellHeight: 16)
+        #expect(search.highlights().isEmpty)
+        // A newer match comes before the current one, which stays current.
+        terminal.write("\r\nfind three")
+        search.refresh()
+        #expect(search.count == "3 of 3")
+        #expect(search.matches[2] == SearchMatch(start: at(0, 0), end: at(3, 0)))
+        search.reveal()
+        #expect(currentLine(terminal, search) == "find costa")
     }
 
     @Test func theControlSocketSearches() throws {
