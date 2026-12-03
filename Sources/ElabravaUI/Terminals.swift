@@ -38,6 +38,8 @@ final class Terminals {
     /// A tab is closing, while its window is still in its tab group; the
     /// app delegate keeps it for ⇧⌘T.
     var onClosing: ((NSWindow, TerminalView) -> Void)?
+    /// The control socket's `palette` in a tab's window; the app delegate sets it.
+    var onPalette: ((TerminalView, String, Bool?) -> JSON)?
 
     private var entries: [Int: Entry] = [:]
     private var waiters: [Int: [Waiter]] = [:]
@@ -77,6 +79,10 @@ final class Terminals {
 
     /// The terminal of `window`, while it is open.
     func view(of window: NSWindow) -> TerminalView? { entries.values.first { $0.window === window }?.view }
+    /// Every open terminal by its tab id, in the order they opened.
+    var tabs: [(id: Int, window: NSWindow, view: TerminalView)] {
+        entries.keys.sorted().map { ($0, entries[$0]!.window, entries[$0]!.view) }
+    }
 
     /// The terminal window in front: the key window, else the main window,
     /// else the frontmost one on the screen. Never the quick terminal's
@@ -174,6 +180,11 @@ final class Terminals {
             }
         case .commands(let tab):
             answer(entries[tab]!.view.commandList)
+        case .palette(let tab, let text, let show):
+            guard let result = onPalette?(entries[tab]!.view, text, show) else {
+                return fail(.badRequest, "Elabrava has no command palette now.")
+            }
+            answer(result)
         }
     }
 

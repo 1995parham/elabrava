@@ -39,12 +39,17 @@ public enum Control {
         case output(tab: Int, index: Int, lines: Int?)
         /// The tab's recent commands, and the one that runs.
         case commands(tab: Int)
+        /// The command palette's items for `text`, best first, in the
+        /// tab's window; `show` true also opens the palette with the text,
+        /// false closes it.
+        case palette(tab: Int, text: String, show: Bool?)
 
         public var tab: Int? {
             switch self {
             case .list, .open, .reload, .quick: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
-                .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab):
+                .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
+                .palette(let tab, _, _):
                 tab
             }
         }
@@ -205,6 +210,14 @@ public enum Control {
             return .output(tab: try tab(), index: index, lines: lines)
         case "commands":
             return .commands(tab: try tab())
+        case "palette":
+            let show: Bool?
+            switch params["show"] {
+            case nil, .null?: show = nil
+            case .bool(let flag)?: show = flag
+            default: throw Failure(.badRequest, "`show` is true or false.")
+            }
+            return .palette(tab: try tab(), text: try string("text") ?? "", show: show)
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
@@ -212,7 +225,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands",
+        "commands", "palette",
     ]
 
     static var keyNames: String {
@@ -326,6 +339,22 @@ public enum Control {
                             }),
                     ]
                 })
+        ]
+    }
+
+    /// What `palette` gives: whether the palette is open in the tab's
+    /// window, and the items its text finds, best first, with the places of
+    /// the matched letters in the title (offsets of characters).
+    public static func palette(_ rows: [Palette.Row], open: Bool) -> JSON {
+        [
+            "open": .bool(open),
+            "items": .array(
+                rows.map { row in
+                    [
+                        "id": .string(row.item.id), "title": .string(row.item.title), "detail": .string(row.item.detail),
+                        "shortcut": .string(row.item.shortcut), "matches": .array(row.titleMatches.map(JSON.int)),
+                    ]
+                }),
         ]
     }
 

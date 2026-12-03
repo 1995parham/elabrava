@@ -67,6 +67,7 @@ extension TerminalView {
     public override func resizeSubviews(withOldSize oldSize: NSSize) {
         super.resizeSubviews(withOldSize: oldSize)
         placeFindBar()
+        placePalette()
     }
 
     /// The highlights of a row of the viewport, in the search colours: the

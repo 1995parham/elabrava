@@ -9,7 +9,13 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private let notifier = Notifier()
     private let folderGuard = FolderGuard()
     private var snapshotSignal: DispatchSourceSignal?
-    private let terminals = Terminals()
+    let terminals = Terminals()
+    /// The command palette (⇧⌘P), with its recently used items.
+    lazy var palette = CommandPaletteController(
+        terminals: terminals, configURL: ConfigFile.url(environment: ProcessInfo.processInfo.environment))
+    /// The window with the keys, for ⇧⌘P; a test gives a window it never
+    /// orders in.
+    var keyWindow: () -> NSWindow? = { NSApp.keyWindow }
     private var control: ControlServer?
     private var live: LiveConfig?
     private var quick: QuickTerminalController?
@@ -93,6 +99,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
         dock.source = { [terminals] in Self.progress(of: terminals) }
         terminals.reload = { [live] in live.reload(again: true) }
+        terminals.onPalette = { [weak self] view, text, show in self?.palette.handle(view, text: text, show: show) ?? [:] }
         live.onChange = { [weak self, terminals, notifier] settings in
             if settings.desktopNotifications { notifier.prepare() }
             self?.follow(socket: settings.agentSocket, environment: environment)
@@ -219,7 +226,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
     }
 
-    private static func menu() -> NSMenu {
+    static func menu() -> NSMenu {
         let main = NSMenu()
         let app = NSMenu()
         app.addItem(
@@ -258,6 +265,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         bigger.allowsKeyEquivalentWhenHidden = true
         view.addItem(withTitle: "Smaller", action: #selector(TerminalView.decreaseFontSize(_:)), keyEquivalent: "-")
         view.addItem(withTitle: "Actual Size", action: #selector(TerminalView.resetFontSize(_:)), keyEquivalent: "0")
+        view.addItem(.separator())
+        view.addItem(withTitle: "Command Palette…", action: #selector(showCommandPalette(_:)), keyEquivalent: "P")
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         // ⌘1 to ⌘9: hidden items, as in Terminal, whose keys still work.
