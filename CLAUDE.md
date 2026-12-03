@@ -58,7 +58,7 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 ## Keyboard
 
-- **libghostty-vt's key encoder makes every key's bytes** (`KeyEncoder`, `Terminal.encode`, core). Before each key it reads the terminal's modes (`ghostty_key_encoder_set_from_terminal`): application cursor keys, the keypad, modifyOtherKeys, the kitty protocol. That call puts option-as-alt back to false, so it is set after.
+- **libghostty-vt's key encoder makes every key's bytes** (`KeyEncoder`, `Terminal.encode`, core): the keyboard, the control socket's `keys` and the wheel's arrows on the alternate screen. A `Terminal` has one `KeyEncoder` (`keys`); do not make a second one. Before each key it reads the terminal's modes (`ghostty_key_encoder_set_from_terminal`): application cursor keys, the keypad, modifyOtherKeys, the kitty protocol. That call puts option-as-alt back to false, so it is set after.
 - **A key is its macOS key code** (`KeyPress.keyCode`), and `MacKeyCode.keys` maps it to the library's `GhosttyKey` by its place, so ⌃C works with a Persian input source. The text goes without Control, control characters and the function keys' U+F700–U+F8FF, as key/event.h asks; the event borrows the text, so it is cleared before `encode` returns.
 - **The encoder follows fixterms: ⌃[, ⌃I and ⌃M are CSI u even without the kitty protocol.** `Terminal.encode` turns them back into ESC, Tab and Return when the kitty flags are 0, because a shell does not read CSI u. It decides by the key code, not by the bytes: with a Persian input source the key of [ types "ج", and the encoder's CSI u carries that letter.
 - **The application keypad needs mode 1035 off too:** with 1035 on (the default), the library keeps the keypad numeric, as xterm does.

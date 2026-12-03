@@ -118,8 +118,9 @@ extension Terminal {
             return out
         }
         if isAlternateScreen, mode(1007) {
-            let key = rows < 0 ? GHOSTTY_KEY_ARROW_UP : GHOSTTY_KEY_ARROW_DOWN
-            return (0..<abs(rows)).reduce(into: Data()) { out, _ in out += encodeKey(key) }
+            // The arrow keys of the keyboard, through the same encoder.
+            let arrow = encode(KeyPress(keyCode: (rows < 0 ? Key.up : Key.down).keyCode), optionAsAlt: .none)
+            return (0..<abs(rows)).reduce(into: Data()) { out, _ in out += arrow }
         }
         scroll(rows: rows)
         return Data()
@@ -175,20 +176,6 @@ extension Terminal {
         var buffer = [UInt8](repeating: 0, count: 128)
         var written = 0
         guard ghostty_mouse_encoder_encode(mouseEncoder, mouseEvent, &buffer, buffer.count, &written) == GHOSTTY_SUCCESS
-        else { return Data() }
-        return Data(buffer.prefix(written))
-    }
-
-    /// One key press through the library's key encoder, in the modes the
-    /// program set (an application cursor key sends `ESC O A`).
-    private func encodeKey(_ key: GhosttyKey) -> Data {
-        ghostty_key_encoder_set_from_terminal(keyEncoder, terminal)
-        ghostty_key_event_set_action(keyEvent, GHOSTTY_KEY_ACTION_PRESS)
-        ghostty_key_event_set_key(keyEvent, key)
-        ghostty_key_event_set_mods(keyEvent, 0)
-        var buffer = [UInt8](repeating: 0, count: 32)
-        var written = 0
-        guard ghostty_key_encoder_encode(keyEncoder, keyEvent, &buffer, buffer.count, &written) == GHOSTTY_SUCCESS
         else { return Data() }
         return Data(buffer.prefix(written))
     }

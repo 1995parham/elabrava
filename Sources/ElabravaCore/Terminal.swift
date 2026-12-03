@@ -111,17 +111,17 @@ public final class Terminal {
 
     /// The library's terminal; the extensions in other files use it too.
     let terminal: GhosttyTerminal
+    /// The key encoder of every key the program gets: the keyboard, the
+    /// control socket's `keys` and the wheel on the alternate screen.
     let keys = KeyEncoder()
     private let render: GhosttyRenderState
     private var rowIterator: GhosttyRenderStateRowIterator?
     private var cells: GhosttyRenderStateRowCells?
     /// The state of a click, a double click and a drag (`Terminal+Selection`).
     let gesture: GhosttySelectionGesture
-    /// The encoders of what goes to a program that asked for the mouse (`Terminal+Mouse`).
+    /// The encoder of what goes to a program that asked for the mouse (`Terminal+Scroll`).
     let mouseEncoder: GhosttyMouseEncoder
     let mouseEvent: GhosttyMouseEvent
-    let keyEncoder: GhosttyKeyEncoder
-    let keyEvent: GhosttyKeyEvent
     /// The 256 colours of the last `screen()`, for the underline colour.
     private var palette: [RGB] = []
 
@@ -139,17 +139,11 @@ public final class Terminal {
         self.gesture = gesture!
         var mouseEncoder: GhosttyMouseEncoder?
         var mouseEvent: GhosttyMouseEvent?
-        var keyEncoder: GhosttyKeyEncoder?
-        var keyEvent: GhosttyKeyEvent?
         precondition(
             ghostty_mouse_encoder_new(nil, &mouseEncoder) == GHOSTTY_SUCCESS
-                && ghostty_mouse_event_new(nil, &mouseEvent) == GHOSTTY_SUCCESS
-                && ghostty_key_encoder_new(nil, &keyEncoder) == GHOSTTY_SUCCESS
-                && ghostty_key_event_new(nil, &keyEvent) == GHOSTTY_SUCCESS)
+                && ghostty_mouse_event_new(nil, &mouseEvent) == GHOSTTY_SUCCESS)
         self.mouseEncoder = mouseEncoder!
         self.mouseEvent = mouseEvent!
-        self.keyEncoder = keyEncoder!
-        self.keyEvent = keyEvent!
         self.columns = columns
         self.rowCount = rows
         connect()
@@ -157,8 +151,6 @@ public final class Terminal {
     }
 
     deinit {
-        ghostty_key_event_free(keyEvent)
-        ghostty_key_encoder_free(keyEncoder)
         ghostty_mouse_event_free(mouseEvent)
         ghostty_mouse_encoder_free(mouseEncoder)
         ghostty_selection_gesture_free(gesture, terminal)
