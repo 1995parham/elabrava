@@ -14,7 +14,7 @@ Version 0.1.0 is a first working terminal: native tabs, the Costa Brava colours,
 
 - **Tabs only.** Elabrava is for use with tmux, so it has tabs and no splits. The tabs are native macOS window tabs (done).
 - **Persian first.** An embedded monospaced font with Persian letters, Vazir Code, so the letters join at the width of the grid (done).
-- **Notifications.** OSC 9 and OSC 777 as macOS notifications (done), and a notification when a long command finishes in a tab that is not in front.
+- **Notifications.** OSC 9 and OSC 777 as macOS notifications (done), and a notification when a long command finishes in a tab that is not in front (done, for zsh).
 - **Permissions that come back.** When a program in a tab cannot read a protected folder (`ls ~/Documents` gives "Operation not permitted"), Elabrava asks macOS again, instead of failing without a word (done). A stable signing identity keeps a permission across updates.
 - **Agent friendly.** A local control socket and an MCP server, so an agent such as Claude can open a tab, type in it and read the screen.
 - **Fast and colourful.** A glyph cache and a Metal renderer, with a frame budget of 8.3 ms at 120 Hz.
@@ -25,13 +25,14 @@ Each terminal is a native macOS tab, and the tab shows the title that the progra
 
 | Key | What it does |
 | --- | --- |
-| ⌘T | A new tab in the window in front, with the shell in the home folder |
+| ⌘T | A new tab in the window in front, with the shell in the folder of the tab in front (the home folder when its shell did not report one) |
 | ⌘N | A new window |
 | ⌘W | Close the tab |
 | ⇧⌘W | Close the window and all its tabs |
 | ⇧⌘] and ⇧⌘[ | The next and the previous tab, round from the last to the first |
 | ⌘1 to ⌘8 | That tab |
 | ⌘9 | The last tab |
+| ⌘↑ and ⌘↓ | The previous and the next prompt in the history (with the shell integration) |
 
 When the last tab of the last window closes, Elabrava quits.
 
@@ -54,6 +55,16 @@ The left Option key types as Alt (Meta), so Option-B sends ESC b to the shell an
 
 macOS asks once before a program in Elabrava reads Desktop, Documents or Downloads, and then remembers the answer. When the answer was "no" (or an update of the app made macOS forget a "yes"), a program says "Operation not permitted" and macOS does not ask again. Elabrava finds that text in the output, forgets its own answer for that folder with `tccutil reset`, and reads the folder, so the dialog comes back; run the command again after you allow it. A second "no" in the same launch gives one alert with a way to System Settings. **Elabrava › Ask for Folder Access Again** does the same at any time, and `folders.ask_again = false` turns it off.
 
+## Shell integration
+
+Elabrava starts zsh with hooks of its own, and you change nothing in your own files. The app carries the hooks in `Contents/Resources/shell-integration/zsh` and starts zsh with `ZDOTDIR` set to that folder. Its `.zshenv` puts your own `ZDOTDIR` back at once (or unsets it, as before), so zsh reads your `.zshenv`, `.zprofile`, `.zshrc` and `.zlogin` from your own folder in its usual order, and a shell you start inside sees your `ZDOTDIR` as before. At the first prompt the hooks add OSC 133 marks (where each prompt, each command line and each command's output start, and each command's exit status) and OSC 7 (the folder, percent-encoded). libghostty-vt reads both.
+
+- A new tab (⌘T) opens in the folder of the tab in front, and `Elabrava ctl list` shows each tab's folder.
+- ⌘↑ and ⌘↓ move through the history from prompt to prompt.
+- A command that ran longer than `[shell_integration] notify_after` seconds (10; 0 turns it off) and ends while its tab is not the selected tab, or while Elabrava is not the active app, gives a desktop notification with the command line, the exit status and how long it ran. `[notifications] desktop = false` turns these off too.
+
+`[shell_integration] enabled = false` starts zsh as before. Other shells get no hooks yet; a shell that writes OSC 133 and OSC 7 itself gets the same features.
+
 ## Scrolling and selection
 
 The mouse wheel and the trackpad scroll through the history, and Shift-Page Up and Shift-Page Down move it a screen (on the alternate screen, which has no history, they go to the program); a key you type brings the screen back to the bottom. A drag selects text, a double click a word and a triple click a line, and Shift-click extends the selection. **Edit › Copy** (⌘C) copies it as the program wrote it, so Persian copies in logical order, and **Edit › Select All** (⌘A) selects the history too. The selection stays on its text while output arrives. When a program asks for the mouse (vim, htop, tmux with `mouse on`), the clicks and the wheel go to it, and a program that asks for every motion (any-event tracking, mode 1003) also gets the pointer's moves over the window with the keys, once per cell; hold Option to select all the same. On the alternate screen of a program that did not ask for the mouse (`less`, `man`), the wheel sends the arrow keys. A click on Persian text selects the word you see under the pointer, and the highlight covers the text that ⌘C copies. The control socket's `screen` and `wait` always read the bottom of the screen, also while you read the history.
@@ -62,7 +73,7 @@ The mouse wheel and the trackpad scroll through the history, and Shift-Page Up a
 
 An agent such as Claude Code can open a terminal in Elabrava, type in it and read its screen, with no Accessibility permission and no screenshots.
 
-- **The control socket.** `open` adds a tab to the window in front without selecting it, `list` lists the tabs and `close` closes one; a tab keeps its id while it is open. The running app listens on a Unix socket: `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else `~/.local/state/elabrava/control.sock`. Its folder is `0700` and the socket is `0600`. Each shell in Elabrava gets `ELABRAVA_SOCKET` and `ELABRAVA_TAB`. `[agent] socket = false` in the config turns it off.
+- **The control socket.** `open` adds a tab to the window in front without selecting it, `list` lists the tabs (with each shell's folder, when the shell reports it) and `close` closes one; a tab keeps its id while it is open. The running app listens on a Unix socket: `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else `~/.local/state/elabrava/control.sock`. Its folder is `0700` and the socket is `0600`. Each shell in Elabrava gets `ELABRAVA_SOCKET` and `ELABRAVA_TAB`. `[agent] socket = false` in the config turns it off.
 - **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait` and `close`. A key name has modifiers before it (`ctrl+c`, `alt+b`, `shift+f5`), and a key sends what the keyboard sends in that program. For example, `Elabrava ctl send tab=1 'text="ls\r"'`, `Elabrava ctl keys tab=1 keys=ctrl+c,up` and `Elabrava ctl wait tab=1 text=done timeout_ms=5000`. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
 - **`Elabrava mcp`** is an MCP server over stdio with the tools `elabrava_open`, `elabrava_send`, `elabrava_keys`, `elabrava_screen`, `elabrava_wait`, `elabrava_list` and `elabrava_close`. It speaks MCP 2026-07-28 (`server/discover`) and the older versions with `initialize`. `elabrava_open` starts the app when it does not run.
 

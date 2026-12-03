@@ -10,3 +10,4 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | Right-to-left runs (which cells form a run, how a run is drawn) | not written yet; macOS 0.1.0 has `Bidi.swift` |
 | Desktop notifications (OSC 9, OSC 777) | not written yet; macOS 0.1.0 shows them, not proven in a signed build |
 | Scrolling and selection (wheel deltas into rows, when the wheel goes to the program, Shift-click, copy in logical order) | not written yet; macOS has `Scroll.swift`, `Selection.swift`, `Terminal+Scroll.swift` and `Terminal+Selection.swift` |
+| Shell integration (the zsh ZDOTDIR folder, OSC 133 and OSC 7, `[shell_integration]`, the notification after `notify_after`) | not written yet; macOS has `ShellIntegration.swift`, `Terminal+Shell.swift` and `Support/shell-integration/zsh` |
