@@ -25,6 +25,7 @@ import Testing
         #expect(request(["screen"], ["ELABRAVA_TAB": "4"])?["params"] == ["tab": 4])
         #expect(request(["screen", "tab=5"], ["ELABRAVA_TAB": "4"])?["params"] == ["tab": 5])
         #expect(request(["list"], ["ELABRAVA_TAB": "4"])?["params"] == [:])
+        #expect(request(["reload"], ["ELABRAVA_TAB": "4"])?["params"] == [:])
     }
 
     @Test func misuseIsAMessage() {

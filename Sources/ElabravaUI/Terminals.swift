@@ -31,6 +31,8 @@ final class Terminals {
     /// Makes a window with a terminal for `command` (nil: the shell) in
     /// `directory`, with the tab id it is given; the app delegate sets it.
     var makeWindow: ((Int, String?, String?) -> (NSWindow, TerminalView))?
+    /// Reads the config file again, for the control socket's `reload`; the app delegate sets it.
+    var reload: (() -> ConfigState.Change)?
 
     private var entries: [Int: Entry] = [:]
     private var waiters: [Int: [Waiter]] = [:]
@@ -62,6 +64,9 @@ final class Terminals {
         if let front { front.addTabbedWindow(window, ordered: .above) }
         return (id, window, view)
     }
+
+    /// Every open terminal and its window.
+    var all: [(window: NSWindow, view: TerminalView)] { entries.values.map { ($0.window, $0.view) } }
 
     /// The terminal window in front: the key window, else the main window,
     /// else the frontmost one on the screen.
@@ -128,6 +133,13 @@ final class Terminals {
         case .close(let tab):
             entries[tab]!.window.close()
             answer([:])
+        case .reload:
+            switch reload?() {
+            case .applied: answer(["changed": true])
+            case .unchanged: answer(["changed": false])
+            case .refused(let problem, _): fail(.badConfig, problem)
+            case nil: fail(.badRequest, "Elabrava cannot read its config now.")
+            }
         }
     }
 

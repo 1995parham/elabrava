@@ -11,6 +11,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private var snapshotSignal: DispatchSourceSignal?
     private let terminals = Terminals()
     private var control: ControlServer?
+    private var live: LiveConfig?
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -38,34 +39,22 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         TerminalFonts.register()
         let environment = ProcessInfo.processInfo.environment
-        let url = ConfigFile.url(environment: environment)
-        // A file that is there and cannot be read is said, never written over.
-        var problem: String?
-        var text = ""
-        if FileManager.default.fileExists(atPath: url.path) {
-            if let read = try? String(contentsOf: url, encoding: .utf8) {
-                text = read
-            } else {
-                problem = "\(url.path) is not UTF-8 text, so Elabrava uses its defaults."
-            }
-        }
-        let settings = Settings(config: ConfigFile(text: text), environment: environment)
+        let live = LiveConfig(environment: environment)
+        self.live = live
+        let settings = live.settings
         if settings.desktopNotifications { notifier.prepare() }
-        if problem == nil, !settings.refused.isEmpty {
-            problem =
-                "These settings in \(url.path) are not valid, so Elabrava uses their defaults: \(settings.refused.joined(separator: ", "))."
-        }
-
         if settings.agentSocket { listen(environment: environment) }
-        terminals.makeWindow = { [notifier, control, folderGuard] tab, command, directory in
+        terminals.makeWindow = { [notifier, control, folderGuard, live] tab, command, directory in
+            // The settings now: a change of the file reaches new tabs too.
+            let settings = live.settings
             var environment = environment
             if let control {
                 environment["ELABRAVA_SOCKET"] = control.path
                 environment["ELABRAVA_TAB"] = String(tab)
             }
             let view = TerminalView(settings: settings, environment: environment, command: command, directory: directory)
-            view.onNotification = { [notifier] title, body in
-                if settings.desktopNotifications { notifier.show(title: title, body: body) }
+            view.onNotification = { [notifier, live] title, body in
+                if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
             }
             let window = TerminalWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
@@ -75,8 +64,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.tabbingMode = .automatic
             window.titlebarAppearsTransparent = true
             window.title = "Elabrava"
-            window.backgroundColor = NSColor(settings.background)
-            window.appearance = NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua)
+            window.apply(settings)
             window.contentView = view
             window.center()
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
@@ -87,6 +75,16 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.makeFirstResponder(view)
             return (window, view)
         }
+        terminals.reload = { [live] in live.reload(again: true) }
+        live.onChange = { [terminals, notifier] settings in
+            if settings.desktopNotifications { notifier.prepare() }
+            for (window, view) in terminals.all {
+                (window as? TerminalWindow)?.apply(settings)
+                view.apply(settings)
+            }
+        }
+        live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
+        live.start()
         guard let (_, window, _) = terminals.open() else { return }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -105,7 +103,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             snapshotSignal = source
         }
 
-        if let problem {
+        if let problem = live.launchProblem {
             let alert = NSAlert()
             alert.messageText = "Some settings were not taken"
             alert.informativeText = problem
@@ -146,6 +144,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         folderGuard.check(from: NSApp.keyWindow, again: true)
     }
 
+    /// ⇧⌘,: reads the config file again, and says its problem even when it said it before.
+    @objc func reloadConfiguration(_ sender: Any?) {
+        live?.reload(again: true)
+    }
+
     /// The control socket for agents. When another Elabrava listens there,
     /// this one says so and goes on without a socket.
     private func listen(environment: [String: String]) {
@@ -163,6 +166,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         app.addItem(
             withTitle: "About Elabrava", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
+        let reload = app.addItem(
+            withTitle: "Reload Configuration", action: #selector(reloadConfiguration(_:)), keyEquivalent: ",")
+        reload.keyEquivalentModifierMask = [.command, .shift]
         app.addItem(
             withTitle: "Ask for Folder Access Again", action: #selector(askForFolders(_:)), keyEquivalent: "")
         app.addItem(.separator())

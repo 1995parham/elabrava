@@ -25,10 +25,12 @@ public enum Control {
         case screen(tab: Int)
         case wait(tab: Int, pattern: Pattern, timeoutMilliseconds: Int)
         case close(tab: Int)
+        /// Reads the config file again and applies it to every window.
+        case reload
 
         public var tab: Int? {
             switch self {
-            case .list, .open: nil
+            case .list, .open, .reload: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab): tab
             }
         }
@@ -60,6 +62,8 @@ public enum Control {
         case noSuchTab = "no_such_tab"
         case badRequest = "bad_request"
         case timeout
+        /// `reload` found a problem in the config file and kept the settings.
+        case badConfig = "bad_config"
     }
 
     public struct Failure: Error, Sendable, Equatable {
@@ -144,12 +148,14 @@ public enum Control {
             return .wait(tab: try tab(), pattern: pattern, timeoutMilliseconds: timeout)
         case "close":
             return .close(tab: try tab())
+        case "reload":
+            return .reload
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
     }
 
-    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close"]
+    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "reload"]
 
     static var keyNames: String {
         "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")

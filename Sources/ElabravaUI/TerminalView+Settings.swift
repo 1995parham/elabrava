@@ -1,0 +1,22 @@
+import AppKit
+import ElabravaCore
+
+/// Settings that change while the terminal runs: the config file was saved,
+/// or macOS changed between light and dark.
+extension TerminalView {
+    /// Shows `new`: the fonts and the cell, the padding, the colours and the
+    /// Option key at once. The window keeps its size, so the grid gets the
+    /// columns and rows that now fit, and the program hears of them. The
+    /// shell and the scrollback stay: they are for new tabs.
+    func apply(_ new: Settings) {
+        let old = settings
+        settings = new
+        if new.fontFamily != old.fontFamily || new.fontSize != old.fontSize {
+            fonts = TerminalFonts(family: new.fontFamily, size: CGFloat(new.fontSize))
+            cell = fonts.cell
+        }
+        if new.theme != old.theme { terminal.apply(new.theme) }
+        setFrameSize(frame.size)
+        needsDisplay = true
+    }
+}
