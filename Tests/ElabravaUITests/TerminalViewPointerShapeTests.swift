@@ -20,8 +20,11 @@ import Testing
         var hidden = 0
     }
 
-    /// A view of 40 by 3 cells with `text` written to it, and its recorder.
-    private func view(_ text: String = "", settings: Settings = .standard) -> (TerminalView, Recorder) {
+    /// A view of 40 by 3 cells with `text` written to it, and its recorder;
+    /// its window is in front when `inFront`.
+    private func view(_ text: String = "", settings: Settings = .standard, inFront: Bool = true) -> (
+        TerminalView, Recorder
+    ) {
         let view = TerminalView(settings: settings, environment: [:])
         let padding = CGFloat(settings.padding)
         view.setFrameSize(NSSize(width: 40 * view.cell.width + 2 * padding, height: 3 * view.cell.height + 2 * padding))
@@ -29,6 +32,7 @@ import Testing
         let recorder = Recorder()
         view.pointerShapes.show = { recorder.shown.append($0) }
         view.pointerShapes.hide = { recorder.hidden += 1 }
+        view.pointerShapes.inFront = { _ in inFront }
         return (view, recorder)
     }
 
@@ -130,5 +134,22 @@ import Testing
         let (view, recorder) = view(settings: Settings(config: ConfigFile(text: "[mouse]\nhide_while_typing = false\n")))
         view.keyDown(with: key("a", code: kVK_ANSI_A))
         #expect(recorder.hidden == 0)
+    }
+
+    /// A tab behind, or a window under another, has output and keys but
+    /// leaves the pointer to the window in front.
+    @Test func aWindowBehindLeavesThePointerAlone() {
+        let (view, recorder) = view(inFront: false)
+        view.terminal.write(osc22("crosshair"))
+        view.updatePointer()
+        view.keyDown(with: key("a", code: kVK_ANSI_A))
+        #expect(recorder.shown.isEmpty)
+        #expect(recorder.hidden == 0)
+    }
+
+    /// With no window the view sets and hides nothing: the default gate
+    /// keeps a test that types from hiding the person's pointer.
+    @Test func noWindowIsNotInFront() {
+        #expect(!PointerShapeState().inFront(nil))
     }
 }
