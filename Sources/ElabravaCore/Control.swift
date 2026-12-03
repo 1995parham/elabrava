@@ -211,12 +211,13 @@ public enum Control {
         }
     }
 
-    /// What `screen` gives: the visible lines, right ends trimmed, and the
-    /// cursor (nil when it is hidden).
-    public static func screen(lines: [String], cursor: (column: Int, row: Int)?, title: String) -> JSON {
+    /// What `screen` and `wait` give: the visible lines, right ends
+    /// trimmed, the cursor (nil when it is hidden), the title and the size.
+    public static func screen(_ screen: Screen, title: String, columns: Int, rows: Int) -> JSON {
         [
-            "lines": .array(lines.map(JSON.string)), "title": .string(title),
-            "cursor": cursor.map { ["column": .int($0.column), "row": .int($0.row)] } ?? .null,
+            "lines": .array(screen.lines.map(JSON.string)), "title": .string(title),
+            "cursor": screen.cursor.map { ["column": .int($0.column), "row": .int($0.row)] } ?? .null,
+            "columns": .int(columns), "rows": .int(rows),
         ]
     }
 

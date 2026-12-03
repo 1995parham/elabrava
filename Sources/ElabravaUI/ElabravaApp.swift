@@ -1,12 +1,14 @@
 import AppKit
 import ElabravaCore
 
-/// The application: one window with one terminal for now. Tabs come next.
+/// The application: a window with a terminal, and one more for each `open`
+/// on the control socket. Tabs come next.
 @MainActor
 public final class ElabravaApp: NSObject, NSApplicationDelegate {
-    private var window: NSWindow?
     private let notifier = Notifier()
     private var snapshotSignal: DispatchSourceSignal?
+    private let terminals = Terminals()
+    private var control: ControlServer?
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -43,26 +45,36 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 "These settings in \(url.path) are not valid, so Elabrava uses their defaults: \(settings.refused.joined(separator: ", "))."
         }
 
-        let view = TerminalView(settings: settings, environment: environment)
-        view.onNotification = { [notifier] title, body in
-            if settings.desktopNotifications { notifier.show(title: title, body: body) }
+        if settings.agentSocket { listen(environment: environment) }
+        terminals.makeWindow = { [notifier, control] tab, command, directory in
+            var environment = environment
+            if let control {
+                environment["ELABRAVA_SOCKET"] = control.path
+                environment["ELABRAVA_TAB"] = String(tab)
+            }
+            let view = TerminalView(settings: settings, environment: environment, command: command, directory: directory)
+            view.onNotification = { [notifier] title, body in
+                if settings.desktopNotifications { notifier.show(title: title, body: body) }
+            }
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered, defer: false)
+            window.tabbingMode = .disallowed
+            window.titlebarAppearsTransparent = true
+            window.title = "Elabrava"
+            window.backgroundColor = NSColor(settings.background)
+            window.contentView = view
+            window.center()
+            if tab == 1 { window.setFrameAutosaveName("Elabrava") }
+            view.onTitle = { [weak window] in window?.title = $0.isEmpty ? "Elabrava" : $0 }
+            // The last window to close quits the app.
+            view.onExit = { [weak window] in window?.close() }
+            window.makeFirstResponder(view)
+            return (window, view)
         }
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-            backing: .buffered, defer: false)
-        window.tabbingMode = .disallowed
-        window.titlebarAppearsTransparent = true
-        window.title = "Elabrava"
-        window.backgroundColor = NSColor(settings.background)
-        window.contentView = view
-        window.center()
-        window.setFrameAutosaveName("Elabrava")
-        view.onTitle = { [weak window] in window?.title = $0.isEmpty ? "Elabrava" : $0 }
-        view.onExit = { NSApp.terminate(nil) }
+        guard let (_, window, view) = terminals.open() else { return }
         window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(view)
-        self.window = window
         NSApp.activate()
 
         // A check of the drawing with no screen recording permission: the
@@ -87,6 +99,21 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        control?.stop()
+    }
+
+    /// The control socket for agents. When another Elabrava listens there,
+    /// this one says so and goes on without a socket.
+    private func listen(environment: [String: String]) {
+        let path = Control.socketPath(environment: environment)
+        do {
+            control = try ControlServer(path: path) { [terminals] request, reply in terminals.handle(request, reply: reply) }
+        } catch {
+            NSLog("Elabrava: no control socket at %@: %@", path, String(describing: error))
+        }
+    }
 
     private static func menu() -> NSMenu {
         let main = NSMenu()

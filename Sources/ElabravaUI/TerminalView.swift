@@ -9,18 +9,26 @@ public final class TerminalView: NSView {
     var onTitle: ((String) -> Void)?
     var onNotification: ((String, String) -> Void)?
     var onExit: (() -> Void)?
+    /// After the program's output reached the screen.
+    var onChange: (() -> Void)?
 
     private let settings: Settings
     private let environment: [String: String]
+    private let command: String?
+    private let directory: String?
     private let terminal: Terminal
     private var pty: Pty?
     private let font: NSFont
     private let boldFont: NSFont
     private let cell: CGSize
 
-    public init(settings: Settings, environment: [String: String]) {
+    /// A terminal with the shell, or with `command` run by the shell
+    /// (`-c`), in `directory` (the home folder when nil).
+    public init(settings: Settings, environment: [String: String], command: String? = nil, directory: String? = nil) {
         self.settings = settings
         self.environment = environment
+        self.command = command
+        self.directory = directory
         let size = CGFloat(settings.fontSize)
         font =
             (settings.fontFamily.isEmpty ? nil : NSFont(name: settings.fontFamily, size: size))
@@ -51,11 +59,12 @@ public final class TerminalView: NSView {
         terminal.resize(columns: columns, rows: rows, cellWidth: Int(cell.width), cellHeight: Int(cell.height))
         do {
             pty = try Pty(
-                command: settings.shell, environment: environment,
-                directory: FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
+                command: settings.shell, arguments: command.map { ["-c", $0] } ?? [], environment: environment,
+                directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
                 onOutput: { [weak self] data in
                     self?.terminal.write(data)
                     self?.needsDisplay = true
+                    self?.onChange?()
                 },
                 onExit: { [weak self] in self?.onExit?() })
         } catch {
@@ -173,8 +182,22 @@ public final class TerminalView: NSView {
         send(text.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r"))
     }
 
-    private func send(_ text: String) {
+    /// Text as typed: the program reads it as its input.
+    func send(_ text: String) {
         pty?.write(Data(text.utf8))
+    }
+
+    // MARK: For the control socket
+
+    var screen: Screen { terminal.screen() }
+    var title: String { terminal.title }
+    var columns: Int { terminal.columns }
+    var rows: Int { terminal.rowCount }
+    var pid: Int32? { pty?.pid }
+
+    /// Hangs up on the program, as when the window closes.
+    func hangUp() {
+        pty?.terminate()
     }
 
     /// The keys that send an escape sequence, by key code; the sequences are
