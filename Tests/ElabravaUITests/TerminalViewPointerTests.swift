@@ -100,6 +100,28 @@ import Testing
         #expect(view.terminal.selectedText == "line")
     }
 
+    @Test func aMoveWithNoButtonGoesToAnyEventTrackingOncePerCell() {
+        let view = view(lines: 3)
+        var sent = ""
+        view.pointer.output = { sent += String(decoding: $0, as: UTF8.self) }
+        // The view watches the motion while its window has the keys.
+        let area = view.trackingAreas.first { $0.options.contains(.mouseMoved) }
+        #expect(area?.options.contains(.inVisibleRect) == true)
+        #expect(area?.options.contains(.activeInKeyWindow) == true)
+        // No program asked: nothing.
+        view.mouseMoved(with: mouse(.mouseMoved, view, column: 2.5, row: 3.5))
+        #expect(sent.isEmpty)
+        // Press tracking: no motion without a button.
+        view.terminal.write("\u{1b}[?1000h\u{1b}[?1006h")
+        view.mouseMoved(with: mouse(.mouseMoved, view, column: 4.5, row: 3.5))
+        #expect(sent.isEmpty)
+        view.terminal.write("\u{1b}[?1003h")
+        view.mouseMoved(with: mouse(.mouseMoved, view, column: 2.5, row: 3.5))
+        view.mouseMoved(with: mouse(.mouseMoved, view, column: 2.8, row: 3.2))
+        view.mouseMoved(with: mouse(.mouseMoved, view, column: 5.5, row: 3.5))
+        #expect(sent == "\u{1b}[<35;3;4M\u{1b}[<35;6;4M")
+    }
+
     @Test func copyIsOnlyForASelection() {
         let view = view(lines: 3)
         let copy = NSMenuItem(title: "Copy", action: #selector(TerminalView.copy(_:)), keyEquivalent: "c")

@@ -150,10 +150,24 @@ extension Terminal {
         return encodeMouse(kind, button: code, at: location, modifiers: modifiers)
     }
 
+    /// The pointer moved with no button held. Only a program that asked for
+    /// every motion (any-event tracking, mode 1003) gets it, and only when
+    /// the pointer reaches another cell; with SGR-Pixels (mode 1016) every
+    /// move goes. The library's encoder decides both: it reads the tracking
+    /// mode the program set and remembers the last cell it reported, which
+    /// a press or a drag sets too. Empty in every other case, and for a
+    /// place outside the grid.
+    public func hover(at location: GridLocation, modifiers: Modifiers = []) -> Data {
+        guard reportsMouse else { return Data() }
+        var pressed = false
+        ghostty_mouse_encoder_set(mouseEncoder, GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED, &pressed)
+        return encodeMouse(GHOSTTY_MOUSE_ACTION_MOTION, button: nil, at: location, modifiers: modifiers)
+    }
+
     /// One mouse event through the library's encoder, in the format and the
-    /// tracking mode the program set.
+    /// tracking mode the program set; a nil `button` is a motion with none.
     private func encodeMouse(
-        _ action: GhosttyMouseAction, button: GhosttyMouseButton, at location: GridLocation, modifiers: Modifiers
+        _ action: GhosttyMouseAction, button: GhosttyMouseButton?, at location: GridLocation, modifiers: Modifiers
     ) -> Data {
         ghostty_mouse_encoder_set_from_terminal(mouseEncoder, terminal)
         var on = true
@@ -166,7 +180,11 @@ extension Terminal {
         size.cell_height = UInt32(cellHeight)
         ghostty_mouse_encoder_set(mouseEncoder, GHOSTTY_MOUSE_ENCODER_OPT_SIZE, &size)
         ghostty_mouse_event_set_action(mouseEvent, action)
-        ghostty_mouse_event_set_button(mouseEvent, button)
+        if let button {
+            ghostty_mouse_event_set_button(mouseEvent, button)
+        } else {
+            ghostty_mouse_event_clear_button(mouseEvent)
+        }
         ghostty_mouse_event_set_mods(mouseEvent, modifiers.rawValue)
         // The encoder takes pixels; a location is in cells, so a cell is
         // `cellWidth` by `cellHeight` here, the size the terminal was given.

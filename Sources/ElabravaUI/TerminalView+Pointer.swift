@@ -13,6 +13,8 @@ struct PointerState {
     var anchor: GridPoint?
     /// Where the drag is now, for the autoscroll timer.
     var location = GridLocation(x: 0, y: 0)
+    /// Where the bytes for the program go instead of the pty; a test reads them.
+    var output: ((Data) -> Void)?
     /// Scrolls while a selecting drag is above or below the grid.
     var autoscroll: Timer?
 }
@@ -94,6 +96,12 @@ extension TerminalView: NSMenuItemValidation {
         needsDisplay = true
     }
 
+    /// The pointer moved with no button held: the core sends it only to a
+    /// program in any-event tracking (mode 1003), once per cell.
+    public override func mouseMoved(with event: NSEvent) {
+        report(terminal.hover(at: location(of: event), modifiers: modifiers(of: event)))
+    }
+
     public override func rightMouseDown(with event: NSEvent) {
         guard sendsMouse(event) else { return super.rightMouseDown(with: event) }
         report(terminal.mouse(.press, button: .right, at: location(of: event), modifiers: modifiers(of: event)))
@@ -170,7 +178,8 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     private func report(_ data: Data) {
-        if !data.isEmpty { pty?.write(data) }
+        guard !data.isEmpty else { return }
+        if let output = pointer.output { output(data) } else { pty?.write(data) }
     }
 
     /// The event's place on the grid, in cells from the grid's top left.
