@@ -105,8 +105,8 @@ final class Terminals {
         case .send(let tab, let text):
             entries[tab]!.view.send(text)
             answer([:])
-        case .keys(let tab, let bytes):
-            entries[tab]!.view.send(bytes)
+        case .keys(let tab, let chords):
+            entries[tab]!.view.press(chords)
             answer([:])
         case .screen(let tab):
             answer(screen(tab))

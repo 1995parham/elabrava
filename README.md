@@ -50,6 +50,8 @@ The app carries its fonts and uses them for its own process only, so nothing nee
 
 `[terminal] scrollback` is the number of lines of output a terminal keeps above the screen (10000; 0 keeps none), and `theme.selection` is the colour over selected text, as `#rrggbbaa` where `aa` is how much it covers.
 
+The left Option key types as Alt (Meta), so Option-B sends ESC b to the shell and Emacs, and the right Option key keeps the characters of the layout, such as the Persian ones. `keyboard.option_as_alt` is `"left"`, `"right"`, `"both"` or `"none"`. Keys follow what the program asks for: application cursor keys (vim, less), modifyOtherKeys and the kitty keyboard protocol. Dead keys and input methods work, and the composed text shows at the cursor.
+
 macOS asks once before a program in Elabrava reads Desktop, Documents or Downloads, and then remembers the answer. When the answer was "no" (or an update of the app made macOS forget a "yes"), a program says "Operation not permitted" and macOS does not ask again. Elabrava finds that text in the output, forgets its own answer for that folder with `tccutil reset`, and reads the folder, so the dialog comes back; run the command again after you allow it. A second "no" in the same launch gives one alert with a way to System Settings. **Elabrava › Ask for Folder Access Again** does the same at any time, and `folders.ask_again = false` turns it off.
 
 ## Scrolling and selection
@@ -61,7 +63,7 @@ The mouse wheel and the trackpad scroll through the history, and Shift-Page Up a
 An agent such as Claude Code can open a terminal in Elabrava, type in it and read its screen, with no Accessibility permission and no screenshots.
 
 - **The control socket.** `open` adds a tab to the window in front without selecting it, `list` lists the tabs and `close` closes one; a tab keeps its id while it is open. The running app listens on a Unix socket: `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else `~/.local/state/elabrava/control.sock`. Its folder is `0700` and the socket is `0600`. Each shell in Elabrava gets `ELABRAVA_SOCKET` and `ELABRAVA_TAB`. `[agent] socket = false` in the config turns it off.
-- **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait` and `close`. For example, `Elabrava ctl send tab=1 'text="ls\r"'` and `Elabrava ctl wait tab=1 text=done timeout_ms=5000`. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
+- **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait` and `close`. A key name has modifiers before it (`ctrl+c`, `alt+b`, `shift+f5`), and a key sends what the keyboard sends in that program. For example, `Elabrava ctl send tab=1 'text="ls\r"'`, `Elabrava ctl keys tab=1 keys=ctrl+c,up` and `Elabrava ctl wait tab=1 text=done timeout_ms=5000`. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
 - **`Elabrava mcp`** is an MCP server over stdio with the tools `elabrava_open`, `elabrava_send`, `elabrava_keys`, `elabrava_screen`, `elabrava_wait`, `elabrava_list` and `elabrava_close`. It speaks MCP 2026-07-28 (`server/discover`) and the older versions with `initialize`. `elabrava_open` starts the app when it does not run.
 
 To add it to Claude Code, run this once, with the path of your copy of the app:

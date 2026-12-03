@@ -39,6 +39,7 @@ import Testing
         #expect(Settings.defaults.selection == RGBA(color: RGB(red: 0xe8, green: 0xd5, blue: 0xa8), alpha: 0x59))
         #expect(!Settings(config: ConfigFile(text: "[agent]\nsocket = false\n")).agentSocket)
         #expect(!Settings(config: ConfigFile(text: "[folders]\nask_again = false\n")).askAgain)
+        #expect(Settings(config: ConfigFile(text: "[keyboard]\noption_as_alt = \"both\"\n")).optionAsAlt == .both)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))
         #expect(settings.refused.isEmpty)
     }
@@ -57,6 +58,8 @@ import Testing
                 socket = 1
                 [terminal]
                 scrollback = -1
+                [keyboard]
+                option_as_alt = "meta"
                 """)
         let settings = Settings(config: config)
         #expect(settings.fontSize == Settings.defaults.fontSize)
@@ -67,8 +70,10 @@ import Testing
         #expect(settings.scrollback == Settings.defaults.scrollback)
         #expect(
             settings.refused == [
-                "font.size", "terminal.scrollback", "notifications.desktop", "agent.socket", "theme.cursor", "theme.palette",
+                "font.size", "terminal.scrollback", "notifications.desktop", "agent.socket", "keyboard.option_as_alt",
+                "theme.cursor", "theme.palette",
             ])
+        #expect(settings.optionAsAlt == .left)
         #expect(RGBA(hex: "#11223344") == RGBA(color: RGB(red: 0x11, green: 0x22, blue: 0x33), alpha: 0x44))
         #expect(RGBA(hex: "#1122334") == nil)
     }

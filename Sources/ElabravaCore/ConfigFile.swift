@@ -276,6 +276,13 @@ public struct ConfigFile: Sendable, Equatable {
         # Elabrava and ask again, so the dialog comes back.
         ask_again = true
 
+        [keyboard]
+        # Which Option key types as Alt (Meta), so Option-B sends ESC b for
+        # the shell and Emacs: "left", "right", "both" or "none". The other
+        # Option key keeps macOS's own characters, such as the Persian
+        # layout's.
+        option_as_alt = "left"
+
         # The colours: "Costa Brava", sand on a night sea. Each is "#rrggbb".
         [theme]
         background = "#0b1a24"

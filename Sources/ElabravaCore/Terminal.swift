@@ -111,6 +111,7 @@ public final class Terminal {
 
     /// The library's terminal; the extensions in other files use it too.
     let terminal: GhosttyTerminal
+    let keys = KeyEncoder()
     private let render: GhosttyRenderState
     private var rowIterator: GhosttyRenderStateRowIterator?
     private var cells: GhosttyRenderStateRowCells?

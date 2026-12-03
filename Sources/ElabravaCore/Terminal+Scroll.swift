@@ -192,11 +192,4 @@ extension Terminal {
         else { return Data() }
         return Data(buffer.prefix(written))
     }
-
-    /// Whether a DEC private mode is set.
-    private func mode(_ value: UInt16) -> Bool {
-        var config = GhosttyTerminalModeConfig(mode: ghostty_mode_new(value, false), value: false)
-        guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_MODE, &config) == GHOSTTY_SUCCESS else { return false }
-        return config.value
-    }
 }
