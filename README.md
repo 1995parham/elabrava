@@ -49,7 +49,7 @@ height = 0.4        # a share of the screen's height, from 0.1 to 1.0
 hide_on_blur = true
 ```
 
-The hotkey needs no Accessibility permission. A character key needs ctrl, alt or cmd; a named key such as `f12` may stand alone. When another app already holds the same keys, macOS refuses them, and `Elabrava ctl quick` says `"registered": false`. With the quick terminal on, Elabrava keeps running after its last window closes, and a click on its Dock icon opens a new window.
+The hotkey needs no Accessibility permission. Only a function key (`f1` to `f12`) may stand alone; every other key, Space and Return too, needs ctrl, alt or cmd. When another app already holds the same keys, macOS refuses them, and `Elabrava ctl quick` says `"registered": false`. With the quick terminal on, Elabrava keeps running after its last window closes, and a click on its Dock icon opens a new window.
 
 ## Configuration
 

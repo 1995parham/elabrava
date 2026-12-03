@@ -15,15 +15,16 @@ import Testing
         #expect(try Hotkey("option+space").mods == .option)
         #expect(try Hotkey("opt+space") == Hotkey("alt+space"))
         #expect(try Hotkey("control+a") == Hotkey("ctrl+a"))
-        // A named key may stand alone; a character may not.
+        // A function key may stand alone or take Shift only.
         #expect(try Hotkey("f12").mods == [])
         #expect(try Hotkey("f12").keyCode == 0x6F)
+        #expect(try Hotkey("shift+f1").mods == .shift)
         #expect(try Hotkey("cmd+esc").keyCode == 0x35)
         #expect(try Hotkey("ctrl+return").keyCode == 0x24)
         #expect(try Hotkey("ctrl+alt+shift+cmd+k").description == "ctrl+alt+shift+cmd+k")
     }
 
-    @Test func aBadHotkeySaysWhy() {
+    @Test func aBadHotkeySaysWhy() throws {
         func problem(_ text: String) -> Hotkey.Problem? {
             do {
                 _ = try Hotkey(text)
@@ -43,6 +44,15 @@ import Testing
         #expect(problem("ctrl+é") == .unknownKey("é"))
         #expect(problem("a") == .needsModifier("a"))
         #expect(problem("shift+a") == .needsModifier("a"))
+        // Every other named key needs ctrl, alt or cmd too: bare, it would
+        // take Space, Return or an arrow from every program.
+        let named = ["space", "enter", "return", "tab", "backspace", "delete", "insert", "escape", "esc"]
+        let moves = ["up", "down", "left", "right", "home", "end", "pageup", "pagedown"]
+        for key in named + moves {
+            #expect(problem(key) == .needsModifier(key))
+            #expect(problem("shift+\(key)") == .needsModifier(key))
+        }
+        #expect(try Hotkey("ctrl+space").keyCode == 0x31)
         #expect(problem("hyper+a")?.description.contains("hyper") == true)
     }
 }

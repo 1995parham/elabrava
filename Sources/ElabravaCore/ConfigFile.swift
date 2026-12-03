@@ -291,7 +291,8 @@ public struct ConfigFile: Sendable, Equatable {
         enabled = false
         # Modifiers (ctrl, alt or option, shift, cmd or command), then a key
         # name (f1, space, enter, ...) or one character: "ctrl+`",
-        # "cmd+shift+t", "f12". A character needs ctrl, alt or cmd.
+        # "cmd+shift+t", "f12". Only f1 to f12 may stand alone; every other
+        # key needs ctrl, alt or cmd.
         hotkey = "ctrl+`"
         # The panel's height as a share of the screen's, from 0.1 to 1.0.
         height = 0.4

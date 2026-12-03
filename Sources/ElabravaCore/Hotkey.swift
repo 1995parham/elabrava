@@ -6,8 +6,9 @@ import Foundation
 /// `cmd` (also `command`); the key is one of `Key`'s names, `return` or
 /// `esc`, or one character of a US layout. Case is ignored.
 ///
-/// A character key needs `ctrl`, `alt` or `cmd`, so the hotkey does not take
-/// a letter away from every program; a named key (`f12`) may stand alone.
+/// Only a function key (`f1` to `f12`) may stand alone or take Shift only;
+/// every other key needs `ctrl`, `alt` or `cmd`, so the hotkey does not take
+/// a letter, Space, Return, Tab or an arrow away from every program.
 public struct Hotkey: Sendable, Equatable, CustomStringConvertible {
     /// The macOS virtual key code of the key (`kVK_…`).
     public var keyCode: UInt16
@@ -23,7 +24,7 @@ public struct Hotkey: Sendable, Equatable, CustomStringConvertible {
         case unknownModifier(String)
         case repeatedModifier(String)
         case unknownKey(String)
-        /// A character with no modifier, or with Shift only.
+        /// A key other than f1 to f12 with no modifier, or with Shift only.
         case needsModifier(String)
 
         public var description: String {
@@ -33,7 +34,8 @@ public struct Hotkey: Sendable, Equatable, CustomStringConvertible {
             case .unknownModifier(let name): "\"\(name)\" is not a modifier: ctrl, alt, option, shift, cmd."
             case .repeatedModifier(let name): "\"\(name)\" is given twice."
             case .unknownKey(let name): "\"\(name)\" is not a key name or a character of a US layout."
-            case .needsModifier(let name): "\"\(name)\" needs ctrl, alt or cmd, else it takes the key from every program."
+            case .needsModifier(let name):
+                "\"\(name)\" needs ctrl, alt or cmd, else it takes the key from every program; only f1 to f12 may stand alone."
             }
         }
     }
@@ -58,22 +60,28 @@ public struct Hotkey: Sendable, Equatable, CustomStringConvertible {
             guard !mods.contains(mod) else { throw .repeatedModifier(part) }
             mods.insert(mod)
         }
-        switch last {
-        case "return": keyCode = Key.enter.keyCode
-        case "esc": keyCode = Key.escape.keyCode
-        default:
-            if let named = Key(rawValue: last) {
-                keyCode = named.keyCode
-            } else if last.count == 1, let character = last.first, let code = Key.characters[character] {
-                guard !mods.intersection([.control, .option, .command]).isEmpty else { throw .needsModifier(last) }
-                keyCode = code
-            } else {
-                throw .unknownKey(last)
+        let named: Key? =
+            switch last {
+            case "return": .enter
+            case "esc": .escape
+            default: Key(rawValue: last)
             }
+        if let named {
+            keyCode = named.keyCode
+        } else if last.count == 1, let character = last.first, let code = Key.characters[character] {
+            keyCode = code
+        } else {
+            throw .unknownKey(last)
+        }
+        guard Self.standAlone.contains(last) || !mods.isDisjoint(with: [.control, .option, .command]) else {
+            throw .needsModifier(last)
         }
         self.mods = mods
         key = last
     }
+
+    /// The keys that no program needs bare: f1 to f12.
+    static let standAlone = Set((1...12).map { "f\($0)" })
 
     /// The hotkey as the config writes it, the modifiers in a fixed order.
     public var description: String {
