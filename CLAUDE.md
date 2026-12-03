@@ -25,8 +25,8 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
-Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt (its scrolling and selection in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes
-Sources/ElabravaUI/    AppKit: the app delegate, the terminal window (a native tab), the terminal view, the fonts, the notifier
+Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt (its scrolling and selection in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes, the hotkey parser and the quick terminal's frames
+Sources/ElabravaUI/    AppKit: the app delegate, the terminal window (a native tab), the terminal view, the fonts, the notifier, the quick terminal's panel and its Carbon hotkey
 Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
 Tests/ElabravaCoreTests/  swift-testing
@@ -91,6 +91,13 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **⌘⇧] and ⌘⇧[ are the `selectNextTab:` and `selectPreviousTab:` actions,** which `TerminalWindow` overrides with the places from the core's `Tabs`; with these selectors AppKit adds no second pair of items to the Window menu. ⌘1 to ⌘9 are hidden menu items with `allowsKeyEquivalentWhenHidden`; ⌘9 is the last tab.
 - **The window's appearance follows the background** (`RGB.isDark`), so the title bar and the tab bar stay dark on Costa Brava in the light macOS appearance too.
 
+## Quick terminal
+
+- **`[quick_terminal]` is off by default** and has its own section. The core holds the hotkey's parser (`Hotkey`: modifiers, then a `Key` name or one US-layout character, which needs ctrl, alt or cmd), the panel's frames (`QuickTerminal.shown` and `hidden`, in AppKit's screen coordinates: as wide as the visible frame, its top at the menu bar, the height a share of the whole screen held to the visible frame) and the pointer's screen (`QuickTerminal.screen`, with `NSMouseInRect`'s edges).
+- **The hotkey is Carbon's `RegisterEventHotKey`** (`GlobalHotkey`, UI): no Accessibility permission, and it fails when another app holds the keys, which `ctl quick` reports as `registered: false`. The handler holds the object unretained, so `unregister` comes before it goes.
+- **The panel** (`QuickTerminalPanel`) is borderless and `.nonactivatingPanel`: it takes the keys without activating the app, so the other Elabrava windows do not come forward. It floats (`.floating`), joins all Spaces and full-screen Spaces, is left out of the Window menu, the Dock's list and ⌘`, and has `tabbingMode = .disallowed`, so it holds one terminal. `QuickTerminalController` makes it on the first show through `Terminals.open(make:)`, so its terminal is a tab of the control socket too; `frontWindow` skips it, so ⌘T and `open` never add a tab to it. Hiding is `orderOut`, which keeps the shell; the shell's exit or ⌘W closes the panel.
+- **A test never shows the panel or registers the hotkey,** and neither may a real check on the person's Mac: run the test copy with `enabled = false` and use only `ctl quick action=status`. `QuickTerminalPanelTests` makes the panel without showing it.
+
 ## Agent control
 
 - **The socket** (`ControlSocket`, core) speaks JSON Lines: one request per line (`{"id":1,"method":"send","params":{"tab":1,"text":"ls\r"}}`), one answer per line with the same `id`, either `result` or `error` with a fixed `code` (`no_such_tab`, `bad_request`, `timeout`). The methods and their parameters are in `Control.swift`; the key names in `Key.swift` (`KeyChord`: `shift+f5`, `ctrl+c`, `alt+b`), which go through the same key encoder as the keyboard, with Alt always as Meta.
@@ -130,4 +137,5 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - The macOS permission prompts that the usage descriptions in `Info.plist` allow.
 - The block cursor in the built app: it is drawn only in the key window, and agents must not bring the window to the front, so `TerminalViewCursorTests` draws it into a bitmap with `drawsCursor` set.
 - The mouse and the wheel in the built app with real events, mouse motion with no button for any-event tracking (mode 1003) included: the tests send made `NSEvent`s to the view, and a real run only shows that nothing arrives without input.
+- The quick terminal in the built app: the hotkey, the slide on a real screen, the panel on another Space and over a full-screen app, `hide_on_blur`, and the menu keys (⌘C, ⌘V) in a panel that does not activate the app. The tests cover the parser, the frames, the panel's properties and the off state; a real run checked only `ctl quick action=status` with `enabled = false`.
 - Input methods that compose more than one character (Japanese, Chinese, Korean) in the window; dead keys are tried (Option-E then E gives é), and the encoder's modes are tried with `cat -v` and vim.

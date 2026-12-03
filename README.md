@@ -33,7 +33,23 @@ Each terminal is a native macOS tab, and the tab shows the title that the progra
 | ⌘1 to ⌘8 | That tab |
 | ⌘9 | The last tab |
 
-When the last tab of the last window closes, Elabrava quits.
+When the last tab of the last window closes, Elabrava quits, unless the quick terminal is on.
+
+## Quick terminal
+
+A global hotkey slides a terminal down from the top of the screen that has the pointer, above every other window and on the Space you are on; the same hotkey slides it up again. Its shell keeps running while it is hidden, so the next press brings back the same session. It hides by itself when you click another window (`hide_on_blur`), and ⌘W in it ends its shell. With Reduce Motion on in System Settings › Accessibility › Display, it shows and hides without the slide.
+
+It is off by default, because the hotkey is taken from every app while Elabrava runs. To turn it on, set this in the config file and start Elabrava again:
+
+```toml
+[quick_terminal]
+enabled = true
+hotkey = "ctrl+`"   # modifiers (ctrl, alt or option, shift, cmd or command) and a key: "cmd+shift+t", "f12"
+height = 0.4        # a share of the screen's height, from 0.1 to 1.0
+hide_on_blur = true
+```
+
+The hotkey needs no Accessibility permission. A character key needs ctrl, alt or cmd; a named key such as `f12` may stand alone. When another app already holds the same keys, macOS refuses them, and `Elabrava ctl quick` says `"registered": false`. With the quick terminal on, Elabrava keeps running after its last window closes, and a click on its Dock icon opens a new window.
 
 ## Configuration
 
@@ -63,7 +79,7 @@ The mouse wheel and the trackpad scroll through the history, and Shift-Page Up a
 An agent such as Claude Code can open a terminal in Elabrava, type in it and read its screen, with no Accessibility permission and no screenshots.
 
 - **The control socket.** `open` adds a tab to the window in front without selecting it, `list` lists the tabs and `close` closes one; a tab keeps its id while it is open. The running app listens on a Unix socket: `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else `~/.local/state/elabrava/control.sock`. Its folder is `0700` and the socket is `0600`. Each shell in Elabrava gets `ELABRAVA_SOCKET` and `ELABRAVA_TAB`. `[agent] socket = false` in the config turns it off.
-- **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait` and `close`. A key name has modifiers before it (`ctrl+c`, `alt+b`, `shift+f5`), and a key sends what the keyboard sends in that program. For example, `Elabrava ctl send tab=1 'text="ls\r"'`, `Elabrava ctl keys tab=1 keys=ctrl+c,up` and `Elabrava ctl wait tab=1 text=done timeout_ms=5000`. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
+- **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait`, `close` and `quick`. A key name has modifiers before it (`ctrl+c`, `alt+b`, `shift+f5`), and a key sends what the keyboard sends in that program. For example, `Elabrava ctl send tab=1 'text="ls\r"'`, `Elabrava ctl keys tab=1 keys=ctrl+c,up` and `Elabrava ctl wait tab=1 text=done timeout_ms=5000`. `Elabrava ctl quick action=toggle` shows or hides the quick terminal (`show`, `hide`, `toggle`; `status`, the default, only tells), and the answer gives its tab id, which `send`, `screen` and `wait` take as for any tab. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
 - **`Elabrava mcp`** is an MCP server over stdio with the tools `elabrava_open`, `elabrava_send`, `elabrava_keys`, `elabrava_screen`, `elabrava_wait`, `elabrava_list` and `elabrava_close`. It speaks MCP 2026-07-28 (`server/discover`) and the older versions with `initialize`. `elabrava_open` starts the app when it does not run.
 
 To add it to Claude Code, run this once, with the path of your copy of the app:

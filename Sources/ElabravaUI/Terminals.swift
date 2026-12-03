@@ -39,12 +39,14 @@ final class Terminals {
     private var lastID = 0
 
     /// A new terminal, as a new tab beside `front` or, when nil, in a new
-    /// window; its tab id. The caller shows it.
+    /// window; its tab id. The caller shows it. `make` makes a window other
+    /// than `makeWindow`'s, such as the quick terminal's panel.
     @discardableResult
-    func open(command: String? = nil, directory: String? = nil, beside front: NSWindow? = nil) -> (
-        id: Int, window: NSWindow, view: TerminalView
-    )? {
-        guard let makeWindow else { return nil }
+    func open(
+        command: String? = nil, directory: String? = nil, beside front: NSWindow? = nil,
+        make: ((Int, String?, String?) -> (NSWindow, TerminalView))? = nil
+    ) -> (id: Int, window: NSWindow, view: TerminalView)? {
+        guard let makeWindow = make ?? makeWindow else { return nil }
         lastID += 1
         let id = lastID
         let (window, view) = makeWindow(id, command, directory)
@@ -66,9 +68,10 @@ final class Terminals {
     }
 
     /// The terminal window in front: the key window, else the main window,
-    /// else the frontmost one on the screen.
+    /// else the frontmost one on the screen. Never the quick terminal's
+    /// panel, which takes no tabs.
     var frontWindow: NSWindow? {
-        let ours = Set(entries.values.map { ObjectIdentifier($0.window) })
+        let ours = Set(entries.values.filter { $0.window is TerminalWindow }.map { ObjectIdentifier($0.window) })
         let candidates = [NSApp.keyWindow, NSApp.mainWindow].compactMap(\.self) + NSApp.orderedWindows
         return candidates.first { ours.contains(ObjectIdentifier($0)) && $0.isVisible }
             ?? candidates.first { ours.contains(ObjectIdentifier($0)) }

@@ -11,6 +11,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private var snapshotSignal: DispatchSourceSignal?
     private let terminals = Terminals()
     private var control: ControlServer?
+    private var quick: QuickTerminalController?
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -57,7 +58,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
 
         if settings.agentSocket { listen(environment: environment) }
-        terminals.makeWindow = { [notifier, control, folderGuard] tab, command, directory in
+        let makeView = { [notifier, control, folderGuard] (tab: Int, command: String?, directory: String?) in
             var environment = environment
             if let control {
                 environment["ELABRAVA_SOCKET"] = control.path
@@ -67,6 +68,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             view.onNotification = { [notifier] title, body in
                 if settings.desktopNotifications { notifier.show(title: title, body: body) }
             }
+            view.onDenial = { [weak view] in folderGuard.check(from: view?.window) }
+            return view
+        }
+        terminals.makeWindow = { tab, command, directory in
+            let view = makeView(tab, command, directory)
             let window = TerminalWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -80,13 +86,13 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.contentView = view
             window.center()
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
-            view.onDenial = { [weak window] in folderGuard.check(from: window) }
             view.onTitle = { [weak window] in window?.title = Tabs.title($0) }
             // The last tab of the last window to close quits the app.
             view.onExit = { [weak window] in window?.close() }
             window.makeFirstResponder(view)
             return (window, view)
         }
+        startQuickTerminal(settings, makeView: { makeView($0, nil, nil) })
         guard let (_, window, _) = terminals.open() else { return }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -113,10 +119,31 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
     }
 
-    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// With the quick terminal on, the app keeps running for its hotkey.
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        quick?.options.enabled != true
+    }
+
+    /// A click on the Dock icon with no window open opens one.
+    public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if terminals.frontWindow == nil { newWindow(sender) }
+        return true
+    }
 
     public func applicationWillTerminate(_ notification: Notification) {
         control?.stop()
+        quick?.stop()
+    }
+
+    /// The quick terminal: its hotkey when it is on, and the control
+    /// socket's `quick` either way, so an agent can ask for its status.
+    private func startQuickTerminal(_ settings: Settings, makeView: @escaping (Int) -> TerminalView) {
+        let quick = QuickTerminalController(
+            options: settings.quickTerminal, terminals: terminals, background: NSColor(settings.background),
+            appearance: NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua), makeView: makeView)
+        quick.start()
+        terminals.onQuick = { [weak quick] in quick?.handle($0) ?? .failure(Control.Failure(.badRequest, "No quick terminal.")) }
+        self.quick = quick
     }
 
     /// ⌘T: a new tab with the shell in the home folder, beside the tab in front.
