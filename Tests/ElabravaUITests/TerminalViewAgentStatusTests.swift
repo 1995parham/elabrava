@@ -46,8 +46,12 @@ import Testing
         let (view, titles, _) = view()
         view.terminal.write("\u{1b}]2;agent\u{07}" + osc("state=done") + "\u{1b}]133;A\u{07}")
         #expect(titles().last == "✓ agent")
+        // Showing the tab prints nothing, but `ctl wait status=` looks again.
+        var changes = 0
+        view.onChange = { changes += 1 }
         view.agentStatusShown()
         #expect(titles().last == "agent")
+        #expect(changes == 1)
     }
 
     @Test func theSettingsTurnItOffAndQuiet() {
@@ -60,8 +64,11 @@ import Testing
         #expect(notices().isEmpty)
         var off = quiet
         off.agentStatus.enabled = false
+        var changes = 0
+        view.onChange = { changes += 1 }
         view.apply(off)
         #expect(view.status.agent.current == nil)
+        #expect(changes == 1)
         view.terminal.write(osc("state=working"))
         #expect(view.status.agent.current == nil)
     }

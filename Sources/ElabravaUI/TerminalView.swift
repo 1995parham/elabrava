@@ -8,7 +8,8 @@ public final class TerminalView: NSView {
     var onTitle: ((String) -> Void)?
     var onNotification: ((String, String) -> Void)?
     var onExit: (() -> Void)?
-    /// After the program's output reached the screen.
+    /// After the program's output reached the screen, or its status
+    /// (OSC 7501) changed.
     var onChange: (() -> Void)?
     /// For the tests: draws the cursor as in the key window, which a view
     /// with no window is not.

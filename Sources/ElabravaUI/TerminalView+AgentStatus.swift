@@ -57,5 +57,8 @@ extension TerminalView {
             ) { [weak self] _ in MainActor.assumeIsolated { self?.agentStatusShown() } }
         }
         status.onChange?()
+        // For `ctl wait status=`: showing the tab or a reload changes the
+        // status with no output.
+        onChange?()
     }
 }
