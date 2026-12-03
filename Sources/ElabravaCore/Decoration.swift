@@ -13,17 +13,21 @@ public enum Decoration {
         public var underline: Double
         /// From the baseline up to the middle of the strikethrough.
         public var strikethrough: Double
+        /// From the baseline up to the bottom of the overline.
+        public var overline: Double
         /// The width of each line.
         public var thickness: Double
 
         public init(
-            width: Double, height: Double, baseline: Double, underline: Double, strikethrough: Double, thickness: Double
+            width: Double, height: Double, baseline: Double, underline: Double, strikethrough: Double, overline: Double,
+            thickness: Double
         ) {
             self.width = width
             self.height = height
             self.baseline = baseline
             self.underline = underline
             self.strikethrough = strikethrough
+            self.overline = overline
             self.thickness = thickness
         }
     }
@@ -93,9 +97,12 @@ public enum Decoration {
         return .fill(Rect(x: 0, y: top, width: metrics.width, height: thick), opacity: 1)
     }
 
-    /// The overline, at the top of the cell.
+    /// The overline, just above the capital letters; at the top of the
+    /// cell it would look like the underline of the row above.
     public static func overline(_ metrics: Metrics) -> Piece {
-        .fill(Rect(x: 0, y: 0, width: metrics.width, height: max(1, metrics.thickness.rounded())), opacity: 1)
+        let thick = max(1, metrics.thickness.rounded())
+        let top = max(0, (metrics.baseline - metrics.overline - thick).rounded())
+        return .fill(Rect(x: 0, y: top, width: metrics.width, height: thick), opacity: 1)
     }
 
     /// Every line of a cell, in the order to draw them, with the colour each

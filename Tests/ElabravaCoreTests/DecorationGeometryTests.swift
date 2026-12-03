@@ -3,7 +3,8 @@ import Testing
 @testable import ElabravaCore
 
 @Suite struct DecorationGeometryTests {
-    let metrics = Decoration.Metrics(width: 16, height: 34, baseline: 26, underline: 2, strikethrough: 6, thickness: 2)
+    let metrics = Decoration.Metrics(
+        width: 16, height: 34, baseline: 26, underline: 2, strikethrough: 6, overline: 22, thickness: 2)
 
     private func rects(_ pieces: [Decoration.Piece]) -> [BoxDrawing.Rect] {
         pieces.compactMap { if case .fill(let rect, _) = $0 { rect } else { nil } }
@@ -45,7 +46,11 @@ import Testing
 
     @Test func strikethroughAndOverline() {
         #expect(Decoration.strikethrough(metrics) == .fill(.init(x: 0, y: 19, width: 16, height: 2), opacity: 1))
-        #expect(Decoration.overline(metrics) == .fill(.init(x: 0, y: 0, width: 16, height: 2), opacity: 1))
+        #expect(Decoration.overline(metrics) == .fill(.init(x: 0, y: 2, width: 16, height: 2), opacity: 1))
+        // A font that reaches the cell's top keeps its overline inside.
+        var tall = metrics
+        tall.overline = 30
+        #expect(Decoration.overline(tall) == .fill(.init(x: 0, y: 0, width: 16, height: 2), opacity: 1))
     }
 
     @Test func aCellGivesItsLinesWithTheirColours() {
