@@ -24,6 +24,16 @@ lint:
 format:
     swift format --in-place --recursive Package.swift Sources Tests
 
+# Support/AppIcon.icns from Support/Logo/elabrava.svg, through build/AppIcon.iconset
+icon:
+    rm -rf build/AppIcon.iconset
+    mkdir -p build/AppIcon.iconset
+    for size in 16 32 128 256 512; do \
+        rsvg-convert -w $size -h $size Support/Logo/elabrava.svg -o build/AppIcon.iconset/icon_${size}x${size}.png; \
+        rsvg-convert -w $((size * 2)) -h $((size * 2)) Support/Logo/elabrava.svg -o build/AppIcon.iconset/icon_${size}x${size}@2x.png; \
+    done
+    iconutil -c icns -o Support/AppIcon.icns build/AppIcon.iconset
+
 # build/Elabrava.app, signed ad hoc
 app: vt
     swift build -c release --arch arm64
@@ -34,6 +44,7 @@ app: vt
     cp -R "$(swift build -c release --arch arm64 --show-bin-path)/Elabrava_ElabravaUI.bundle" {{ APP }}/Contents/Resources/
     # The bundle keeps them in `Contents/Resources/Fonts` with the command line tools and in `Fonts` with Xcode's SwiftPM.
     test -n "$(find {{ APP }}/Contents/Resources/Elabrava_ElabravaUI.bundle -path '*/Fonts/JetBrainsMono-Regular.ttf')"
+    cp Support/AppIcon.icns {{ APP }}/Contents/Resources/
     sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
     codesign --force --sign - {{ APP }}
     @echo "{{ APP }} {{ VERSION }}"

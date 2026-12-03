@@ -8,6 +8,8 @@
     <string>Elabrava</string>
     <key>CFBundleIdentifier</key>
     <string>me.parham1995.elabrava</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleExecutable</key>
     <string>Elabrava</string>
     <key>CFBundlePackageType</key>
