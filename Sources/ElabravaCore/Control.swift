@@ -30,12 +30,14 @@ public enum Control {
         case links(tab: Int)
         /// Reads the config file again and applies it to every window.
         case reload
+        /// One step of the tab's font size, as ⌘+, ⌘− and ⌘0 take.
+        case zoom(tab: Int, step: FontZoom.Step)
 
         public var tab: Int? {
             switch self {
             case .list, .open, .reload: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
-                .search(let tab, _, _), .links(let tab):
+                .search(let tab, _, _), .links(let tab), .zoom(let tab, _):
                 tab
             }
         }
@@ -164,25 +166,19 @@ public enum Control {
             return .search(tab: try tab(), text: text, show: show)
         case "links":
             return .links(tab: try tab())
-        case "search":
-            guard let text = try string("text"), !text.isEmpty else { throw Failure(.badRequest, "`search` needs `text`.") }
-            var show = false
-            switch params["show"] {
-            case nil, .null?: break
-            case .bool(let flag)?: show = flag
-            default: throw Failure(.badRequest, "`show` is true or false.")
-            }
-            return .search(tab: try tab(), text: text, show: show)
-        case "links":
-            return .links(tab: try tab())
         case "reload":
             return .reload
+        case "zoom":
+            guard let step = try string("step").flatMap(FontZoom.Step.init(rawValue:)) else {
+                throw Failure(.badRequest, "`step` is \"in\", \"out\" or \"reset\".")
+            }
+            return .zoom(tab: try tab(), step: step)
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
     }
 
-    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload"]
+    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom"]
 
     static var keyNames: String {
         "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")

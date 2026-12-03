@@ -174,13 +174,15 @@ extension TerminalView: NSMenuItemValidation {
 
     // MARK: Drawing
 
-    /// The selection's colour over the selected cells of a row, under the text.
-    func fillSelection(_ columns: ClosedRange<Int>, top: CGFloat, left: CGFloat) {
+    /// The selection's colour over the selected cells of a row, under the
+    /// text, on the screen's `background` at full alpha.
+    func fillSelection(_ columns: ClosedRange<Int>, top: CGFloat, left: CGFloat, on background: RGB) {
         NSColor(settings.selection.color).withAlphaComponent(CGFloat(settings.selection.alpha) / 255).setFill()
-        CGRect(
+        let place = CGRect(
             x: left + CGFloat(columns.lowerBound) * cell.width, y: top, width: CGFloat(columns.count) * cell.width,
-            height: cell.height
-        ).fill(using: .sourceOver)
+            height: cell.height)
+        place.fill(using: .sourceOver)
+        coverBackground(place, with: background)
     }
 
     // MARK: Helpers

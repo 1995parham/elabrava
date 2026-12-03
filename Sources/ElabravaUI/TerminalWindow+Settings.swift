@@ -6,7 +6,8 @@ extension TerminalWindow {
     /// and the tab bar follow the theme's background (`RGB.isDark`), so they
     /// stay dark on Costa Brava Night in the light macOS appearance too.
     func apply(_ settings: Settings) {
-        backgroundColor = NSColor(settings.background)
+        // A translucent window keeps a clear background: the view paints it.
+        backgroundColor = isOpaque ? NSColor(settings.background) : .clear
         appearance = NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua)
     }
 

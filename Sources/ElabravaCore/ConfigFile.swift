@@ -264,6 +264,11 @@ public struct ConfigFile: Sendable, Equatable {
         [window]
         # The space between the window's edge and the text, in points.
         padding = 12
+        # How much the background covers, from 0.0 (none) to 1.0 (all). The
+        # text, the cursor and the selection always cover all.
+        opacity = 1.0
+        # Blur what is under the window, when opacity is below 1.0.
+        blur = false
 
         [terminal]
         # The lines of output a terminal keeps above the screen, for the

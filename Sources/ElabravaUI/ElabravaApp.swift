@@ -68,7 +68,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.titlebarAppearsTransparent = true
             window.title = "Elabrava"
             window.apply(settings)
-            window.contentView = view
+            window.setTerminal(view, settings: settings)
             window.center()
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
             view.onDenial = { [weak window] in folderGuard.check(from: window) }
@@ -207,6 +207,15 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: "Find…", action: #selector(TerminalView.showFindBar(_:)), keyEquivalent: "f")
         edit.addItem(withTitle: "Find Next", action: #selector(TerminalView.findNext(_:)), keyEquivalent: "g")
         edit.addItem(withTitle: "Find Previous", action: #selector(TerminalView.findPrevious(_:)), keyEquivalent: "G")
+        let view = NSMenu(title: "View")
+        view.addItem(withTitle: "Bigger", action: #selector(TerminalView.increaseFontSize(_:)), keyEquivalent: "+")
+        // ⌘= is ⌘+ without Shift, as in Safari and Terminal.
+        let bigger = view.addItem(
+            withTitle: "Bigger", action: #selector(TerminalView.increaseFontSize(_:)), keyEquivalent: "=")
+        bigger.isHidden = true
+        bigger.allowsKeyEquivalentWhenHidden = true
+        view.addItem(withTitle: "Smaller", action: #selector(TerminalView.decreaseFontSize(_:)), keyEquivalent: "-")
+        view.addItem(withTitle: "Actual Size", action: #selector(TerminalView.resetFontSize(_:)), keyEquivalent: "0")
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         // ⌘1 to ⌘9: hidden items, as in Terminal, whose keys still work.
@@ -220,7 +229,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
         window.addItem(withTitle: "Show Previous Tab", action: #selector(NSWindow.selectPreviousTab(_:)), keyEquivalent: "{")
         window.addItem(withTitle: "Show Next Tab", action: #selector(NSWindow.selectNextTab(_:)), keyEquivalent: "}")
-        for submenu in [app, shell, edit, window] {
+        for submenu in [app, shell, edit, view, window] {
             let item = NSMenuItem()
             item.submenu = submenu
             main.addItem(item)

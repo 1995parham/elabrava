@@ -1,0 +1,50 @@
+import AppKit
+import ElabravaCore
+import Testing
+
+@testable import ElabravaUI
+
+/// The font size steps, with no window and no shell: the grid is read from
+/// the terminal.
+@MainActor @Suite struct TerminalViewZoomTests {
+    init() { TerminalFonts.register() }
+
+    private func view(_ settings: Settings = .standard) -> TerminalView {
+        let view = TerminalView(settings: settings, environment: [:])
+        view.setFrameSize(NSSize(width: 640, height: 400))
+        return view
+    }
+
+    @Test func aBiggerFontKeepsTheFrameAndFitsFewerCells() {
+        let view = view()
+        let (columns, rows, cell) = (view.columns, view.rows, view.cell)
+        view.zoom(.larger)
+        #expect(view.fontSize == Settings.standard.fontSize + 1)
+        #expect(view.frame.size == NSSize(width: 640, height: 400))
+        #expect(view.cell.width >= cell.width && view.cell.height > cell.height)
+        #expect(view.rows < rows && view.columns <= columns)
+        #expect(view.terminal.cellHeight == Int(view.cell.height))
+        for _ in 0..<4 { view.zoom(.larger) }
+        #expect(view.columns < columns)
+    }
+
+    @Test func smallerAndResetGoBack() {
+        let view = view()
+        let (columns, rows) = (view.columns, view.rows)
+        view.zoom(.smaller)
+        #expect(view.fontSize == Settings.standard.fontSize - 1)
+        #expect(view.rows > rows)
+        view.zoom(.reset)
+        #expect(view.fontSize == Settings.standard.fontSize)
+        #expect(view.columns == columns && view.rows == rows)
+    }
+
+    @Test func theSizeStopsAtTheEndsOfTheRange() {
+        let view = view()
+        for _ in 0..<40 { view.zoom(.larger) }
+        #expect(view.fontSize == 72)
+        #expect(view.columns >= 2 && view.rows >= 1)
+        for _ in 0..<60 { view.zoom(.smaller) }
+        #expect(view.fontSize == 6)
+    }
+}

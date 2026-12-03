@@ -146,6 +146,10 @@ final class Terminals {
             case .refused(let problem, _): fail(.badConfig, problem)
             case nil: fail(.badRequest, "Elabrava cannot read its config now.")
             }
+        case .zoom(let tab, let step):
+            let view = entries[tab]!.view
+            view.zoom(step)
+            answer(["tab": info(tab), "font_size": .double(view.fontSize)])
         }
     }
 

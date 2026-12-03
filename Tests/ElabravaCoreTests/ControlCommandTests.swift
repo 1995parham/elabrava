@@ -19,6 +19,7 @@ import Testing
         #expect(request(["keys", "tab=1", #"keys=["up"]"#])?["params"] == ["tab": 1, "keys": ["up"]])
         #expect(request(["screen", #"{"tab":3}"#])?["params"] == ["tab": 3])
         #expect(request(["wait", "tab=1", "text=42"])?["params"] == ["tab": 1, "text": "42"])
+        #expect(request(["zoom", "step=in"], ["ELABRAVA_TAB": "2"])?["params"] == ["tab": 2, "step": "in"])
     }
 
     @Test func theTabComesFromTheShellWhenItIsNotGiven() {

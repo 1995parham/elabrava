@@ -23,8 +23,11 @@ public final class TerminalView: NSView {
     private let directory: String?
     let terminal: Terminal
     var pty: Pty?
+    /// The faces and the cell change with the font size (`TerminalView+Zoom`).
     var fonts: TerminalFonts
     var cell: CGSize
+    /// The size of the text now: the config's, until ⌘+, ⌘− or `zoom`.
+    var fontSize: Double
     /// The text an input method or a dead key composes, not yet typed.
     var markedText = NSMutableAttributedString()
     /// While `keyDown` runs `interpretKeyEvents`: the text it typed.
@@ -51,6 +54,7 @@ public final class TerminalView: NSView {
         self.environment = environment
         self.command = command
         self.directory = directory
+        fontSize = settings.fontSize
         fonts = TerminalFonts(family: settings.fontFamily, size: CGFloat(settings.fontSize))
         cell = fonts.cell
         terminal = Terminal(columns: 80, rows: 24, settings: settings)
@@ -128,7 +132,9 @@ public final class TerminalView: NSView {
 
     public override func draw(_ dirtyRect: NSRect) {
         let screen = terminal.screen()
-        NSColor(screen.background).setFill()
+        // Only the default background is translucent (`[window] opacity`);
+        // the selection and the cursor cover it (`coverBackground`).
+        NSColor(screen.background).withAlphaComponent(CGFloat(settings.opacity)).setFill()
         bounds.fill()
         let origin = gridOrigin
         let found = findBar?.search.highlights() ?? []
@@ -142,7 +148,9 @@ public final class TerminalView: NSView {
             }
             let runs = Bidi.runs(row.map(\.text))
             if y < screen.selected.count, let columns = screen.selected[y] {
-                for part in Bidi.visualColumns(columns, in: runs) { fillSelection(part, top: top, left: origin.x) }
+                for part in Bidi.visualColumns(columns, in: runs) {
+                    fillSelection(part, top: top, left: origin.x, on: screen.background)
+                }
             }
             if y < found.count { fillMatches(found[y], runs: runs, top: top, left: origin.x) }
             for run in runs {
@@ -183,6 +191,7 @@ public final class TerminalView: NSView {
                 width: cell.width, height: cell.height)
             NSColor(settings.cursor).withAlphaComponent(0.75).setFill()
             place.fill()
+            coverBackground(place, with: screen.background)
             drawUnderCursor(row, column: cursor.column, in: place, left: origin.x, on: screen.background)
         }
         if let shown = screen.cursorPlace { drawMarkedText(at: origin, column: shown.column, row: shown.row) }
