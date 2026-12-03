@@ -135,6 +135,9 @@ extension Terminal {
         defer { ghostty_formatter_free(formatter) }
         var on = true
         ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &on)
+        // Trim is on by default: a query that ends in a space would not match.
+        var off = false
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &off)
         ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection)
         var bytes: UnsafeMutablePointer<UInt8>?
         var length = 0

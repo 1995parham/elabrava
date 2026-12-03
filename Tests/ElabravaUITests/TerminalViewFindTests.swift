@@ -63,8 +63,12 @@ import Testing
         view.findNext(nil)
         #expect(bar.count.stringValue == "1 of 11")
         #expect(!bar.perform(#selector(NSResponder.moveLeft(_:)), shift: false))
+        let next = NSMenuItem(title: "Find Next", action: #selector(TerminalView.findNext(_:)), keyEquivalent: "g")
+        #expect(view.validateMenuItem(next))
         #expect(bar.perform(#selector(NSResponder.cancelOperation(_:)), shift: false))
         #expect(view.findBar == nil)
+        // With the bar closed, ⌘G has nothing to move.
+        #expect(!view.validateMenuItem(next))
     }
 
     @Test func theBarSitsAtTheTopRight() {

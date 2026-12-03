@@ -72,6 +72,8 @@ import Testing
         #expect(terminal.search("error").count == 3)
         #expect(terminal.search("Error") == [SearchMatch(start: at(0, 0), end: at(4, 0))])
         #expect(terminal.search("ERROR") == [SearchMatch(start: at(12, 0), end: at(16, 0))])
+        // A space at the end is part of the text, not trimmed away.
+        #expect(terminal.search("Error ") == [SearchMatch(start: at(0, 0), end: at(5, 0))])
     }
 
     @Test func aMatchGoesOnAcrossARowThatWrapped() {
