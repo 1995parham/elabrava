@@ -11,6 +11,16 @@ import Testing
     /// The columns of the view's pixels, in points from the grid's left
     /// edge, that differ from the background after `text` is written.
     private func inked(_ text: String) -> (columns: ClosedRange<Double>?, cell: Double) {
+        let (box, cell) = ink(text) { color, background in
+            abs(color.redComponent - background.redComponent) + abs(color.greenComponent - background.greenComponent)
+                + abs(color.blueComponent - background.blueComponent) > 0.3
+        }
+        return (box.map { $0.minX...$0.maxX }, cell.width)
+    }
+
+    /// The box of the view's pixels that `matches` picks after `text` is
+    /// written, in points from the grid's top left, and the cell's size.
+    private func ink(_ text: String, matches: (NSColor, NSColor) -> Bool) -> (box: CGRect?, cell: CGSize) {
         let view = TerminalView(settings: .standard, environment: [:])
         let padding = CGFloat(Settings.standard.padding)
         view.setFrameSize(NSSize(width: 10 * view.cell.width + 2 * padding, height: 2 * view.cell.height + 2 * padding))
@@ -19,24 +29,24 @@ import Testing
         view.cacheDisplay(in: view.bounds, to: rep)
         let background = rep.colorAt(x: 0, y: 0)!
         let scale = Double(rep.pixelsWide) / Double(view.bounds.width)
-        var first: Int?
-        var last: Int?
+        var xs: ClosedRange<Int>?
+        var ys: ClosedRange<Int>?
         for x in 0..<rep.pixelsWide {
-            for y in 0..<rep.pixelsHigh {
-                let color = rep.colorAt(x: x, y: y)!
-                let difference =
-                    abs(color.redComponent - background.redComponent) + abs(color.greenComponent - background.greenComponent)
-                    + abs(color.blueComponent - background.blueComponent)
-                if difference > 0.3 {
-                    first = first ?? x
-                    last = x
-                    break
-                }
+            for y in 0..<rep.pixelsHigh where matches(rep.colorAt(x: x, y: y)!, background) {
+                xs = min(xs?.lowerBound ?? x, x)...max(xs?.upperBound ?? x, x)
+                ys = min(ys?.lowerBound ?? y, y)...max(ys?.upperBound ?? y, y)
             }
         }
-        guard let first, let last else { return (nil, Double(view.cell.width)) }
-        let left = Double(padding)
-        return ((Double(first) / scale - left)...(Double(last + 1) / scale - left), Double(view.cell.width))
+        guard let xs, let ys else { return (nil, view.cell) }
+        let box = CGRect(
+            x: Double(xs.lowerBound) / scale - Double(padding), y: Double(ys.lowerBound) / scale - Double(padding),
+            width: Double(xs.count) / scale, height: Double(ys.count) / scale)
+        return (box, view.cell)
+    }
+
+    /// The pixels of the red that SGR 31 gives.
+    private func isRed(_ color: NSColor, _: NSColor) -> Bool {
+        color.redComponent - max(color.greenComponent, color.blueComponent) > 0.3
     }
 
     @Test func anIconStaysInItsCell() {
@@ -51,5 +61,18 @@ import Testing
         let (columns, cell) = inked("\u{F0004}")
         let ink = try! #require(columns)
         #expect(ink.lowerBound >= -0.5 && ink.upperBound <= cell + 0.5, "\(ink) for a cell of \(cell)")
+    }
+
+    @Test func anIconInPersianTextIsFittedToItsCell() {
+        // "سل <icon> م": the run spans six cells and the icon, in column 3,
+        // shows at column 2. It is fitted and placed as it is alone.
+        let red = "\u{1B}[31m\u{F121}\u{1B}[0m"
+        let (inRun, cell) = ink("سل \(red) م", matches: isRed)
+        let (alone, _) = ink(red, matches: isRed)
+        let icon = try! #require(inRun)
+        let reference = try! #require(alone)
+        #expect(icon.minX >= 2 * cell.width - 0.5 && icon.maxX <= 3 * cell.width + 0.5, "\(icon) for a cell of \(cell)")
+        #expect(abs(icon.width - reference.width) < 0.5, "\(icon) against \(reference)")
+        #expect(abs(icon.minY - reference.minY) < 0.5 && abs(icon.maxY - reference.maxY) < 0.5, "\(icon) against \(reference)")
     }
 }

@@ -56,6 +56,16 @@ public enum Bidi {
         return run.columns.lowerBound + run.columns.upperBound - 1 - column
     }
 
+    /// The leftmost column that a cell `width` columns wide (two for a
+    /// wide character) shows at. Inside a right-to-left run its last
+    /// column is mirrored to the left; outside one it is the cell's own.
+    /// The view draws an icon in a right-to-left run there, on its own, so
+    /// that it is fitted to its cells as it is outside a run.
+    public static func visualStart(_ column: Int, width: Int, in runs: [Run]) -> Int {
+        guard runs.contains(where: { $0.rightToLeft && $0.columns.contains(column) }) else { return column }
+        return visualColumn(column + max(width, 1) - 1, in: runs)
+    }
+
     /// A place on the screen in cells, with the fraction, as a place in the
     /// program's columns: mirrored inside a right-to-left run, so a click
     /// on a Persian word reaches the cells of that word.

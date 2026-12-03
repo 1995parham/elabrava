@@ -126,12 +126,18 @@ public final class TerminalView: NSView {
             for run in runs {
                 if run.rightToLeft {
                     // One line, so the letters join and the words read from
-                    // the right; its right edge is the run's last column.
+                    // the right; its right edge is the run's last column. An
+                    // icon keeps a space of one cell in the line and is drawn
+                    // after it, on its own, fitted to its cells.
                     let text = NSMutableAttributedString()
-                    for item in row[run.columns] {
+                    var icons: [Int] = []
+                    for x in run.columns {
+                        let item = row[x]
+                        let alone = fonts.drawsSymbol(item.text)
+                        if alone { icons.append(x) }
                         text.append(
                             NSAttributedString(
-                                string: item.text.isEmpty ? " " : item.text,
+                                string: alone || item.text.isEmpty ? " " : item.text,
                                 attributes: attributes(item, color: glyphColor(item, on: screen.background))))
                     }
                     let width = text.size().width
@@ -146,6 +152,13 @@ public final class TerminalView: NSView {
                         context.restoreGState()
                     } else {
                         text.draw(at: CGPoint(x: left + CGFloat(run.columns.count) * cell.width - width, y: top))
+                    }
+                    for x in icons {
+                        let item = row[x]
+                        let column = Bidi.visualStart(x, width: item.wide ? 2 : 1, in: runs)
+                        let place = CGRect(
+                            x: origin.x + CGFloat(column) * cell.width, y: top, width: cell.width, height: cell.height)
+                        drawGlyph(item, in: place, color: glyphColor(item, on: screen.background))
                     }
                 } else {
                     for x in run.columns where !row[x].text.isEmpty {
@@ -189,8 +202,8 @@ public final class TerminalView: NSView {
         return attributes
     }
 
-    /// Draws the grapheme of a cell outside a right-to-left run at the
-    /// cell's top left. An icon of the symbols font is fitted to its cells (`Typeface.symbolPlace`):
+    /// Draws the grapheme of a cell at the cell's top left: a cell outside
+    /// a right-to-left run, or an icon inside one, at the column it shows at. An icon of the symbols font is fitted to its cells (`Typeface.symbolPlace`):
     /// the font's cascade shrinks it on macOS 27, and the scale here does
     /// where the cascade's matrix is ignored (macOS 26).
     func drawGlyph(_ item: ElabravaCore.Cell, in place: CGRect, color: NSColor) {
