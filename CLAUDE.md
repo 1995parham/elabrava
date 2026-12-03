@@ -25,8 +25,8 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
-Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt (its scrolling and selection in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes
-Sources/ElabravaUI/    AppKit: the app delegate, the terminal window (a native tab), the terminal view, the fonts, the notifier
+Sources/ElabravaCore/  no AppKit: the config file, the settings, the themes, the config's reload and watch, the Terminal over libghostty-vt (its scrolling and selection in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes
+Sources/ElabravaUI/    AppKit: the app delegate, the live config (LiveConfig), the terminal window (a native tab), the terminal view, the fonts, the notifier
 Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
 Tests/ElabravaCoreTests/  swift-testing
@@ -91,6 +91,13 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **⌘⇧] and ⌘⇧[ are the `selectNextTab:` and `selectPreviousTab:` actions,** which `TerminalWindow` overrides with the places from the core's `Tabs`; with these selectors AppKit adds no second pair of items to the Window menu. ⌘1 to ⌘9 are hidden menu items with `allowsKeyEquivalentWhenHidden`; ⌘9 is the last tab.
 - **The window's appearance follows the background** (`RGB.isDark`), so the title bar and the tab bar stay dark on Costa Brava in the light macOS appearance too.
 
+## Live config and themes
+
+- **`ConfigState`** (core) holds the settings from the file. At launch a key that is not valid takes its default; a later change with an unreadable line (`ConfigFile.unreadable`) or a key that is not valid is refused whole, so a half-saved file never reaches the windows, and the same problem is said once (`again` says it anyway, for the menu and `reload`).
+- **`ConfigWatch`** (core) watches the file's folder, the folder of the link's target and the file itself with `DispatchSource` file-system sources, opens them again after each change (an editor's rename leaves the old descriptor on a dead file), and calls back 200 ms after the last event, only when the bytes changed. A folder that is not there yet is watched through the nearest one above it.
+- **`Theme`** (core) holds Costa Brava Night (the colours from before, exactly) and Day; `Settings` keeps both (`darkTheme`, `lightTheme`, with `[theme]` then `[theme.dark]` or `[theme.light]` over them) and `theme`, the one that shows. `Settings(config:)` shows the dark one; `appearance(systemIsDark:)` picks by `[theme] mode`. `ThemeTests` hold Day's contrast (WCAG 2).
+- **`LiveConfig`** (UI) joins them with `NSApp.effectiveAppearance` (KVO) and calls `onChange` with the new settings; the app delegate then calls `TerminalWindow.apply` and `TerminalView.apply` (`+Settings.swift`) on every tab. `Terminal.apply(_ theme:)` sets the default colours and reads `COLOR_PALETTE_DEFAULT`, so a colour a program set stays.
+
 ## Agent control
 
 - **The socket** (`ControlSocket`, core) speaks JSON Lines: one request per line (`{"id":1,"method":"send","params":{"tab":1,"text":"ls\r"}}`), one answer per line with the same `id`, either `result` or `error` with a fixed `code` (`no_such_tab`, `bad_request`, `timeout`). The methods and their parameters are in `Control.swift`; the key names in `Key.swift` (`KeyChord`: `shift+f5`, `ctrl+c`, `alt+b`), which go through the same key encoder as the keyboard, with Alt always as Meta.
@@ -130,4 +137,5 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - The macOS permission prompts that the usage descriptions in `Info.plist` allow.
 - The block cursor in the built app: it is drawn only in the key window, and agents must not bring the window to the front, so `TerminalViewCursorTests` draws it into a bitmap with `drawsCursor` set.
 - The mouse and the wheel in the built app with real events, mouse motion with no button for any-event tracking (mode 1003) included: the tests send made `NSEvent`s to the view, and a real run only shows that nothing arrives without input.
+- The theme following a change of the macOS appearance while the app runs: the tests call `appearance(systemIsDark:)` and `TerminalView.apply`, and a real run switched light and dark through `[theme] mode` in the file, but agents must not change the person's appearance.
 - Input methods that compose more than one character (Japanese, Chinese, Korean) in the window; dead keys are tried (Option-E then E gives é), and the encoder's modes are tried with `cat -v` and vim.
