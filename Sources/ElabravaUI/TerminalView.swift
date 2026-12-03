@@ -142,19 +142,18 @@ public final class TerminalView: NSView {
             drawLines(row, top: top, left: origin.x, on: screen.background)
         }
 
-        if let cursor = screen.cursor, drawsCursor || window?.isKeyWindow == true {
+        // Inside a right-to-left run the cursor shows on its cell's letter,
+        // which is mirrored: the block and the composed text both go there.
+        if let cursor = screen.cursor, let shown = screen.cursorPlace, drawsCursor || window?.isKeyWindow == true {
             let row = screen.rows.indices.contains(cursor.row) ? screen.rows[cursor.row] : []
-            // Inside a right-to-left run the block goes on the cell's letter,
-            // which shows mirrored.
-            let column = Bidi.visualColumn(cursor.column, in: Bidi.runs(row.map(\.text)))
             let place = CGRect(
-                x: origin.x + CGFloat(column) * cell.width, y: origin.y + CGFloat(cursor.row) * cell.height,
+                x: origin.x + CGFloat(shown.column) * cell.width, y: origin.y + CGFloat(shown.row) * cell.height,
                 width: cell.width, height: cell.height)
             NSColor(settings.cursor).withAlphaComponent(0.75).setFill()
             place.fill()
             drawUnderCursor(row, column: cursor.column, in: place, left: origin.x, on: screen.background)
         }
-        if let cursor = screen.cursor { drawMarkedText(at: origin, column: cursor.column, row: cursor.row) }
+        if let shown = screen.cursorPlace { drawMarkedText(at: origin, column: shown.column, row: shown.row) }
     }
 
     /// The top left of the grid: the padding, below the title bar.

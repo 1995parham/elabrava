@@ -81,6 +81,22 @@ import Testing
         #expect(pixels(withCursor, view, column: 6) == pixels(plain, view, column: 6))
     }
 
+    @Test func composedTextAndTheInputMethodWindowGoWhereTheCursorShows() {
+        // The cursor is on "ن" (column 6), which shows at column 2: a dead
+        // key's text and the input method's window go there too.
+        let view = view("سلام دنیا\u{1b}[3D")
+        let plain = picture(view, cursor: false, name: "rtl-marked-off")
+        view.setMarkedText(
+            "´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        let composing = picture(view, cursor: false, name: "rtl-marked-on")
+        #expect(pixels(composing, view, column: 2) != pixels(plain, view, column: 2))
+        #expect(pixels(composing, view, column: 6) == pixels(plain, view, column: 6))
+
+        let rect = view.firstRect(forCharacterRange: NSRange(location: 0, length: 1), actualRange: nil)
+        #expect(rect.minX == view.gridOrigin.x + 2 * view.cell.width)
+        #expect(rect.minY == view.gridOrigin.y)
+    }
+
     @Test func aLatinLetterUnderTheCursorStaysInItsColumn() throws {
         let view = view("hello\u{1b}[3D")
         let plain = picture(view, cursor: false, name: "ltr-cursor-off")
