@@ -8,10 +8,9 @@ public enum ColorScheme: Sendable, Equatable {
     case dark
 }
 
-extension ThemeMode {
-    /// The scheme of the theme that shows, with macOS in the dark
-    /// appearance or not.
-    public func colorScheme(systemIsDark: Bool) -> ColorScheme {
-        isDark(systemIsDark: systemIsDark) ? .dark : .light
-    }
+extension Theme {
+    /// Dark when the background is dark (`RGB.isDark`), the rule the
+    /// window's look follows too, so a `[theme.light]` with a dark
+    /// background is dark.
+    public var colorScheme: ColorScheme { background.isDark ? .dark : .light }
 }

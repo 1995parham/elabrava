@@ -15,12 +15,7 @@ extension Terminal {
         guard new != scheme else { return }
         scheme = new
         guard mode(2031), let report = Terminal.report(new) else { return }
-        if heldAnswer != nil {
-            // A clipboard read waits for the person: keep the order of the answers.
-            heldAnswer?.append(report)
-        } else {
-            onReply?(report)
-        }
+        onReply?(report)
     }
 
     /// The library asks for the scheme when a program sends `CSI ? 996 n`.
