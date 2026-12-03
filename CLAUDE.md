@@ -25,7 +25,7 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
-Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt, the Pty, the right-to-left runs
+Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt, the Pty, the right-to-left runs, the box drawing and text line shapes
 Sources/ElabravaUI/    AppKit: the app delegate, the window, the terminal view, the fonts, the notifier
 Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
@@ -46,12 +46,19 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **Zig's own xcframework step runs `xcodebuild`,** which the command line tools do not have. `scripts/vt.sh` builds the static library with `zig build -Demit-lib-vt` and writes the xcframework's `Info.plist` and `module.modulemap` itself. It is arm64 only.
 - **The library is not thread safe.** Use a `Terminal` from the main thread only. Its callbacks (`onReply`, `onTitle`, `onNotification`, `onBell`) run inside `write`.
 - **A sized struct needs its `size` set** before a `get` (`GhosttyRenderStateColors`, `GhosttyRenderStateCursor`). `GhosttyStyle` has no `size` field.
-- **The `GHOSTTY_STYLE_FLAG_*` macros do not reach Swift** (they are casts). `Terminal.cell` reads the bits directly: bold is bit 0, italic bit 1.
+- **The `GHOSTTY_STYLE_FLAG_*` macros do not reach Swift** (they are casts). `StyleFlag` in `Terminal.swift` names the bits of `style.h` (bold, italic, faint, blink, inverse, invisible, strikethrough, overline, then the underline style in bits 8 to 10); keep it equal to the header when the pin moves.
+- **The cell colours come as set, not swapped:** `FG_COLOR` and `BG_COLOR` ignore inverse, so `Cell.colors(on:)` swaps them, and a palette underline colour is looked up in `GhosttyRenderStateColors.palette`.
 - **A C callback is set with `unsafeBitCast(fn, to: UnsafeRawPointer.self)`**, and the `Terminal` reaches itself through `GHOSTTY_TERMINAL_OPT_USERDATA`.
 
 ## Right-to-left text
 
 `Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
+
+## Drawing the cells
+
+- **Box drawing, block elements and the Powerline triangles are drawn by the app,** not the font, so tmux borders and htop meters join between rows and columns. `BoxDrawing` (core) holds each character's shape as data (the arms of U+2500 to U+257F as a table of `.lhd` codes, the blocks in eighths) and lays it out in whole device pixels; its joins follow Ghostty's `box.zig`. `TerminalView+Decorations.swift` only fills and strokes the pieces, scaled by the window's `backingScaleFactor`.
+- **`Decoration` (core) lays out the underline styles, the strikethrough and the overline** in one cell, so that a curly underline keeps its wave over many cells. The overline sits just above the capital letters: at the top of the cell it looked like the underline of the row above.
+- **Faint is half opacity, blink is steady, invisible hides the glyph but not its lines.** Under a block cursor the glyph is drawn again in the cell's background colour, except in a right-to-left run, where one glyph alone would lose its joined shape.
 
 ## Fonts
 

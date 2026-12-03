@@ -20,8 +20,8 @@ public final class TerminalView: NSView {
     private let directory: String?
     private let terminal: Terminal
     private var pty: Pty?
-    private let fonts: TerminalFonts
-    private let cell: CGSize
+    let fonts: TerminalFonts
+    let cell: CGSize
     private var denials = DenialWatch()
 
     /// A terminal with the shell, or with `command` run by the shell
@@ -105,7 +105,7 @@ public final class TerminalView: NSView {
         for (y, row) in screen.rows.enumerated() {
             let top = origin.y + CGFloat(y) * cell.height
             for (x, item) in row.enumerated() {
-                guard let background = item.background else { continue }
+                guard let background = item.colors(on: screen.background).background else { continue }
                 NSColor(background).setFill()
                 CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height).fill()
             }
@@ -115,7 +115,9 @@ public final class TerminalView: NSView {
                     // the right; its right edge is the run's last column.
                     let text = NSMutableAttributedString()
                     for item in row[run.columns] {
-                        text.append(NSAttributedString(string: item.text.isEmpty ? " " : item.text, attributes: attributes(item)))
+                        text.append(
+                            NSAttributedString(
+                                string: item.text.isEmpty ? " " : item.text, attributes: attributes(item, on: screen.background)))
                     }
                     let width = text.size().width
                     let right = origin.x + CGFloat(run.columns.upperBound) * cell.width
@@ -123,19 +125,25 @@ public final class TerminalView: NSView {
                 } else {
                     for x in run.columns where !row[x].text.isEmpty {
                         let item = row[x]
-                        NSAttributedString(string: item.text, attributes: attributes(item))
-                            .draw(at: CGPoint(x: origin.x + CGFloat(x) * cell.width, y: top))
+                        let place = CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height)
+                        if drawBox(item, in: place, color: glyphColor(item, on: screen.background)) { continue }
+                        NSAttributedString(string: item.text, attributes: attributes(item, on: screen.background))
+                            .draw(at: place.origin)
                     }
                 }
             }
+            drawLines(row, top: top, left: origin.x, on: screen.background)
         }
 
         if let cursor = screen.cursor, window?.isKeyWindow == true {
-            NSColor(settings.cursor).withAlphaComponent(0.75).setFill()
-            CGRect(
+            let place = CGRect(
                 x: origin.x + CGFloat(cursor.column) * cell.width, y: origin.y + CGFloat(cursor.row) * cell.height,
-                width: cell.width, height: cell.height
-            ).fill()
+                width: cell.width, height: cell.height)
+            NSColor(settings.cursor).withAlphaComponent(0.75).setFill()
+            place.fill()
+            if screen.rows.indices.contains(cursor.row) {
+                drawUnderCursor(screen.rows[cursor.row], column: cursor.column, in: place, on: screen.background)
+            }
         }
     }
 
@@ -146,8 +154,8 @@ public final class TerminalView: NSView {
         try? picture.representation(using: .png, properties: [:])?.write(to: url)
     }
 
-    private func attributes(_ item: ElabravaCore.Cell) -> [NSAttributedString.Key: Any] {
-        [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: NSColor(item.foreground)]
+    private func attributes(_ item: ElabravaCore.Cell, on screen: RGB) -> [NSAttributedString.Key: Any] {
+        [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: glyphColor(item, on: screen)]
     }
 
     public override func becomeFirstResponder() -> Bool {
