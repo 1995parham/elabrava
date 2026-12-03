@@ -52,13 +52,13 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 ## Right-to-left text
 
-`Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
+`Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column. Persian digits are neutral, so a number inside Persian text stays in the Persian run. A character the app draws itself (box drawing, blocks, Powerline) counts as left to right: it ends a right-to-left run, so a tmux border between two Persian panes keeps its column and is not drawn by Core Text inside the Persian line. The program's grid never changes: only the drawing does.
 
 ## Drawing the cells
 
-- **Box drawing, block elements and the Powerline triangles are drawn by the app,** not the font, so tmux borders and htop meters join between rows and columns. `BoxDrawing` (core) holds each character's shape as data (the arms of U+2500 to U+257F as a table of `.lhd` codes, the blocks in eighths) and lays it out in whole device pixels; its joins follow Ghostty's `box.zig`. `TerminalView+Decorations.swift` only fills and strokes the pieces, scaled by the window's `backingScaleFactor`.
+- **Box drawing, block elements and the Powerline triangles are drawn by the app,** not the font, so tmux borders and htop meters join between rows and columns. `BoxDrawing` (core) holds each character's shape as data (the arms of U+2500 to U+257F as a table of `.lhd` codes, the blocks in eighths) and lays it out in whole device pixels; its joins follow Ghostty's `box.zig`. `TerminalView+Decorations.swift` only fills and strokes the pieces, scaled by the window's `backingScaleFactor`. The pieces overlap at the joins, so a translucent colour (faint) is applied once to all of them in one transparency layer; filled one by one, every join is darker. A slanted stroke (a curly underline, a chevron, a diagonal) goes on past the cell edge and the clip cuts it: its flat end would leave a notch at the edge.
 - **`Decoration` (core) lays out the underline styles, the strikethrough and the overline** in one cell, so that a curly underline keeps its wave over many cells. The overline sits just above the capital letters: at the top of the cell it looked like the underline of the row above.
-- **Faint is half opacity, blink is steady, invisible hides the glyph but not its lines.** Under a block cursor the glyph is drawn again in the cell's background colour, except in a right-to-left run, where one glyph alone would lose its joined shape.
+- **Faint is half opacity, blink is steady, invisible hides the glyph but not its lines.** Under a block cursor the glyph is drawn again in the cell's background colour, clipped to the cursor so that a wide character or an icon that overflows its cell keeps the rest, except in a right-to-left run, where one glyph alone would lose its joined shape.
 
 ## Fonts
 
