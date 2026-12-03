@@ -94,11 +94,13 @@ final class Terminals {
             {
                 return fail(.badRequest, "`directory` is not a folder: \(folder).")
             }
-            guard let opened = open(command: command, directory: folder, beside: frontWindow) else {
+            let front = frontWindow
+            guard let opened = open(command: command, directory: folder, beside: front) else {
                 return fail(.badRequest, "Elabrava cannot open a tab now.")
             }
-            opened.window.orderFront(nil)
-            opened.window.tabGroup?.selectedWindow = opened.window
+            // The new tab stays behind the person's tab, which keeps the
+            // keys; only a window of its own comes to the front.
+            if front == nil { opened.window.orderFront(nil) }
             answer(["tab": info(opened.id)])
         case .send(let tab, let text):
             entries[tab]!.view.send(text)
