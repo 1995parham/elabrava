@@ -10,6 +10,8 @@ import Testing
     }
 
     @Test func commandArrowsSelectTheTabBesideIt() {
+        // `menu()` sets the app's Window menu, so the app must be there.
+        _ = NSApplication.shared
         let items = Self.items(ElabravaApp.menu())
         for (arrow, action) in [
             (NSLeftArrowFunctionKey, #selector(NSWindow.selectPreviousTab(_:))),
