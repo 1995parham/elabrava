@@ -43,7 +43,7 @@ public enum Fuzzy {
         let m = needle.count
         let n = haystack.count
         guard m <= n else { return nil }
-        let bonus = (0..<n).map { bonus(at: $0, in: characters) }
+        let bonus = (0..<n).map { Self.bonus(at: $0, in: characters) }
 
         // score[i][j]: the best score with the query's letter i on the
         // text's grapheme j; from[i][j] the grapheme of letter i - 1.
