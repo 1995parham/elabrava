@@ -1,21 +1,17 @@
 import AppKit
 
-/// The title bar in black, the selected tab in orange with a black title,
-/// and the other tabs' titles in orange. macOS has no API for the colours of
-/// a window's native tab bar, so this does what Ghostty does on macOS 26 and
-/// 27: it finds AppKit's own views by their class names (`NSTitlebarView`,
-/// `NSTitlebarBackgroundView`, and an `NSTabButton` for each tab), paints the
-/// title bar's layer, hides the view that paints over it, tints the selected
-/// tab's glass (`NSGlassEffectView.tintColor`, public) and colours the title
-/// labels. The tab bar's glass track keeps its own dark grey: it paints it
-/// again whatever its alpha or tint. When a macOS version names the views
-/// differently, nothing is found and the window keeps the system's look.
-enum TabBarLook {
-    static let background = NSColor.black
-    /// naz's orange, as the palette's bright yellow has it.
-    static let accent = NSColor(srgbRed: 0xfd / 255, green: 0x97 / 255, blue: 0x20 / 255, alpha: 1)
-}
-
+/// `[window] titlebar` and `tab_accent`: the title bar and the tab bar in
+/// one colour, the selected tab in the accent with its title in the title
+/// bar's colour, and the other tabs' titles in the accent. macOS has no API
+/// for the colours of a window's native tab bar, so this does what Ghostty
+/// does on macOS 26 and 27: it finds AppKit's own views by their class names
+/// (`NSTitlebarView`, `NSTitlebarBackgroundView`, and an `NSTabButton` for
+/// each tab), paints the title bar's layer, hides the view that paints over
+/// it, tints the selected tab's glass (`NSGlassEffectView.tintColor`,
+/// public) and colours the title labels. The tab bar's glass track keeps its
+/// own dark grey: it paints it again whatever its alpha or tint. When a macOS
+/// version names the views differently, nothing is found and the window
+/// keeps the system's look.
 extension TerminalWindow {
     override func becomeKey() {
         super.becomeKey()
@@ -55,15 +51,23 @@ extension TerminalWindow {
         }
     }
 
-    /// Paints the title bar and the tab bar of this window.
+    /// Paints the title bar and the tab bar of this window, or gives them
+    /// back to macOS when the config has no colour for them.
     func styleTabBar() {
-        guard isOpaque, let frame = contentView?.superview else { return }
+        guard let frame = contentView?.superview else { return }
         let named = { (name: String) in frame.descendants { $0.className == name } }
+        // A translucent window keeps the macOS title bar over its glass.
+        let titlebar = isOpaque ? tabBarColors.titlebar.map { NSColor($0) } : nil
         for view in named("NSTitlebarView") {
             view.wantsLayer = true
-            view.layer?.backgroundColor = TabBarLook.background.cgColor
+            view.layer?.backgroundColor = titlebar?.cgColor
         }
-        for view in named("NSTitlebarBackgroundView") { view.isHidden = true }
+        for view in named("NSTitlebarBackgroundView") { view.isHidden = titlebar != nil }
+        // With no accent, AppKit's own colours come back at its next redraw.
+        guard let accent = tabBarColors.accent.map({ NSColor($0) }) else {
+            for glass in named("NSTabButton").flatMap({ $0.descendants(of: NSGlassEffectView.self) }) { glass.tintColor = nil }
+            return
+        }
         // The buttons from left to right are the tabs in order; when the
         // counts differ (a tab is moving), the tabs keep their colours.
         let tabs = tabs
@@ -73,10 +77,30 @@ extension TerminalWindow {
         for (index, button) in buttons.enumerated() {
             let isSelected = index == selected
             for glass in button.descendants(of: NSGlassEffectView.self) {
-                glass.tintColor = isSelected ? TabBarLook.accent : nil
+                glass.tintColor = isSelected ? accent : nil
             }
-            let color = isSelected ? TabBarLook.background : TabBarLook.accent
+            let color = isSelected ? titlebar ?? .black : accent
             for label in button.descendants(of: NSTextField.self) where label.textColor != color {
+                let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
+                text.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: text.length))
+                label.attributedStringValue = text
+                label.textColor = color
+            }
+        }
+    }
+}
+
+extension TerminalWindow {
+    /// Gives the tab titles colours close to AppKit's own after the accent
+    /// is taken out of the config: AppKit draws them again only when a tab,
+    /// a title or the window's state changes.
+    func resetTabTitles() {
+        guard let frame = contentView?.superview else { return }
+        let selected = tabGroup?.selectedWindow.flatMap { tabs.firstIndex(of: $0) }
+        let buttons = frame.descendants { $0.className == "NSTabButton" }.sorted { $0.frame.minX < $1.frame.minX }
+        for (index, button) in buttons.enumerated() {
+            for label in button.descendants(of: NSTextField.self) {
+                let color: NSColor = index == selected ? .labelColor : .secondaryLabelColor
                 let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
                 text.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: text.length))
                 label.attributedStringValue = text
