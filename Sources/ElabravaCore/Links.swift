@@ -35,6 +35,10 @@ public struct Link: Sendable, Equatable {
         spans.contains { $0.row == row && $0.columns.contains(column) }
     }
 
+    func touches(row: Int) -> Bool {
+        spans.contains { $0.row == row }
+    }
+
     /// The target to show before a click: an OSC 8 link's, when its text is
     /// not its target, so a link cannot hide where it goes.
     public var hiddenTarget: String? {
@@ -62,17 +66,40 @@ public enum Links {
     /// as `example.com/x`, is not a link.
     static let schemes = ["https://", "http://", "file://", "mailto:"]
 
+    /// The most rows above and below the visible ones that `Terminal` reads
+    /// to finish a line that wraps past an edge.
+    public static let contextRows = 32
+
     /// The links of the rows, in reading order. `wraps[r]` says that row `r`
     /// goes on in the next row (the program's line was longer than the
     /// screen), so a URL that wraps is one link. A cell with an OSC 8 URI
     /// belongs to that hyperlink, and the text is not searched there.
-    public static func find(rows: [[LinkCell]], wraps: [Bool]) -> [Link] {
+    ///
+    /// Only the links with a cell in `visible` are kept, with the spans in
+    /// it and their rows counted from its start; the rows around it finish
+    /// the lines that wrap past its edges. A URL in the text that may go on
+    /// past the rows read (the last row wraps, or `continued` says that the
+    /// first row goes on from a row above) is dropped, because its end or
+    /// its start is not known: a cut URL can name another host.
+    public static func find(
+        rows: [[LinkCell]], wraps: [Bool], visible: Range<Int>? = nil, continued: Bool = false
+    ) -> [Link] {
+        let visible = visible ?? 0..<rows.count
+        let openEnd = wraps.indices.contains(rows.count - 1) && wraps[rows.count - 1]
         var links: [Link] = []
         var row = 0
         while row < rows.count {
             var last = row
             while last + 1 < rows.count, wraps.indices.contains(last), wraps[last] { last += 1 }
-            links += find(in: characters(rows, from: row, through: last))
+            for link in find(in: characters(rows, from: row, through: last)) {
+                if !link.isHyperlink, (continued && link.touches(row: 0)) || (openEnd && link.touches(row: rows.count - 1)) {
+                    continue
+                }
+                let spans = link.spans.filter { visible.contains($0.row) }
+                    .map { Link.Span(row: $0.row - visible.lowerBound, columns: $0.columns) }
+                guard !spans.isEmpty else { continue }
+                links.append(Link(url: link.url, text: link.text, spans: spans, isHyperlink: link.isHyperlink))
+            }
             row = last + 1
         }
         return links

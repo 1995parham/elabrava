@@ -22,32 +22,44 @@ extension Terminal {
         return links().first { $0.contains(column: cell.column, row: cell.row) }
     }
 
+    /// The links of the rows from `tag`'s first row on. The rows are read
+    /// by their place in the whole screen, so a line that wraps past the top
+    /// or the bottom edge is read on (up to `Links.contextRows` rows), and a
+    /// URL that wraps off the edge is not cut.
     private func links(_ tag: GhosttyPointTag) -> [Link] {
+        guard let first = ref(tag, column: 0, row: 0), let top = screenPoint(first)?.row else { return [] }
+        var start = top
+        while start > 0, top - start < Links.contextRows, linkRow(start - 1, cells: false)?.wraps == true { start -= 1 }
+        let continued = start > 0 && linkRow(start - 1, cells: false)?.wraps == true
         var rows: [[LinkCell]] = []
         var wraps: [Bool] = []
-        for row in 0..<rowCount {
-            var cells: [LinkCell] = []
-            cells.reserveCapacity(columns)
-            var wrapped = false
-            var hasLinks = false
-            if var first = ref(tag, column: 0, row: row) {
-                var raw: GhosttyRow = 0
-                if ghostty_grid_ref_row(&first, &raw) == GHOSTTY_SUCCESS {
-                    ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP, &wrapped)
-                    ghostty_row_get(raw, GHOSTTY_ROW_DATA_HYPERLINK, &hasLinks)
-                }
-            }
-            for column in 0..<columns {
-                guard let ref = ref(tag, column: column, row: row) else {
-                    cells.append(LinkCell(" "))
-                    continue
-                }
-                cells.append(linkCell(ref, hyperlinks: hasLinks))
-            }
-            rows.append(cells)
-            wraps.append(wrapped)
+        var row = start
+        while row < top + rowCount || (wraps.last == true && row < top + rowCount + Links.contextRows) {
+            guard let line = linkRow(row, cells: true) else { break }
+            rows.append(line.cells)
+            wraps.append(line.wraps)
+            row += 1
         }
-        return Links.find(rows: rows, wraps: wraps)
+        let visible = (top - start)..<(top - start + rowCount)
+        return Links.find(rows: rows, wraps: wraps, visible: visible, continued: continued)
+    }
+
+    /// A row of the whole screen: its cells (none unless `cells`) and
+    /// whether it goes on in the next row; nil past the screen's end.
+    private func linkRow(_ row: Int, cells: Bool) -> (cells: [LinkCell], wraps: Bool)? {
+        guard var first = ref(GHOSTTY_POINT_TAG_SCREEN, column: 0, row: row) else { return nil }
+        var wrapped = false
+        var hasLinks = false
+        var raw: GhosttyRow = 0
+        if ghostty_grid_ref_row(&first, &raw) == GHOSTTY_SUCCESS {
+            ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP, &wrapped)
+            ghostty_row_get(raw, GHOSTTY_ROW_DATA_HYPERLINK, &hasLinks)
+        }
+        guard cells else { return ([], wrapped) }
+        let line = (0..<columns).map { column in
+            ref(GHOSTTY_POINT_TAG_SCREEN, column: column, row: row).map { linkCell($0, hyperlinks: hasLinks) } ?? LinkCell(" ")
+        }
+        return (line, wrapped)
     }
 
     /// A cell's grapheme (a space when blank, empty for a wide character's

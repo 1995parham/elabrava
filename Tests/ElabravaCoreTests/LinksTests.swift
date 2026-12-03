@@ -55,6 +55,45 @@ import Testing
         #expect(Links.find(rows: cells, wraps: [false, false, false]).map(\.url) == ["https://ex", "https://x"])
     }
 
+    @Test func aURLThatWrapsPastTheVisibleRowsIsReadWholeOrDropped() {
+        let rows = ["above", "see https://good.example.co", "m/path more", "below"].map { $0.map { LinkCell(String($0)) } }
+        let wraps = [false, true, false, false]
+        // Only row 1 shows; row 2 finishes its URL, and the span is in the visible rows' count.
+        let cut = Links.find(rows: rows, wraps: wraps, visible: 1..<2)
+        #expect(cut.map(\.url) == ["https://good.example.com/path"])
+        #expect(cut.first?.spans == [Link.Span(row: 0, columns: 4...26)])
+        // Only row 2 shows: the same link, with the span of row 2.
+        #expect(Links.find(rows: rows, wraps: wraps, visible: 2..<3).first?.spans == [Link.Span(row: 0, columns: 0...5)])
+        // A link with no cell in the visible rows is not given.
+        #expect(Links.find(rows: rows, wraps: wraps, visible: 3..<4).isEmpty)
+        // A URL whose end is not read is dropped, not cut at another host.
+        #expect(Links.find(rows: Array(rows[0...1]), wraps: [false, true]).isEmpty)
+        // So is one whose start is not read: the row above may hold "https://a.example/?to=".
+        let tail = [Array("https://b.example z".map { LinkCell(String($0)) })]
+        #expect(Links.find(rows: tail, wraps: [false], continued: true).isEmpty)
+        #expect(Links.find(rows: tail, wraps: [false]).map(\.url) == ["https://b.example"])
+        // An OSC 8 link keeps its target whole, so it stays.
+        let osc8 = [Array("ab".map { LinkCell(String($0), hyperlink: "https://example.com/x") })]
+        #expect(Links.find(rows: osc8, wraps: [true]).map(\.url) == ["https://example.com/x"])
+    }
+
+    @Test func aScrolledViewportGivesAWrappedURLWhole() {
+        let terminal = Terminal(columns: 20, rows: 3)
+        // The URL is 40 characters, so it fills screen rows 2 and 3.
+        terminal.write("zero\r\ntop\r\nhttps://good.example.com/some/long/path\r\na\r\nb\r\nc")
+        terminal.scroll(rows: -4)
+        // The URL's first row is the viewport's last.
+        let bottom = terminal.links()
+        #expect(bottom.map(\.url) == ["https://good.example.com/some/long/path"])
+        #expect(bottom.first?.spans == [Link.Span(row: 2, columns: 0...19)])
+        #expect(terminal.link(at: GridLocation(x: 3.5, y: 2.5))?.url == "https://good.example.com/some/long/path")
+        terminal.scroll(rows: 3)
+        // The URL's second row is the viewport's first.
+        let top = terminal.links()
+        #expect(top.map(\.url) == ["https://good.example.com/some/long/path"])
+        #expect(top.first?.spans == [Link.Span(row: 0, columns: 0...18)])
+    }
+
     @Test func onlyWebMailAndLocalFilesHaveATarget() {
         #expect(Links.target("https://example.com/a") == .open(URL(string: "https://example.com/a")!))
         #expect(Links.target("HTTP://example.com") == .open(URL(string: "HTTP://example.com")!))
