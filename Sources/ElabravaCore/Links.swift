@@ -1,0 +1,219 @@
+import Foundation
+
+/// A link on the screen: an OSC 8 hyperlink that a program wrote, or a URL
+/// found in the text. Its cells are in the program's columns, so a link
+/// inside a right-to-left run is mirrored where it shows (`Bidi`).
+public struct Link: Sendable, Equatable {
+    /// The cells of one row that a link covers, both ends included.
+    public struct Span: Sendable, Equatable {
+        public var row: Int
+        public var columns: ClosedRange<Int>
+
+        public init(row: Int, columns: ClosedRange<Int>) {
+            self.row = row
+            self.columns = columns
+        }
+    }
+
+    /// The target: the OSC 8 URI, or the URL as the text shows it.
+    public var url: String
+    /// What the cells show.
+    public var text: String
+    /// Its cells, row by row; a link that wraps has a span on each row.
+    public var spans: [Span]
+    /// An OSC 8 hyperlink, whose text can differ from its target.
+    public var isHyperlink: Bool
+
+    public init(url: String, text: String, spans: [Span], isHyperlink: Bool) {
+        self.url = url
+        self.text = text
+        self.spans = spans
+        self.isHyperlink = isHyperlink
+    }
+
+    public func contains(column: Int, row: Int) -> Bool {
+        spans.contains { $0.row == row && $0.columns.contains(column) }
+    }
+
+    /// The target to show before a click: an OSC 8 link's, when its text is
+    /// not its target, so a link cannot hide where it goes.
+    public var hiddenTarget: String? {
+        isHyperlink && text.trimmingCharacters(in: .whitespaces) != url ? url : nil
+    }
+}
+
+/// One cell as `Links.find` reads it.
+public struct LinkCell: Sendable, Equatable {
+    /// The grapheme, a space for a blank cell, and empty for the second
+    /// half of a wide character.
+    public var text: String
+    /// The OSC 8 URI of the cell; nil when it has none.
+    public var hyperlink: String?
+
+    public init(_ text: String, hyperlink: String? = nil) {
+        self.text = text
+        self.hyperlink = hyperlink
+    }
+}
+
+/// Finds the links of a screen and says what a click on one may do.
+public enum Links {
+    /// The schemes a URL in the text starts with. Text with no scheme, such
+    /// as `example.com/x`, is not a link.
+    static let schemes = ["https://", "http://", "file://", "mailto:"]
+
+    /// The links of the rows, in reading order. `wraps[r]` says that row `r`
+    /// goes on in the next row (the program's line was longer than the
+    /// screen), so a URL that wraps is one link. A cell with an OSC 8 URI
+    /// belongs to that hyperlink, and the text is not searched there.
+    public static func find(rows: [[LinkCell]], wraps: [Bool]) -> [Link] {
+        var links: [Link] = []
+        var row = 0
+        while row < rows.count {
+            var last = row
+            while last + 1 < rows.count, wraps.indices.contains(last), wraps[last] { last += 1 }
+            links += find(in: characters(rows, from: row, through: last))
+            row = last + 1
+        }
+        return links
+    }
+
+    /// What a click on a link with this target does; nil when it does
+    /// nothing. Only http, https and mailto open, and a file on this Mac
+    /// (no host, or `localhost`) shows in the Finder: nothing runs, and no
+    /// other scheme opens.
+    public static func target(_ url: String) -> Target? {
+        guard let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased() else { return nil }
+        switch scheme {
+        case "http", "https":
+            guard let host = parsed.host(), !host.isEmpty else { return nil }
+            return .open(parsed)
+        case "mailto":
+            return parsed.absoluteString.count > "mailto:".count ? .open(parsed) : nil
+        case "file":
+            let host = parsed.host() ?? ""
+            guard host.isEmpty || host.lowercased() == "localhost" else { return nil }
+            let path = parsed.path(percentEncoded: false)
+            guard path.hasPrefix("/") else { return nil }
+            return .reveal(URL(filePath: path))
+        default:
+            return nil
+        }
+    }
+
+    /// What a click on a link does.
+    public enum Target: Sendable, Equatable {
+        /// The browser or the mail app opens it.
+        case open(URL)
+        /// The Finder shows the file, selected; the file does not open, so
+        /// an app or a script in it does not run.
+        case reveal(URL)
+    }
+
+    // MARK: Finding
+
+    /// A character of a logical line and the cells it fills.
+    private struct Glyph {
+        var text: Character
+        var row: Int
+        var columns: ClosedRange<Int>
+        var hyperlink: String?
+    }
+
+    /// The characters of rows `first` through `last`, one logical line. The
+    /// second half of a wide character adds no character; its cell goes
+    /// with the first half.
+    private static func characters(_ rows: [[LinkCell]], from first: Int, through last: Int) -> [Glyph] {
+        var line: [Glyph] = []
+        for row in first...last {
+            let cells = rows[row]
+            for (column, cell) in cells.enumerated() where !cell.text.isEmpty {
+                let wide = column + 1 < cells.count && cells[column + 1].text.isEmpty
+                let columns = column...(wide ? column + 1 : column)
+                // A cell holds one grapheme; take its first, to be safe.
+                guard let text = cell.text.first else { continue }
+                line.append(Glyph(text: text, row: row, columns: columns, hyperlink: cell.hyperlink))
+            }
+        }
+        return line
+    }
+
+    private static func find(in line: [Glyph]) -> [Link] {
+        var links: [Link] = []
+        var index = 0
+        while index < line.count {
+            if let uri = line[index].hyperlink {
+                var end = index
+                while end + 1 < line.count, line[end + 1].hyperlink == uri { end += 1 }
+                links.append(link(line[index...end], url: uri, isHyperlink: true))
+                index = end + 1
+            } else if let end = urlEnd(in: line, at: index) {
+                let found = line[index...end]
+                links.append(link(found, url: String(found.map(\.text)), isHyperlink: false))
+                index = end + 1
+            } else {
+                index += 1
+            }
+        }
+        return links
+    }
+
+    /// The last character of a URL that starts at `start`; nil when none does.
+    private static func urlEnd(in line: [Glyph], at start: Int) -> Int? {
+        if start > 0, line[start - 1].hyperlink == nil, isWord(line[start - 1].text) { return nil }
+        guard
+            let scheme = schemes.first(where: { scheme in
+                start + scheme.count <= line.count
+                    && zip(scheme, line[start...]).allSatisfy { String($0) == $1.text.lowercased() }
+            })
+        else { return nil }
+        var end = start + scheme.count
+        while end < line.count, line[end].hyperlink == nil, inURL(line[end].text) { end += 1 }
+        var last = end - 1
+        // Punctuation at the end ends the sentence, not the URL, and a
+        // closing bracket with no opening one in the URL closes the text
+        // around it: "(see https://example.com/a_(b))." keeps one ")".
+        while last >= start + scheme.count {
+            let character = line[last].text
+            if trailing.contains(character) {
+                last -= 1
+            } else if let opening = brackets[character] {
+                let url = line[start...last].map(\.text)
+                guard url.count(where: { $0 == character }) > url.count(where: { $0 == opening }) else { break }
+                last -= 1
+            } else {
+                break
+            }
+        }
+        return last >= start + scheme.count ? last : nil
+    }
+
+    /// Characters that end a sentence; Persian's comma, semicolon and
+    /// question mark too.
+    private static let trailing: Set<Character> = [".", ",", ":", ";", "!", "?", "'", "\"", "*", "…", "،", "؛", "؟"]
+    /// Each closing bracket and its opening one.
+    private static let brackets: [Character: Character] = [")": "(", "]": "[", "}": "{"]
+
+    /// Characters a URL in the text cannot hold: they end it.
+    private static func inURL(_ character: Character) -> Bool {
+        !character.isWhitespace && !"<>\"`«»".contains(character)
+            && !character.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    }
+
+    private static func isWord(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber
+    }
+
+    private static func link(_ characters: ArraySlice<Glyph>, url: String, isHyperlink: Bool) -> Link {
+        var spans: [Link.Span] = []
+        for character in characters {
+            if let last = spans.last, last.row == character.row, last.columns.upperBound + 1 >= character.columns.lowerBound {
+                spans[spans.count - 1].columns =
+                    last.columns.lowerBound...max(last.columns.upperBound, character.columns.upperBound)
+            } else {
+                spans.append(Link.Span(row: character.row, columns: character.columns))
+            }
+        }
+        return Link(url: url, text: String(characters.map(\.text)), spans: spans, isHyperlink: isHyperlink)
+    }
+}

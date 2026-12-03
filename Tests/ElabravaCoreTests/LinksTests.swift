@@ -1,0 +1,109 @@
+import Foundation
+import Testing
+
+@testable import ElabravaCore
+
+@Suite struct LinksTests {
+    /// The URLs `Links.find` gives for one line of text, one cell per character.
+    private func urls(_ text: String) -> [String] {
+        Links.find(rows: [text.map { LinkCell(String($0)) }], wraps: [false]).map(\.url)
+    }
+
+    @Test func theFourSchemesAreLinksAndTextWithoutOneIsNot() {
+        #expect(urls("open https://example.com/a?b=1#c now") == ["https://example.com/a?b=1#c"])
+        #expect(urls("http://example.com") == ["http://example.com"])
+        #expect(urls("write to mailto:someone@example.com") == ["mailto:someone@example.com"])
+        #expect(urls("ls file:///tmp/notes.txt") == ["file:///tmp/notes.txt"])
+        #expect(urls("HTTPS://Example.com/X") == ["HTTPS://Example.com/X"])
+        #expect(urls("example.com/x and www.example.com").isEmpty)
+        #expect(urls("ssh://host and ftp://host and javascript:alert(1)").isEmpty)
+        // A scheme with nothing after it, or glued to a word, is not one.
+        #expect(urls("http:// and xhttps://example.com").isEmpty)
+        #expect(urls("two: https://a.example https://b.example") == ["https://a.example", "https://b.example"])
+    }
+
+    @Test func trailingPunctuationAndAnUnpairedBracketAreCut() {
+        #expect(urls("see https://example.com/a.") == ["https://example.com/a"])
+        #expect(urls("https://example.com/a, https://example.com/b;") == ["https://example.com/a", "https://example.com/b"])
+        #expect(urls("is it https://example.com/a?!") == ["https://example.com/a"])
+        #expect(urls("(see https://example.com/a)") == ["https://example.com/a"])
+        #expect(urls("[https://example.com/a]") == ["https://example.com/a"])
+        #expect(urls("(see https://en.wikipedia.org/wiki/Rust_(language)).") == ["https://en.wikipedia.org/wiki/Rust_(language)"])
+        #expect(urls("\"https://example.com/q\"") == ["https://example.com/q"])
+        #expect(urls("<https://example.com/a>") == ["https://example.com/a"])
+    }
+
+    @Test func persianTextAroundAURLIsFine() {
+        #expect(urls("سلام https://example.com/x خداحافظ") == ["https://example.com/x"])
+        #expect(urls("این را ببین: https://example.com/x، و بعد") == ["https://example.com/x"])
+        #expect(urls("«https://example.com/x»") == ["https://example.com/x"])
+        #expect(urls("آیا https://example.com/x؟") == ["https://example.com/x"])
+        // A Persian path is part of the URL.
+        #expect(urls("https://fa.wikipedia.org/wiki/ایران است") == ["https://fa.wikipedia.org/wiki/ایران"])
+    }
+
+    @Test func aLinkThatWrapsIsOneLink() {
+        let rows = ["see https://ex", "ample.com/a b ", "next https://x"]
+        let cells = rows.map { $0.map { LinkCell(String($0)) } }
+        let links = Links.find(rows: cells, wraps: [true, false, false])
+        #expect(links.map(\.url) == ["https://example.com/a", "https://x"])
+        #expect(
+            links.first?.spans == [Link.Span(row: 0, columns: 4...13), Link.Span(row: 1, columns: 0...10)])
+        #expect(links.first?.contains(column: 3, row: 1) == true)
+        #expect(links.first?.contains(column: 3, row: 0) == false)
+        // A row that ends without wrapping ends the URL.
+        #expect(Links.find(rows: cells, wraps: [false, false, false]).map(\.url) == ["https://ex", "https://x"])
+    }
+
+    @Test func onlyWebMailAndLocalFilesHaveATarget() {
+        #expect(Links.target("https://example.com/a") == .open(URL(string: "https://example.com/a")!))
+        #expect(Links.target("HTTP://example.com") == .open(URL(string: "HTTP://example.com")!))
+        #expect(Links.target("mailto:someone@example.com") == .open(URL(string: "mailto:someone@example.com")!))
+        // A file shows in the Finder, never opens, so nothing in it runs.
+        #expect(Links.target("file:///tmp/a%20b.txt") == .reveal(URL(filePath: "/tmp/a b.txt")))
+        #expect(
+            Links.target("file://localhost/Applications/Calculator.app") == .reveal(URL(filePath: "/Applications/Calculator.app"))
+        )
+        #expect(Links.target("file://LOCALHOST/tmp") == .reveal(URL(filePath: "/tmp")))
+        #expect(Links.target("file://server.example/share/x") == nil)
+        #expect(Links.target("https://") == nil)
+        #expect(Links.target("mailto:") == nil)
+        for refused in ["ssh://host", "javascript:alert(1)", "x-man-page://ls", "vscode://file/x", "smb://server/x", "tel:123"] {
+            #expect(Links.target(refused) == nil, "\(refused)")
+        }
+    }
+
+    @Test func theTerminalGivesItsLinksWithTheirCells() {
+        let terminal = Terminal(columns: 20, rows: 4)
+        terminal.write("日本 https://example.com/abc\r\nok")
+        let links = terminal.links()
+        // The URL wraps from row 0 into row 1; the wide letters take two cells each.
+        #expect(links.map(\.url) == ["https://example.com/abc"])
+        #expect(links.first?.spans == [Link.Span(row: 0, columns: 5...19), Link.Span(row: 1, columns: 0...7)])
+        #expect(terminal.link(at: GridLocation(x: 2.5, y: 1.5))?.url == "https://example.com/abc")
+        #expect(terminal.link(at: GridLocation(x: 1.5, y: 0.5)) == nil)
+        #expect(terminal.link(at: GridLocation(x: 25, y: 0.5)) == nil)
+        #expect(terminal.link(at: GridLocation(x: 2, y: -1)) == nil)
+        #expect(terminal.activeLinks() == links)
+    }
+
+    @Test func anOSC8LinkKeepsItsTargetApartFromItsText() {
+        let terminal = Terminal(columns: 40, rows: 3)
+        terminal.write("go \u{1b}]8;;https://example.com/real\u{1b}\\click here\u{1b}]8;;\u{1b}\\ or https://example.com/b")
+        let links = terminal.links()
+        #expect(links.count == 2)
+        let osc8 = try! #require(links.first)
+        #expect(osc8.url == "https://example.com/real")
+        #expect(osc8.text == "click here")
+        #expect(osc8.isHyperlink)
+        #expect(osc8.spans == [Link.Span(row: 0, columns: 3...12)])
+        #expect(osc8.hiddenTarget == "https://example.com/real")
+        #expect(links.last?.url == "https://example.com/b")
+        #expect(links.last?.hiddenTarget == nil)
+        // An OSC 8 link that shows its own target hides nothing.
+        let plain = Terminal(columns: 40, rows: 2)
+        plain.write("\u{1b}]8;;https://example.com/\u{1b}\\https://example.com/\u{1b}]8;;\u{1b}\\")
+        #expect(plain.links().first?.isHyperlink == true)
+        #expect(plain.links().first?.hiddenTarget == nil)
+    }
+}
