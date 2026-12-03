@@ -17,9 +17,10 @@ import Testing
 
         func write(_ text: String, to url: URL) throws { try Data(text.utf8).write(to: url) }
 
-        /// Waits until the watch was called `count` times, or two seconds.
+        /// Waits until the watch was called `count` times, or ten seconds: a
+        /// busy CI runner took more than two (2026-12-03).
         func wait(for count: Int) async throws {
-            for _ in 0..<40 where changes < count { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<200 where changes < count { try await Task.sleep(for: .milliseconds(50)) }
         }
     }
 
