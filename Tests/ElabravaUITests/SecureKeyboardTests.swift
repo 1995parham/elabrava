@@ -79,6 +79,30 @@ import Testing
         view.hangUp()
     }
 
+    /// The Return that ends a password reads the modes again a moment
+    /// later, with no output and no poll, and tells the owner.
+    @Test func theReturnAfterAPasswordEndsThePrompt() async throws {
+        let view = TerminalView(settings: .standard, environment: [:])
+        view.pty = try Pty(
+            command: "/bin/zsh", arguments: ["-f", "-c", "read -s line; sleep 5"], environment: [:], columns: 40,
+            rows: 5, onOutput: { _ in }, onExit: {})
+        var told = 0
+        view.onPasswordPrompt = { told += 1 }
+        var deadline = Date.now + 5
+        while !view.checkPasswordPrompt(), Date.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(view.passwordPrompt)
+        // Not a line yet: nothing is read again.
+        view.send("not-a-real-password")
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(view.passwordPrompt)
+        view.send("\r")
+        deadline = Date.now + 2
+        while view.passwordPrompt, Date.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!view.passwordPrompt)
+        #expect(told == 1)
+        view.hangUp()
+    }
+
     @Test func automaticOffLeavesAPromptAlone() async throws {
         var settings = Settings.standard
         settings.security.automatic = false
@@ -98,6 +122,7 @@ import Testing
         var front: TerminalView? = view
         let (keyboard, recorder) = keyboard(.init(manual: false, automatic: true), front: { front }, views: [view])
         view.secureManual = { keyboard.manual }
+        view.hasKeys = { keyboard.keyed === view }
         var title = ""
         view.onTitle = { title = $0 }
         keyboard.refresh()
@@ -119,6 +144,47 @@ import Testing
         #expect(title == "Elabrava")
         keyboard.stop()
         #expect(recorder.calls == ["enable", "disable", "enable", "disable"])
+    }
+
+    /// The person's choice locks the title of the tab with the keys only;
+    /// a password prompt locks its own tab, in front or behind.
+    @Test func theLockShowsOnlyInTheTabThatWantsIt() async throws {
+        let first = TerminalView(settings: .standard, environment: [:])
+        let second = TerminalView(settings: .standard, environment: [:])
+        let prompt = try await promptView()
+        var front: TerminalView? = first
+        let (keyboard, recorder) = keyboard(
+            .init(manual: false, automatic: true), front: { front }, views: [first, second, prompt])
+        var titles: [ObjectIdentifier: String] = [:]
+        for view in [first, second, prompt] {
+            view.secureManual = { keyboard.manual }
+            view.hasKeys = { keyboard.keyed === view }
+            view.onTitle = { titles[ObjectIdentifier(view)] = $0 }
+        }
+        func title(_ view: TerminalView) -> String? { titles[ObjectIdentifier(view)] }
+        keyboard.refresh()
+        prompt.checkPasswordPrompt()
+        // Automatic: the prompt behind has the lock, the tab in front not.
+        #expect(title(prompt) == "🔒 Elabrava")
+        #expect(!first.wantsSecureInput)
+        #expect(recorder.calls.isEmpty)
+        // The menu's choice: the tab in front too, not the other one.
+        keyboard.toggle()
+        #expect(title(first) == "🔒 Elabrava")
+        #expect(title(second) == "Elabrava")
+        #expect(title(prompt) == "🔒 Elabrava")
+        // The keys move: the lock moves with them.
+        front = second
+        keyboard.refresh()
+        #expect(title(first) == "Elabrava")
+        #expect(title(second) == "🔒 Elabrava")
+        // The app behind: the tab that had the keys keeps the lock.
+        front = nil
+        keyboard.refresh()
+        #expect(title(second) == "🔒 Elabrava")
+        #expect(recorder.calls == ["enable", "disable"])
+        keyboard.stop()
+        prompt.hangUp()
     }
 
     @Test func theMenuItemShowsTheChoice() throws {

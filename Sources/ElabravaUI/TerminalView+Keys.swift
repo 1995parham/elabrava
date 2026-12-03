@@ -119,6 +119,7 @@ extension TerminalView {
     func write(_ bytes: Data) {
         guard !bytes.isEmpty else { return }
         pty?.write(bytes)
+        inputSent(bytes)
     }
 
     // MARK: Focus

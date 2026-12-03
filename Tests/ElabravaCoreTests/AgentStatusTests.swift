@@ -135,6 +135,15 @@ import Testing
         #expect(!shownAgain)
     }
 
+    @Test func theProgramsEndRemovesWhatRanButNotWhatEnded() {
+        var watch = AgentStatusWatch()
+        for (id, state) in [("i", AgentReport.State.idle), ("w", .working), ("b", .blocked), ("d", .done), ("e", .error)] {
+            _ = watch.receive(AgentReport(state, id: id), at: 1, inFront: true, notify: true)
+        }
+        let ended = (watch.programEnded(), watch.all.map(\.id), watch.programEnded())
+        #expect(ended == (true, ["d", "e", "i"], false))
+    }
+
     @Test func theRecordsStayUnderTheLimit() {
         var watch = AgentStatusWatch()
         for index in 0...AgentStatusWatch.limit {
@@ -207,6 +216,65 @@ import Testing
         #expect(watch.receive(other, at: 2, inFront: false, notify: true).notice == nil)
         #expect(watch.receive(AgentReport(.done, id: "c"), at: 3, inFront: false, notify: true).notice == nil)
         #expect(watch.receive(AgentReport(.done, id: "d"), at: 4.5, inFront: false, notify: true).notice != nil)
+    }
+
+    @Test func aHeldNoticeComesAtTheEndOfTheInterval() {
+        var watch = AgentStatusWatch()
+        let blocked = AgentReport(.blocked, kind: .permission, app: "agent", message: "Push?")
+        let done = AgentReport(.done, app: "agent", message: "Pushed.")
+        #expect(watch.receive(blocked, at: 10, inFront: false, notify: true).notice?.report == blocked)
+        #expect(watch.heldUntil == nil)
+        // A done 1 ms later is held, not dropped.
+        #expect(watch.receive(done, at: 10.001, inFront: false, notify: true).notice == nil)
+        #expect(watch.heldUntil == 13)
+        // Not before the end.
+        #expect(watch.releaseHeld(at: 12, inFront: false, notify: true) == nil)
+        #expect(watch.heldUntil == 13)
+        #expect(watch.releaseHeld(at: 13, inFront: false, notify: true)?.report == done)
+        #expect(watch.heldUntil == nil)
+        #expect(watch.releaseHeld(at: 20, inFront: false, notify: true) == nil)
+    }
+
+    @Test func aHeldNoticeTakesTheLatestStatusOrNone() {
+        let blocked = AgentReport(.blocked, kind: .permission, app: "agent")
+        let done = AgentReport(.done, app: "agent")
+        let question = AgentReport(.blocked, kind: .question, app: "agent")
+        // Several held changes give one notice, of the status at the end.
+        var latest = AgentStatusWatch()
+        _ = latest.receive(done, at: 0, inFront: false, notify: true)
+        _ = latest.receive(AgentReport(.done, app: "agent", message: "a"), at: 1, inFront: false, notify: true)
+        _ = latest.receive(AgentReport(.done, app: "agent", message: "b"), at: 2, inFront: false, notify: true)
+        #expect(latest.releaseHeld(at: 3, inFront: false, notify: true)?.report.message == "b")
+        // A status that no longer asks for a notice gives none.
+        var working = AgentStatusWatch()
+        _ = working.receive(blocked, at: 0, inFront: false, notify: true)
+        _ = working.receive(done, at: 1, inFront: false, notify: true)
+        _ = working.receive(AgentReport(.working, app: "agent"), at: 2, inFront: false, notify: true)
+        #expect(working.releaseHeld(at: 3, inFront: false, notify: true) == nil)
+        #expect(working.heldUntil == nil)
+        // Nor what the last notice already said.
+        var same = AgentStatusWatch()
+        _ = same.receive(blocked, at: 0, inFront: false, notify: true)
+        _ = same.receive(done, at: 1, inFront: false, notify: true)
+        _ = same.receive(blocked, at: 2, inFront: false, notify: true)
+        #expect(same.releaseHeld(at: 3, inFront: false, notify: true) == nil)
+        // A blocked notice inside the interval moves its end.
+        var moved = AgentStatusWatch()
+        _ = moved.receive(done, at: 0, inFront: false, notify: true)
+        _ = moved.receive(AgentReport(.done, app: "agent", message: "again"), at: 1, inFront: false, notify: true)
+        #expect(moved.receive(question, at: 2, inFront: false, notify: true).notice?.report == question)
+        #expect(moved.heldUntil == 5)
+        #expect(moved.releaseHeld(at: 3, inFront: false, notify: true) == nil)
+        #expect(moved.releaseHeld(at: 5, inFront: false, notify: true) == nil)
+        // In front, with notify off, or after the tab was shown: none.
+        for (inFront, notify, shown) in [(true, true, false), (false, false, false), (false, true, true)] {
+            var watch = AgentStatusWatch()
+            _ = watch.receive(blocked, at: 0, inFront: false, notify: true)
+            _ = watch.receive(done, at: 1, inFront: false, notify: true)
+            if shown { watch.shown() }
+            #expect(watch.releaseHeld(at: 3, inFront: inFront, notify: notify) == nil)
+            #expect(watch.heldUntil == nil)
+        }
     }
 
     @Test func theTitleShowsTheMark() {

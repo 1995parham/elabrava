@@ -55,6 +55,32 @@ import Testing
         }
     }
 
+    /// A job an interactive shell starts (job control is on)
+    /// takes the terminal's foreground group, and the shell takes it back
+    /// when the job ends: `ForegroundWatch` sees the program end.
+    @Test func theForegroundGroupFollowsAJob() async throws {
+        var output = Data()
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-i", "-c", "sleep 0.5; printf back; read line"], environment: [:],
+            columns: 40, rows: 5, onOutput: { output.append($0) }, onExit: {})
+        defer { pty.terminate() }
+        var watch = ForegroundWatch(shell: pty.pid)
+        var groups: [pid_t] = []
+        var ended = false
+        let deadline = Date.now + 5
+        while !String(decoding: output, as: UTF8.self).contains("back"), Date.now < deadline {
+            if let group = pty.foregroundGroup, groups.last != group { groups.append(group) }
+            ended = watch.update(pty.foregroundGroup) || ended
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(groups.contains { $0 != pty.pid })
+        #expect(pty.foregroundGroup == pty.pid)
+        ended = watch.update(pty.foregroundGroup) || ended
+        #expect(ended)
+        pty.terminate()
+        #expect(pty.foregroundGroup == nil)
+    }
+
     /// `stty -echo` in the program shows on the master side: the shell then
     /// reads as a password prompt does, and `stty echo` ends it.
     @Test func theProgramsEchoShows() async throws {

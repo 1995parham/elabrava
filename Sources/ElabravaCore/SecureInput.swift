@@ -1,4 +1,5 @@
 import Darwin
+import Foundation
 
 /// Secure keyboard entry: while it is on, macOS gives the keys to this app
 /// only, and no other process can watch them with an event tap. It is on
@@ -40,10 +41,13 @@ public struct SecureInput: Sendable, Equatable {
         localModes & tcflag_t(ECHO) == 0 && localModes & tcflag_t(ICANON) != 0
     }
 
-    /// Whether a tab wants secure input: always when the person turned it
-    /// on, else while it asks for a password and `automatic` is on.
-    public static func wanted(manual: Bool, automatic: Bool, passwordPrompt: Bool) -> Bool {
-        manual || (automatic && passwordPrompt)
+    /// Whether a tab wants secure input: when the person turned it on and
+    /// the tab has the keys (`hasKeys`: the tab in front, or the one that
+    /// had them last while the app is behind), and in any tab while it asks
+    /// for a password and `automatic` is on. A tab behind gets no keys, so
+    /// the person's choice alone does not lock it.
+    public static func wanted(manual: Bool, hasKeys: Bool, automatic: Bool, passwordPrompt: Bool) -> Bool {
+        (manual && hasKeys) || (automatic && passwordPrompt)
     }
 
     /// Follows the front tab's wish while the app is active; the change to
@@ -58,6 +62,20 @@ public struct SecureInput: Sendable, Equatable {
     /// The app quits: let it go, when it is held.
     public mutating func stop() -> Change? {
         update(wanted: false, appActive: false)
+    }
+
+    /// How long after the line of a password prompt goes to the program
+    /// its modes are read again. The program turns echo back on soon after
+    /// it reads the line (0.3 ms for the `read -s` of zsh and bash, about
+    /// 4 ms for `stty echo`), so a read at once is too early; the poll
+    /// stays the fallback.
+    public static let checksAfterLine: [TimeInterval] = [0.01, 0.1]
+
+    /// Whether input to a password prompt ends its line (Return, or a
+    /// newline that a paste or `ctl send` carries), after which the prompt
+    /// is likely over.
+    public static func endsLine(_ input: Data) -> Bool {
+        input.contains(13) || input.contains(10)
     }
 
     /// A tab's title with the lock in front while it wants secure input.

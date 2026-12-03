@@ -11,6 +11,10 @@ struct TabStatus {
     var agent = AgentStatusWatch()
     /// Waits for the window to become key, to take the done and error records away.
     var agentShownObserver: NSObjectProtocol?
+    /// Gives the notice the interval held back at its end.
+    var heldNotice: DispatchWorkItem?
+    /// Which program has the terminal (`checkForeground`).
+    var foreground: ForegroundWatch?
     /// Clears the report at its deadline.
     var expiry: DispatchWorkItem?
     var strip: ProgressStrip?

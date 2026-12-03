@@ -73,6 +73,9 @@ public final class TerminalView: NSView {
     var passwordPrompt = false
     /// Whether the person turned secure keyboard entry on; the app delegate sets it.
     var secureManual: () -> Bool = { false }
+    /// Whether this tab has the keys, or had them last while the app is
+    /// behind (`SecureKeyboard.keyed`); the app delegate sets it.
+    var hasKeys: () -> Bool = { false }
     /// The output started or ended a password prompt: the owner of secure
     /// input acts now, before the first key of the password, not at its next poll.
     var onPasswordPrompt: (() -> Void)?
@@ -140,6 +143,7 @@ public final class TerminalView: NSView {
                     onChange?()
                     if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
                     if checkPasswordPrompt() { onPasswordPrompt?() }
+                    checkForeground()
                 },
                 onExit: { [weak self] in self?.onExit?() })
         } catch {
@@ -312,7 +316,9 @@ public final class TerminalView: NSView {
             terminal.scrollToBottom()
             needsDisplay = true
         }
-        pty?.write(Data(text.utf8))
+        let input = Data(text.utf8)
+        pty?.write(input)
+        inputSent(input)
     }
 
     // MARK: For the control socket
