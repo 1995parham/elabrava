@@ -60,15 +60,12 @@ extension TerminalView {
         else { return }
         let item = row[column]
         if let run = Bidi.rightToLeftRun(containing: column, in: Bidi.runs(row.map(\.text))) {
-            // The same attributes as the line under it, the bold stroke too,
+            // The same shaped line as the row's, in the cursor's colours,
             // so the two match to the pixel.
-            let line = rightToLeftLine(row, run: run, top: rect.minY, left: left) { item in
-                self.attributes(item, color: item.invisible ? NSColor.clear : NSColor(item.cursorText(on: screen)))
-            }
             context.saveGState()
             defer { context.restoreGState() }
             context.clip(to: rect)
-            draw(line)
+            drawRightToLeft(row, run: run, top: rect.minY, left: left, on: screen, cursor: true)
             return
         }
         let color = NSColor(item.cursorText(on: screen))

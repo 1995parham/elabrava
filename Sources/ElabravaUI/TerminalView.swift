@@ -25,6 +25,10 @@ public final class TerminalView: NSView {
     var pty: Pty?
     /// The faces and the cell change with the font size (`TerminalView+Zoom`).
     var fonts: TerminalFonts
+    /// The right-to-left runs, shaped once (`TerminalView+Glyphs`).
+    var shapedLines = ShapedLines()
+    /// The row the cursor was last drawn on (`TerminalView+Redraw`).
+    var drawnCursorRow: Int?
     var cell: CGSize
     /// The size of the text now: the config's, until ⌘+, ⌘− or `zoom`.
     var fontSize: Double
@@ -100,7 +104,7 @@ public final class TerminalView: NSView {
                 onOutput: { [weak self] data in
                     guard let self else { return }
                     terminal.write(data)
-                    needsDisplay = true
+                    redraw(terminal.changedRows())
                     findBar?.terminalChanged()
                     // The output may have moved the link under the pointer.
                     if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
@@ -144,17 +148,18 @@ public final class TerminalView: NSView {
     public override func draw(_ dirtyRect: NSRect) {
         tickImages()
         let screen = terminal.screen()
+        drawnCursorRow = screen.cursorPlace?.row
         // Only the default background is translucent (`[window] opacity`);
         // the selection and the cursor cover it (`coverBackground`).
         NSColor(screen.background).withAlphaComponent(CGFloat(settings.opacity)).setFill()
-        bounds.fill()
+        dirtyRect.fill()
         let origin = gridOrigin
         let found = findBar?.search.highlights() ?? []
         let images = terminal.images()
         let grid = gridRect(columns: screen.rows.first?.count ?? 0, rows: screen.rows.count)
         drawImages(images, layer: .belowBackground, clip: grid)
 
-        for (y, row) in screen.rows.enumerated() {
+        for (y, row) in screen.rows.enumerated() where drawsRow(y) {
             let top = origin.y + CGFloat(y) * cell.height
             for (x, item) in row.enumerated() {
                 guard let background = item.colors(on: screen.background).background else { continue }
@@ -163,6 +168,7 @@ public final class TerminalView: NSView {
             }
             drawImages(images, layer: .belowText, clip: CGRect(x: grid.minX, y: top, width: grid.width, height: cell.height))
             let runs = Bidi.runs(row.map(\.text))
+            var glyphs = GlyphRow()
             if y < screen.selected.count, let columns = screen.selected[y] {
                 for part in Bidi.visualColumns(columns, in: runs) {
                     fillSelection(part, top: top, left: origin.x, on: screen.background)
@@ -171,10 +177,7 @@ public final class TerminalView: NSView {
             if y < found.count { fillMatches(found[y], runs: runs, top: top, left: origin.x) }
             for run in runs {
                 if run.rightToLeft {
-                    draw(
-                        rightToLeftLine(row, run: run, top: top, left: origin.x) {
-                            self.attributes($0, color: self.glyphColor($0, on: screen.background))
-                        })
+                    drawRightToLeft(row, run: run, top: top, left: origin.x, on: screen.background)
                     // An icon keeps a space of one cell in the line and is
                     // drawn after it, on its own, fitted to its cells.
                     for x in run.columns where fonts.drawsSymbol(row[x].text) {
@@ -190,10 +193,12 @@ public final class TerminalView: NSView {
                         let place = CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height)
                         let color = glyphColor(item, on: screen.background)
                         if drawBox(item, in: place, color: color) { continue }
+                        if glyphs.add(item, x: place.minX, fonts: fonts, color: color) { continue }
                         drawGlyph(item, in: place, color: color)
                     }
                 }
             }
+            if let context = NSGraphicsContext.current?.cgContext { glyphs.draw(top: top, in: context) }
             drawLines(row, top: top, left: origin.x, on: screen.background)
             drawLinkUnderline(row, y: y, runs: runs, top: top, left: origin.x, on: screen.background)
         }
@@ -221,45 +226,6 @@ public final class TerminalView: NSView {
     /// A right-to-left run laid out as one line, so the letters join and the
     /// words read from the right: the text, the place it is drawn at, and
     /// the horizontal scale that fits it to the run's cells.
-    struct RightToLeftLine {
-        var text: NSAttributedString
-        var origin: CGPoint
-        var scale: CGFloat
-    }
-
-    /// The line of a right-to-left run with each cell's `attributes`. Its
-    /// right edge is the run's last column; a line wider or narrower than
-    /// its cells is scaled from the run's first column (`Bidi.fit`).
-    func rightToLeftLine(
-        _ row: [ElabravaCore.Cell], run: Bidi.Run, top: CGFloat, left: CGFloat,
-        attributes: (ElabravaCore.Cell) -> [NSAttributedString.Key: Any]
-    ) -> RightToLeftLine {
-        let text = NSMutableAttributedString()
-        for item in row[run.columns] {
-            // An icon is drawn on its own after the line (`drawGlyph`).
-            let blank = item.text.isEmpty || fonts.drawsSymbol(item.text)
-            text.append(NSAttributedString(string: blank ? " " : item.text, attributes: attributes(item)))
-        }
-        let width = text.size().width
-        let start = left + CGFloat(run.columns.lowerBound) * cell.width
-        let scale = CGFloat(Bidi.fit(width: Double(width), columns: run.columns.count, cellWidth: Double(cell.width)))
-        if abs(scale - 1) > 0.01 { return RightToLeftLine(text: text, origin: CGPoint(x: start, y: top), scale: scale) }
-        return RightToLeftLine(
-            text: text, origin: CGPoint(x: start + CGFloat(run.columns.count) * cell.width - width, y: top), scale: 1)
-    }
-
-    func draw(_ line: RightToLeftLine) {
-        guard line.scale != 1, let context = NSGraphicsContext.current?.cgContext else {
-            line.text.draw(at: line.origin)
-            return
-        }
-        context.saveGState()
-        defer { context.restoreGState() }
-        context.translateBy(x: line.origin.x, y: line.origin.y)
-        context.scaleBy(x: line.scale, y: 1)
-        line.text.draw(at: .zero)
-    }
-
     /// The face and the colour of a cell's grapheme. Bold Persian, which
     /// Vazir Code has no face for, gets a stroke of its own colour.
     func attributes(_ item: ElabravaCore.Cell, color: NSColor) -> [NSAttributedString.Key: Any] {

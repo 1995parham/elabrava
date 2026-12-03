@@ -1,0 +1,53 @@
+import AppKit
+import ElabravaCore
+
+/// Redraws only what changed: the rows that output changed, as libghostty
+/// reports them (`Terminal.changedRows`), and the cursor's row before and
+/// after. A full screen of 200 by 60 cells takes about 15 ms to draw, so a
+/// key press or a line of output must not redraw all of it (2026-12-03).
+extension TerminalView {
+    /// The rectangle of row `y` of the grid, the full width of the view (the
+    /// prompt marks are in the left padding).
+    func rowRect(_ y: Int) -> CGRect {
+        CGRect(x: 0, y: gridOrigin.y + CGFloat(y) * cell.height, width: bounds.width, height: cell.height)
+    }
+
+    /// Marks for drawing what output changed.
+    func redraw(_ changed: Terminal.Changed) {
+        guard let rects = redrawRects(changed) else {
+            needsDisplay = true
+            return
+        }
+        for rect in rects { setNeedsDisplay(rect) }
+    }
+
+    /// The rectangles that `changed` needs drawn again, or nil for all of
+    /// the view: the changed rows and the cursor's row, where it was last
+    /// drawn and where it is now. An image is not on the dirty rows (it can
+    /// cover many), so a screen with one is drawn whole.
+    func redrawRects(_ changed: Terminal.Changed) -> [CGRect]? {
+        var rows: [Int]
+        switch changed {
+        case .none: rows = []
+        case .all: return nil
+        case .rows(let changed):
+            if hasImages { return nil }
+            rows = changed
+        }
+        if let row = drawnCursorRow { rows.append(row) }
+        if let row = terminal.cursorRow { rows.append(row) }
+        // A letter may reach out of its row (Persian marks, a tall glyph):
+        // the old one's overhang goes too, and `drawsRow` draws the next rows
+        // again inside the margin.
+        return Set(rows).sorted().map { rowRect($0).insetBy(dx: 0, dy: -cell.height / 2) }
+    }
+
+    /// Whether the screen shows an image, which can cover many rows.
+    var hasImages: Bool { !terminal.images().isEmpty }
+
+    /// Whether row `y` must be drawn in this pass: it, or a row next to it
+    /// whose letters may reach into it, is in the area being drawn.
+    func drawsRow(_ y: Int) -> Bool {
+        needsToDraw(rowRect(y).insetBy(dx: 0, dy: -cell.height))
+    }
+}

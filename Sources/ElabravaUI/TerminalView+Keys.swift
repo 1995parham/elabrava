@@ -36,7 +36,8 @@ extension TerminalView {
         let commanded = keyCommanded
         typedText = nil
         keyCommanded = false
-        needsDisplay = true
+        // What the key changed; its echo comes back as output.
+        redraw(terminal.changedRows())
 
         // The text of the key itself, without Control: the encoder makes the
         // control byte from the key.

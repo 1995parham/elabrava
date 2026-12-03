@@ -225,6 +225,41 @@ public final class Terminal {
     }
 
     /// The viewport now, with every colour resolved.
+    /// The rows of the screen that changed since the last `screen()`: none,
+    /// some (by row from the top), or all of them (a scroll, a resize, a
+    /// new palette). The view redraws only these rows. It reads the state
+    /// without consuming it, so `screen()` still sees the same change.
+    public enum Changed: Equatable, Sendable {
+        case none
+        case rows([Int])
+        case all
+    }
+
+    public func changedRows() -> Changed {
+        ghostty_render_state_update(render, terminal)
+        var dirty = GHOSTTY_RENDER_STATE_DIRTY_FALSE
+        ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_DIRTY, &dirty)
+        switch dirty {
+        case GHOSTTY_RENDER_STATE_DIRTY_FALSE: return .none
+        case GHOSTTY_RENDER_STATE_DIRTY_PARTIAL: break
+        default: return .all
+        }
+        var rows: [Int] = []
+        var y: UInt16 = 0
+        ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &rowIterator)
+        while ghostty_render_state_row_iterator_next_dirty(rowIterator, &y) { rows.append(Int(y)) }
+        return .rows(rows)
+    }
+
+    /// The cursor's row on the screen at the last update (`changedRows` or
+    /// `screen`), or nil when it is hidden or scrolled out of view.
+    public var cursorRow: Int? {
+        var cursor = GhosttyRenderStateCursor()
+        cursor.size = MemoryLayout<GhosttyRenderStateCursor>.size
+        ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor)
+        return cursor.visible && cursor.viewport_has_value ? Int(cursor.viewport_y) : nil
+    }
+
     public func screen() -> Screen {
         ghostty_render_state_update(render, terminal)
         var colors = GhosttyRenderStateColors()
