@@ -57,12 +57,21 @@ public struct Settings: Sendable, Equatable {
     public var askAgain: Bool
     /// Which Option key types as Alt (`[keyboard] option_as_alt`).
     public var optionAsAlt: OptionAsAlt
-    public var background: RGB
-    public var foreground: RGB
-    public var cursor: RGB
+    /// Which theme shows (`[theme] mode`).
+    public var themeMode: ThemeMode
+    /// Costa Brava Day with the colours of `[theme]` and `[theme.light]`.
+    public var lightTheme: Theme
+    /// Costa Brava Night with the colours of `[theme]` and `[theme.dark]`.
+    public var darkTheme: Theme
+    /// The theme that shows now: the dark one until `appearance(systemIsDark:)`
+    /// says what macOS shows.
+    public var theme: Theme
+    public var background: RGB { theme.background }
+    public var foreground: RGB { theme.foreground }
+    public var cursor: RGB { theme.cursor }
     /// Drawn over the selected cells, under their text.
-    public var selection: RGBA
-    public var palette: [RGB]
+    public var selection: RGBA { theme.selection }
+    public var palette: [RGB] { theme.palette }
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -77,9 +86,6 @@ public struct Settings: Sendable, Equatable {
             refused.append(key)
             return value
         }
-        func color(_ key: String, else value: RGB) -> RGB {
-            take(key, { config.string($0).flatMap(RGB.init(hex:)) }, else: value)
-        }
 
         fontFamily = take("font.family", config.string, else: fallback.fontFamily)
         fontSize = take("font.size", config.double, { (6...72).contains($0) }, else: fallback.fontSize)
@@ -92,19 +98,22 @@ public struct Settings: Sendable, Equatable {
         askAgain = take("folders.ask_again", config.bool, else: fallback.askAgain)
         optionAsAlt = take(
             "keyboard.option_as_alt", { config.string($0).flatMap(OptionAsAlt.init(rawValue:)) }, else: fallback.optionAsAlt)
-        background = color("theme.background", else: fallback.background)
-        foreground = color("theme.foreground", else: fallback.foreground)
-        cursor = color("theme.cursor", else: fallback.cursor)
-        selection = take("theme.selection", { config.string($0).flatMap(RGBA.init(hex:)) }, else: fallback.selection)
-        palette = take(
-            "theme.palette", { config.strings($0)?.compactMap(RGB.init(hex:)) }, { $0.count == 16 }, else: fallback.palette)
+        themeMode = take("theme.mode", { config.string($0).flatMap(ThemeMode.init(rawValue:)) }, else: fallback.themeMode)
+        // The colours of `[theme]`, which config files had before the light
+        // theme, go to both themes, so such a file looks as it did; then
+        // `[theme.light]` and `[theme.dark]` set their own.
+        var again: [String] = []
+        darkTheme = fallback.darkTheme.overridden(by: config, section: "theme", refused: &refused)
+            .overridden(by: config, section: "theme.dark", refused: &refused)
+        lightTheme = fallback.lightTheme.overridden(by: config, section: "theme", refused: &again)
+            .overridden(by: config, section: "theme.light", refused: &refused)
+        theme = themeMode.isDark(systemIsDark: true) ? darkTheme : lightTheme
         self.refused = refused
     }
 
     private init(
         fontFamily: String, fontSize: Double, padding: Int, scrollback: Int, desktopNotifications: Bool,
-        agentSocket: Bool, askAgain: Bool, optionAsAlt: OptionAsAlt, background: RGB, foreground: RGB, cursor: RGB,
-        selection: RGBA, palette: [RGB]
+        agentSocket: Bool, askAgain: Bool, optionAsAlt: OptionAsAlt, themeMode: ThemeMode
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -115,22 +124,24 @@ public struct Settings: Sendable, Equatable {
         self.agentSocket = agentSocket
         self.askAgain = askAgain
         self.optionAsAlt = optionAsAlt
-        self.background = background
-        self.foreground = foreground
-        self.cursor = cursor
-        self.selection = selection
-        self.palette = palette
+        self.themeMode = themeMode
+        self.lightTheme = .day
+        self.darkTheme = .night
+        self.theme = .night
+    }
+
+    /// These settings with the theme for the macOS appearance: in
+    /// `ThemeMode.system` the dark one when macOS is dark.
+    public func appearance(systemIsDark: Bool) -> Settings {
+        var settings = self
+        settings.theme = themeMode.isDark(systemIsDark: systemIsDark) ? darkTheme : lightTheme
+        return settings
     }
 
     /// The values a missing or broken key falls back to; the template says
     /// the same, and a test holds the two together.
     static let defaults = Settings(
         fontFamily: Typeface.defaultFamily, fontSize: 14, padding: 12, scrollback: 10_000, desktopNotifications: true,
-        agentSocket: true, askAgain: true, optionAsAlt: .left, background: RGB(hex: "#0b1a24")!,
-        foreground: RGB(hex: "#e8e1d3")!, cursor: RGB(hex: "#f2a65a")!, selection: RGBA(hex: "#e8d5a859")!,
-        palette: [
-            "#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5",
-            "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee",
-        ].map { RGB(hex: $0)! }
+        agentSocket: true, askAgain: true, optionAsAlt: .left, themeMode: .system
     )
 }
