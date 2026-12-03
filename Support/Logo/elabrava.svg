@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Elabrava</title>
+  <defs>
+    <!-- the macOS icon grid: an 824 px rounded square, centred, with a soft shadow -->
+    <clipPath id="squircle">
+      <rect x="100" y="100" width="824" height="824" rx="185"/>
+    </clipPath>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dy="12"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="sky" x1="0" y1="100" x2="0" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0b1a24"/>
+      <stop offset="0.5" stop-color="#173449"/>
+      <stop offset="0.82" stop-color="#7a4656"/>
+      <stop offset="1" stop-color="#e0805a"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="620" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#173a52"/>
+      <stop offset="1" stop-color="#0b1a24"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="400" x2="0" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2c46d"/>
+      <stop offset="1" stop-color="#f2a65a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="654" cy="560" r="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2a65a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#f2a65a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#0b1a24"/>
+  </g>
+  <g clip-path="url(#squircle)">
+    <rect x="100" y="100" width="824" height="520" fill="url(#sky)"/>
+    <rect x="100" y="100" width="824" height="520" fill="url(#glow)"/>
+    <!-- a red headland of the Costa Brava closes the cove -->
+    <path d="M700,620 C760,600 790,566 836,556 C870,548 900,530 940,520 L940,620 Z" fill="#7a3a3d"/>
+    <path d="M864,548 l0,-22 M840,530 c10,-14 40,-16 52,-2 c4,6 -2,8 -8,8 l-40,0 c-6,0 -8,-2 -4,-6 z" fill="#5a2a2e" stroke="#5a2a2e" stroke-width="6" stroke-linecap="round"/>
+    <rect x="100" y="620" width="824" height="304" fill="url(#sea)"/>
+    <!-- the sun is the cursor, rising out of the sea -->
+    <rect x="574" y="380" width="160" height="256" rx="18" fill="url(#sun)"/>
+    <rect x="100" y="620" width="824" height="16" fill="#173a52"/>
+    <!-- its reflection on the water -->
+    <g fill="#f2a65a">
+      <rect x="574" y="660" width="160" height="20" rx="10" opacity="0.9"/>
+      <rect x="596" y="710" width="116" height="20" rx="10" opacity="0.7"/>
+      <rect x="618" y="760" width="72" height="20" rx="10" opacity="0.5"/>
+      <rect x="640" y="810" width="28" height="20" rx="10" opacity="0.35"/>
+    </g>
+    <g fill="none" stroke="#e8e1d3" stroke-width="12" stroke-linecap="round" opacity="0.3">
+      <path d="M230,700 q40,-22 80,0 t80,0"/>
+      <path d="M300,780 q40,-22 80,0 t80,0"/>
+      <path d="M790,730 q30,-18 60,0"/>
+    </g>
+    <!-- the prompt -->
+    <polyline points="330,420 486,500 330,580" fill="none" stroke="#e8e1d3" stroke-width="70" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

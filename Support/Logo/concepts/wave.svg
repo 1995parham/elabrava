@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Elabrava: sun prompt over the waves</title>
+  <defs>
+    <!-- the macOS icon grid: an 824 px rounded square, centred, with a soft shadow -->
+    <clipPath id="squircle">
+      <rect x="100" y="100" width="824" height="824" rx="185"/>
+    </clipPath>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dy="12"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="sky" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0b1a24"/>
+      <stop offset="0.6" stop-color="#1d4766"/>
+      <stop offset="1" stop-color="#2a6f8f"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="220" x2="0" y2="660" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2c46d"/>
+      <stop offset="0.6" stop-color="#f2a65a"/>
+      <stop offset="1" stop-color="#e0605a"/>
+    </linearGradient>
+  </defs>
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#0b1a24"/>
+  </g>
+  <g clip-path="url(#squircle)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+    <!-- the sun, with the prompt cut out of it -->
+    <circle cx="512" cy="450" r="250" fill="url(#sun)"/>
+    <polyline points="420,330 570,430 420,530" fill="none" stroke="#0b1a24" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- three waves -->
+    <path d="M100,600 C200,555 300,555 400,600 S600,645 700,600 S860,555 924,580 L924,924 L100,924 Z" fill="#5cc8c0"/>
+    <path d="M100,690 C200,645 300,645 400,690 S600,735 700,690 S860,645 924,670 L924,924 L100,924 Z" fill="#4fa3d9"/>
+    <path d="M100,780 C200,735 300,735 400,780 S600,825 700,780 S860,735 924,760 L924,924 L100,924 Z" fill="#173a52"/>
+  </g>
+</svg>
