@@ -175,7 +175,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         shell.addItem(withTitle: "Close Tab", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         shell.addItem(withTitle: "Close Window", action: #selector(TerminalWindow.closeWindow(_:)), keyEquivalent: "W")
         let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Copy", action: #selector(TerminalView.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(TerminalView.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(TerminalView.selectAll(_:)), keyEquivalent: "a")
         let window = NSMenu(title: "Window")
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         // ⌘1 to ⌘9: hidden items, as in Terminal, whose keys still work.

@@ -25,7 +25,7 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
-Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt, the Pty, the right-to-left runs
+Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt (its scrolling and selection in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs
 Sources/ElabravaUI/    AppKit: the app delegate, the terminal window (a native tab), the terminal view, the fonts, the notifier
 Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
@@ -47,11 +47,15 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **The library is not thread safe.** Use a `Terminal` from the main thread only. Its callbacks (`onReply`, `onTitle`, `onNotification`, `onBell`) run inside `write`.
 - **A sized struct needs its `size` set** before a `get` (`GhosttyRenderStateColors`, `GhosttyRenderStateCursor`). `GhosttyStyle` has no `size` field.
 - **The `GHOSTTY_STYLE_FLAG_*` macros do not reach Swift** (they are casts). `Terminal.cell` reads the bits directly: bold is bit 0, italic bit 1.
+- **`ghostty_mode_new` reaches Swift** (it is `static inline`); the `GHOSTTY_MODE_*` macros that call it do not. `Terminal` reads a mode with `GHOSTTY_TERMINAL_DATA_MODE`.
+- **The scrollback's byte limit is 10,000 bytes by default,** which is one page in practice. `Terminal` sets it to no limit and lets `GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES` (`[terminal] scrollback`) decide; 0 lines sets 0 bytes, which keeps no history.
+- **The selection is the terminal's own** (`GHOSTTY_TERMINAL_OPT_SELECTION`): the library tracks its ends, so it stays on its text while output arrives, and the render state gives each row's selected columns. A `GhosttySelection` read back is only valid until the next call that changes the terminal. The library's selection gesture tells a click from a double and a triple click by the event times it is given, and its formatter (unwrap and trim on) gives the text the way Ghostty copies it, in logical order.
+- **The gesture and the mouse encoder take pixels; `Terminal` takes `GridLocation`s,** in cells with the fraction, and makes pixels with the integer cell size of the last `resize`. The view's cell is fractional, so a point is turned into cells in the view (`GridGeometry`), never into the library's pixels.
 - **A C callback is set with `unsafeBitCast(fn, to: UnsafeRawPointer.self)`**, and the `Terminal` reaches itself through `GHOSTTY_TERMINAL_OPT_USERDATA`.
 
 ## Right-to-left text
 
-`Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
+`Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column, so inside a run the glyphs are mirrored. A place the pointer reaches is mirrored back to the program's column (`Bidi.logicalX`, in `Terminal+Selection`), and the selection's highlight is mirrored to where the text shows (`Bidi.visualColumns`). The mirror assumes one cell per letter, which the Vazir Code matrix gives; a ligature such as لا makes the drawn line a little narrower than the run, so the pointer can be off by a fraction of a cell at the run's left end. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
 
 ## Fonts
 
@@ -78,6 +82,13 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **`open -n` does not pass the caller's environment** to the app, so `MCPServer` passes `ELABRAVA_SOCKET` and the XDG folders with `--env` when it starts Elabrava.
 - **`wait` sees the typed command too**: wait for text that only the output has.
 
+## Scrolling and selection
+
+- **The control socket reads `Terminal.activeScreen()`,** not the viewport: the library keeps a scrolled viewport where it is while output arrives, so `screen` and `wait` would see old rows. It scrolls to the bottom, renders and puts the viewport back by its scrollbar row.
+- **A Shift-click returns the anchor** (the end that stays), and a drag after it selects from that anchor; extending again at each drag event moved the anchor when the pointer crossed it. Shift-Page Up and Down scroll only the primary screen; on the alternate screen they go to the program.
+- **The core does the work** (`Terminal+Scroll.swift`, `Terminal+Selection.swift`, the pure `ScrollAccumulator`, `SelectionRange` and `GridGeometry`); `TerminalView+Pointer.swift` only turns events into calls. A wheel goes to a program with mouse tracking through the mouse encoder, to a program on the alternate screen with mode 1007 as arrows through the key encoder, else to the viewport.
+- **`CGEvent.postToPid` reaches the app with keys but not with the mouse or the wheel** (tried on 2026-12-03, with and without the app active), and a menu key equivalent (⌘A, ⌘C) needs the app active. So the mouse path is tested with `NSEvent`s made in `TerminalViewPointerTests`, and a real run checks the keys, Select All, Copy and the drawing.
+
 ## Folder access
 
 - **A program in a tab reads Desktop, Documents and Downloads with Elabrava's permission** (macOS makes the app the responsible process of its children), so the app's own read of a folder tells what the program gets.
@@ -98,4 +109,5 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 - Desktop notifications in the built app (the tests prove only that OSC 9 and OSC 777 reach `onNotification`).
 - The macOS permission prompts that the usage descriptions in `Info.plist` allow.
+- The mouse and the wheel in the built app with real events (the tests send made `NSEvent`s to the view), and mouse motion with no button for any-event tracking (mode 1003), which the view does not send.
 - Keys beyond the table in `TerminalView` (application cursor mode, the kitty keyboard protocol); the libghostty-vt key encoder replaces the table next.

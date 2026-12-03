@@ -1,0 +1,193 @@
+import AppKit
+import Carbon.HIToolbox
+import ElabravaCore
+
+/// What the view keeps between the events of the mouse and the trackpad.
+struct PointerState {
+    /// The fractions of rows a trackpad sent and the viewport did not move yet.
+    var scroll = ScrollAccumulator()
+    /// The button went down for a program that asked for the mouse.
+    var reporting = false
+    /// The button went down with Shift: the end of the selection that
+    /// stays while the drag extends it.
+    var anchor: GridPoint?
+    /// Where the drag is now, for the autoscroll timer.
+    var location = GridLocation(x: 0, y: 0)
+    /// Scrolls while a selecting drag is above or below the grid.
+    var autoscroll: Timer?
+}
+
+/// The history and the selection by the mouse, the trackpad and the keys:
+/// the wheel and Shift-Page Up/Down scroll, a drag selects, ⌘C copies. When
+/// a program asked for the mouse, the clicks and the wheel go to it, and a
+/// drag with Option still selects.
+extension TerminalView: NSMenuItemValidation {
+    // MARK: Scrolling
+
+    public override func scrollWheel(with event: NSEvent) {
+        if event.phase == .began || event.momentumPhase == .began { pointer.scroll.reset() }
+        let rows = pointer.scroll.rows(
+            delta: Double(event.scrollingDeltaY), precise: event.hasPreciseScrollingDeltas, rowHeight: Double(cell.height))
+        guard rows != 0 else { return }
+        report(terminal.wheel(rows: rows, at: location(of: event), modifiers: modifiers(of: event)))
+        needsDisplay = true
+    }
+
+    /// Shift-Page Up and Shift-Page Down move the viewport a screen; true
+    /// when the key was one of them and the viewport moved. On the
+    /// alternate screen they go to the program as Page Up and Page Down.
+    func scrollKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard flags.contains(.shift), !flags.contains(.control), !flags.contains(.option) else { return false }
+        let pages: Int
+        switch Int(event.keyCode) {
+        case kVK_PageUp: pages = -1
+        case kVK_PageDown: pages = 1
+        default: return false
+        }
+        guard terminal.scrollPage(pages) else { return false }
+        needsDisplay = true
+        return true
+    }
+
+    // MARK: Clicks and drags
+
+    public override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let location = location(of: event)
+        pointer.location = location
+        pointer.reporting = sendsMouse(event)
+        pointer.anchor = nil
+        if pointer.reporting {
+            return report(terminal.mouse(.press, button: .left, at: location, modifiers: modifiers(of: event)))
+        }
+        if event.modifierFlags.contains(.shift) {
+            pointer.anchor = terminal.extendSelection(to: location)
+        } else {
+            terminal.pressSelection(at: location, time: event.timestamp, interval: NSEvent.doubleClickInterval)
+        }
+        needsDisplay = true
+    }
+
+    public override func mouseDragged(with event: NSEvent) {
+        let location = location(of: event)
+        pointer.location = location
+        if pointer.reporting {
+            return report(terminal.mouse(.motion, button: .left, at: location, modifiers: modifiers(of: event)))
+        }
+        if let anchor = pointer.anchor {
+            terminal.extendSelection(from: anchor, to: location)
+        } else if terminal.dragSelection(to: location) != 0 {
+            startAutoscroll()
+        }
+        needsDisplay = true
+    }
+
+    public override func mouseUp(with event: NSEvent) {
+        let location = location(of: event)
+        stopAutoscroll()
+        if pointer.reporting {
+            pointer.reporting = false
+            return report(terminal.mouse(.release, button: .left, at: location, modifiers: modifiers(of: event)))
+        }
+        terminal.releaseSelection(at: location)
+        needsDisplay = true
+    }
+
+    public override func rightMouseDown(with event: NSEvent) {
+        guard sendsMouse(event) else { return super.rightMouseDown(with: event) }
+        report(terminal.mouse(.press, button: .right, at: location(of: event), modifiers: modifiers(of: event)))
+    }
+
+    public override func rightMouseUp(with event: NSEvent) {
+        guard sendsMouse(event) else { return super.rightMouseUp(with: event) }
+        report(terminal.mouse(.release, button: .right, at: location(of: event), modifiers: modifiers(of: event)))
+    }
+
+    public override func otherMouseDown(with event: NSEvent) {
+        guard sendsMouse(event) else { return super.otherMouseDown(with: event) }
+        report(terminal.mouse(.press, button: .middle, at: location(of: event), modifiers: modifiers(of: event)))
+    }
+
+    public override func otherMouseUp(with event: NSEvent) {
+        guard sendsMouse(event) else { return super.otherMouseUp(with: event) }
+        report(terminal.mouse(.release, button: .middle, at: location(of: event), modifiers: modifiers(of: event)))
+    }
+
+    /// A drag past the top or the bottom scrolls one row a tick, and the
+    /// selection follows, until the pointer comes back or the button goes up.
+    private func startAutoscroll() {
+        guard pointer.autoscroll == nil else { return }
+        pointer.autoscroll = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let view = self else { return }
+                if view.terminal.autoscrollSelection(at: view.pointer.location) == 0 { view.stopAutoscroll() }
+                view.needsDisplay = true
+            }
+        }
+    }
+
+    private func stopAutoscroll() {
+        pointer.autoscroll?.invalidate()
+        pointer.autoscroll = nil
+    }
+
+    // MARK: Copy
+
+    @objc public func copy(_ sender: Any?) {
+        guard let text = terminal.selectedText, !text.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    @objc public override func selectAll(_ sender: Any?) {
+        terminal.selectAll()
+        needsDisplay = true
+    }
+
+    public func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(copy(_:)) { return terminal.selectionRange != nil }
+        return true
+    }
+
+    // MARK: Drawing
+
+    /// The selection's colour over the selected cells of a row, under the text.
+    func fillSelection(_ columns: ClosedRange<Int>, top: CGFloat, left: CGFloat) {
+        NSColor(settings.selection.color).withAlphaComponent(CGFloat(settings.selection.alpha) / 255).setFill()
+        CGRect(
+            x: left + CGFloat(columns.lowerBound) * cell.width, y: top, width: CGFloat(columns.count) * cell.width,
+            height: cell.height
+        ).fill(using: .sourceOver)
+    }
+
+    // MARK: Helpers
+
+    /// Whether a click goes to the program: it asked for the mouse, and
+    /// Option is not down (Option and a drag select all the same).
+    private func sendsMouse(_ event: NSEvent) -> Bool {
+        terminal.reportsMouse && !event.modifierFlags.contains(.option)
+    }
+
+    private func report(_ data: Data) {
+        if !data.isEmpty { pty?.write(data) }
+    }
+
+    /// The event's place on the grid, in cells from the grid's top left.
+    private func location(of event: NSEvent) -> GridLocation {
+        let point = convert(event.locationInWindow, from: nil)
+        let padding = CGFloat(settings.padding)
+        return GridGeometry(cellWidth: Double(cell.width), cellHeight: Double(cell.height))
+            .location(x: Double(point.x - padding), y: Double(point.y - padding - titlebarHeight))
+    }
+
+    private func modifiers(of event: NSEvent) -> Terminal.Modifiers {
+        let flags = event.modifierFlags
+        var modifiers: Terminal.Modifiers = []
+        if flags.contains(.shift) { modifiers.insert(.shift) }
+        if flags.contains(.control) { modifiers.insert(.control) }
+        if flags.contains(.option) { modifiers.insert(.option) }
+        if flags.contains(.command) { modifiers.insert(.command) }
+        return modifiers
+    }
+}

@@ -20,6 +20,24 @@ import Testing
             ])
     }
 
+    @Test func aRightToLeftRunIsMirroredOnScreen() {
+        // "echo سلام دنیا!": "سلام" is in columns 5 to 8 and shows at 10 to 13.
+        let runs = Bidi.runs(cells("echo سلام دنیا!"))
+        #expect(Bidi.visualColumn(5, in: runs) == 13)
+        #expect(Bidi.visualColumn(13, in: runs) == 5)
+        #expect(Bidi.visualColumn(2, in: runs) == 2)
+        #expect(Bidi.visualColumn(14, in: runs) == 14)
+        // A click on the right half of column 12 is on the left half of column 6.
+        #expect(Bidi.logicalX(12.75, in: runs) == 6.25)
+        #expect(Bidi.logicalX(5, in: runs) < 14)
+        #expect(Bidi.logicalX(5, in: runs) >= 13)
+        #expect(Bidi.logicalX(2.5, in: runs) == 2.5)
+        // "سلام" selected shows where it is drawn; "o سل" splits in two.
+        #expect(Bidi.visualColumns(5...8, in: runs) == [10...13])
+        #expect(Bidi.visualColumns(3...6, in: runs) == [3...4, 12...13])
+        #expect(Bidi.visualColumns(0...14, in: runs) == [0...14])
+    }
+
     @Test func persianDigitsAreNotLetters() {
         #expect(Bidi.direction("۱") == .neutral)
         #expect(Bidi.direction("٣") == .neutral)

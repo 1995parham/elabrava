@@ -12,12 +12,15 @@ public struct Cell: Sendable, Equatable {
     public var italic: Bool
 }
 
-/// What the view draws: the rows of the viewport and the cursor.
+/// What the view draws: the rows of the viewport, the cursor and the selection.
 public struct Screen: Sendable, Equatable {
     public var rows: [[Cell]]
     public var background: RGB
     /// The cursor's column and row in the viewport, nil when it is hidden.
     public var cursor: (column: Int, row: Int)?
+    /// The selected columns of each row, both ends included; nil for a row
+    /// with no selected cell.
+    public var selected: [ClosedRange<Int>?] = []
 
     /// The text of each row, blanks as spaces and the right end trimmed.
     public var lines: [String] {
@@ -27,7 +30,7 @@ public struct Screen: Sendable, Equatable {
     }
 
     public static func == (lhs: Screen, rhs: Screen) -> Bool {
-        lhs.rows == rhs.rows && lhs.background == rhs.background
+        lhs.rows == rhs.rows && lhs.background == rhs.background && lhs.selected == rhs.selected
             && lhs.cursor?.column == rhs.cursor?.column && lhs.cursor?.row == rhs.cursor?.row
     }
 }
@@ -45,11 +48,22 @@ public final class Terminal {
 
     public private(set) var columns: Int
     public private(set) var rowCount: Int
+    /// The size of a cell in points, from the last `resize`.
+    public private(set) var cellWidth = 1
+    public private(set) var cellHeight = 1
 
-    private let terminal: GhosttyTerminal
+    /// The library's terminal; the extensions in other files use it too.
+    let terminal: GhosttyTerminal
     private let render: GhosttyRenderState
     private var rowIterator: GhosttyRenderStateRowIterator?
     private var cells: GhosttyRenderStateRowCells?
+    /// The state of a click, a double click and a drag (`Terminal+Selection`).
+    let gesture: GhosttySelectionGesture
+    /// The encoders of what goes to a program that asked for the mouse (`Terminal+Mouse`).
+    let mouseEncoder: GhosttyMouseEncoder
+    let mouseEvent: GhosttyMouseEvent
+    let keyEncoder: GhosttyKeyEncoder
+    let keyEvent: GhosttyKeyEvent
 
     public init(columns: Int, rows: Int, settings: Settings = .standard) {
         var made: GhosttyTerminal?
@@ -60,6 +74,22 @@ public final class Terminal {
         render = state!
         ghostty_render_state_row_iterator_new(nil, &rowIterator)
         ghostty_render_state_row_cells_new(nil, &cells)
+        var gesture: GhosttySelectionGesture?
+        precondition(ghostty_selection_gesture_new(nil, &gesture) == GHOSTTY_SUCCESS && gesture != nil)
+        self.gesture = gesture!
+        var mouseEncoder: GhosttyMouseEncoder?
+        var mouseEvent: GhosttyMouseEvent?
+        var keyEncoder: GhosttyKeyEncoder?
+        var keyEvent: GhosttyKeyEvent?
+        precondition(
+            ghostty_mouse_encoder_new(nil, &mouseEncoder) == GHOSTTY_SUCCESS
+                && ghostty_mouse_event_new(nil, &mouseEvent) == GHOSTTY_SUCCESS
+                && ghostty_key_encoder_new(nil, &keyEncoder) == GHOSTTY_SUCCESS
+                && ghostty_key_event_new(nil, &keyEvent) == GHOSTTY_SUCCESS)
+        self.mouseEncoder = mouseEncoder!
+        self.mouseEvent = mouseEvent!
+        self.keyEncoder = keyEncoder!
+        self.keyEvent = keyEvent!
         self.columns = columns
         self.rowCount = rows
         connect()
@@ -67,6 +97,11 @@ public final class Terminal {
     }
 
     deinit {
+        ghostty_key_event_free(keyEvent)
+        ghostty_key_encoder_free(keyEncoder)
+        ghostty_mouse_event_free(mouseEvent)
+        ghostty_mouse_encoder_free(mouseEncoder)
+        ghostty_selection_gesture_free(gesture, terminal)
         ghostty_render_state_row_cells_free(cells)
         ghostty_render_state_row_iterator_free(rowIterator)
         ghostty_render_state_free(render)
@@ -84,6 +119,8 @@ public final class Terminal {
     public func write(_ text: String) { write(Data(text.utf8)) }
 
     public func resize(columns: Int, rows: Int, cellWidth: Int, cellHeight: Int) {
+        self.cellWidth = max(cellWidth, 1)
+        self.cellHeight = max(cellHeight, 1)
         guard columns > 0, rows > 0, columns != self.columns || rows != rowCount else { return }
         ghostty_terminal_resize(terminal, UInt16(columns), UInt16(rows), UInt32(cellWidth), UInt32(cellHeight))
         self.columns = columns
@@ -111,8 +148,14 @@ public final class Terminal {
         let foreground = RGB(colors.foreground)
 
         var rows: [[Cell]] = []
+        var selected: [ClosedRange<Int>?] = []
         ghostty_render_state_get(render, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &rowIterator)
         while ghostty_render_state_row_iterator_next(rowIterator) {
+            var range = GhosttyRenderStateRowSelection()
+            range.size = MemoryLayout<GhosttyRenderStateRowSelection>.size
+            let hasRange =
+                ghostty_render_state_row_get(rowIterator, GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &range) == GHOSTTY_SUCCESS
+            selected.append(hasRange ? Int(range.start_x)...Int(max(range.start_x, range.end_x)) : nil)
             ghostty_render_state_row_get(rowIterator, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &cells)
             var row: [Cell] = []
             row.reserveCapacity(columns)
@@ -125,7 +168,7 @@ public final class Terminal {
         let shown = cursor.visible && cursor.viewport_has_value
         return Screen(
             rows: rows, background: RGB(colors.background),
-            cursor: shown ? (Int(cursor.viewport_x), Int(cursor.viewport_y)) : nil)
+            cursor: shown ? (Int(cursor.viewport_x), Int(cursor.viewport_y)) : nil, selected: selected)
     }
 
     private func cell(default foreground: RGB) -> Cell {
@@ -168,6 +211,12 @@ public final class Terminal {
         palette.withUnsafeMutableBytes { _ = ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_COLOR_PALETTE, $0.baseAddress) }
         for (index, color) in settings.palette.prefix(16).enumerated() { palette[index] = GhosttyColorRgb(color) }
         palette.withUnsafeBytes { _ = ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_COLOR_PALETTE, $0.baseAddress) }
+        // The history: no byte limit (the library's default is one page), so
+        // the line limit decides; zero lines keeps none.
+        var bytes: UInt = settings.scrollback == 0 ? 0 : .max
+        var lines = UInt(settings.scrollback)
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &bytes)
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines)
     }
 
     /// The library calls back with this object as its userdata, during `write`.
