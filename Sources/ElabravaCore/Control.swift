@@ -79,6 +79,9 @@ public enum Control {
         case badConfig = "bad_config"
         /// `output` asked for a command the tab has not kept.
         case noSuchCommand = "no_such_command"
+        /// `output` cannot read the output while a full-screen program
+        /// shows the alternate screen.
+        case alternateScreen = "alternate_screen"
     }
 
     public struct Failure: Error, Sendable, Equatable {

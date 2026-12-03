@@ -35,10 +35,10 @@ extension TerminalView {
         return commandLog.outputCells(0, in: terminal) != nil
     }
 
-    /// The control socket's `output`: the command `index` back, nil when
-    /// the tab kept none so far back.
-    func commandOutput(_ index: Int) -> CommandOutput? {
-        commandLog.command(index, in: terminal)
+    /// The control socket's `output` of the command `index` back in the
+    /// tab `tab`.
+    func commandOutput(_ index: Int, tab: Int) -> Result<CommandOutput, Control.Failure> {
+        commandLog.output(index, tab: tab, in: terminal)
     }
 
     /// The control socket's `commands`.

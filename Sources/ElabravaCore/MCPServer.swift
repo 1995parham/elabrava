@@ -281,7 +281,7 @@ public struct MCPServer {
         Tool(
             name: "elabrava_output", method: "output",
             description:
-                "Read the output of a command that finished in a tab, as text in the order it was written, then its command line, exit status (null when the shell did not send one), seconds and folder as JSON. Needs the shell integration (zsh in Elabrava). `complete` is false when the history dropped its first lines; `output` is null when it dropped them all.",
+                "Read the output of a command that finished in a tab, as text in the order it was written, then its command line, exit status (null when the shell did not send one), seconds and folder as JSON. Needs the shell integration (zsh in Elabrava). `complete` is false when the history dropped its first lines; `output` is null when it dropped them all. Fails with alternate_screen while a full-screen program (less, vim) runs in the tab.",
             properties: [
                 "tab": tab,
                 "index": [

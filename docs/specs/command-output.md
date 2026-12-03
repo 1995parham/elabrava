@@ -41,7 +41,7 @@ When the history dropped the rows of C, the output starts at the oldest row kept
 
 ## The control socket
 
-- `output` with `tab` and `index` (0 by default: the last finished command, 1 the one before) gives `{"index", "command", "output", "complete", "exit", "seconds", "folder"}`. `exit` and `folder` may be null, `output` is null when it is gone, `seconds` is rounded to the millisecond. An index the tab does not keep gives the error `no_such_command`.
+- `output` with `tab` and `index` (0 by default: the last finished command, 1 the one before) gives `{"index", "command", "output", "complete", "exit", "seconds", "folder"}`. `exit` and `folder` may be null, `output` is null when it is gone, `seconds` is rounded to the millisecond. An index the tab does not keep gives the error `no_such_command`. While the alternate screen shows (a full-screen program such as `less` or `vim`), the output is on the primary screen and cannot be read: `output` gives the error `alternate_screen`, and Copy and Select Output of Last Command are off.
 - `commands` with `tab` gives `{"commands": [...], "running": ...}`: each finished command, the last first, with `index`, `command`, `exit`, `seconds` and `folder`; `running` is `{"command", "seconds"}` for the command that runs now, else null.
 
 ## How each app does it
@@ -62,7 +62,8 @@ When the history dropped the rows of C, the output starts at the oldest row kept
 9. A theme's C with no command line before the integration's C, and two D: one command, named by the integration's C; the same with the empty C after it.
 10. A prompt of three lines with `P;k=s` before the last: the mark is on the last line; after the command fails, it is red there.
 11. Two commands, the second failing, then a prompt: the marks are succeeded, failed and current on rows 0, 1 and 2; a prompt drawn again adds none; the alternate screen shows none.
-12. The control socket refuses an `index` below 0 or not an integer, and `commands` without a tab.
+12. `ls` printing three lines, then `less` that switches to the alternate screen: the output of `ls` cannot be read or selected, and `output` gives `alternate_screen` for it and `no_such_command` for index 1; after the alternate screen ends and `less` ends, `ls` (now index 1) gives its three lines again.
+13. The control socket refuses an `index` below 0 or not an integer, and `commands` without a tab.
 
 ## Where it stands
 

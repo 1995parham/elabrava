@@ -108,11 +108,13 @@ public final class CommandLog {
     }
 
     /// The finished command `index` back: 0 is the last one, 1 the one
-    /// before. Nil when there is none.
+    /// before. Nil when there is none. Its `output` is nil on the alternate
+    /// screen too: the output is on the primary screen, and the library
+    /// reads text only from the screen that shows.
     public func command(_ index: Int, in terminal: Terminal) -> CommandOutput? {
         guard index >= 0, index < finished.count else { return nil }
         let entry = finished[finished.count - 1 - index]
-        let (output, complete) = read(entry, in: terminal)
+        let (output, complete) = terminal.isAlternateScreen ? (nil, false) : read(entry, in: terminal)
         return CommandOutput(
             command: entry.command ?? "", output: output, complete: complete, exitCode: entry.exitCode,
             seconds: entry.seconds, folder: entry.folder)
@@ -126,10 +128,30 @@ public final class CommandLog {
         }
     }
 
+    /// The control socket's `output` of the command `index` back in the
+    /// tab `tab`: `noSuchCommand` when it kept none so far back, and
+    /// `alternateScreen` while a full-screen program hides the output.
+    public func output(_ index: Int, tab: Int, in terminal: Terminal) -> Result<CommandOutput, Control.Failure> {
+        guard let command = command(index, in: terminal) else {
+            return .failure(
+                Control.Failure(
+                    .noSuchCommand, "Tab \(tab) keeps \(count) finished commands; index \(index) is not one of them."))
+        }
+        guard !terminal.isAlternateScreen else {
+            return .failure(
+                Control.Failure(
+                    .alternateScreen,
+                    "Tab \(tab) shows the alternate screen of a full-screen program (such as less or vim); the output can be read when it ends."
+                ))
+        }
+        return .success(command)
+    }
+
     /// The cells of the output of the command `index` back, in the whole
-    /// screen; nil when it printed nothing or its rows left the history.
+    /// screen; nil when it printed nothing, its rows left the history, or
+    /// the alternate screen shows.
     public func outputCells(_ index: Int, in terminal: Terminal) -> SelectionRange? {
-        guard index >= 0, index < finished.count else { return nil }
+        guard index >= 0, index < finished.count, !terminal.isAlternateScreen else { return nil }
         return cells(of: finished[finished.count - 1 - index], in: terminal).range
     }
 

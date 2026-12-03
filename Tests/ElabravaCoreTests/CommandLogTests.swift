@@ -188,6 +188,29 @@ import Testing
         #expect(shell.log.marks(in: shell.terminal).isEmpty)
     }
 
+    @Test func theAlternateScreenHidesTheOutput() {
+        let shell = Shell()
+        shell.run("ls", output: "a\r\nb\r\nc\r\n")
+        shell.prompt()
+        shell.terminal.write("less\r\n\u{1b}]133;C;cmdline_url=less\u{07}\u{1b}[?1049hthe pager's text\r\n")
+        // The output is on the primary screen, which cannot be read now.
+        #expect(shell.log.outputCells(0, in: shell.terminal) == nil)
+        #expect(!shell.terminal.selectOutput(0, in: shell.log))
+        let hidden = shell.log.command(0, in: shell.terminal)
+        #expect(hidden?.command == "ls")
+        #expect(hidden?.output == nil)
+        let code = { (index: Int) -> Control.Code? in
+            if case .failure(let failure) = shell.log.output(index, tab: 1, in: shell.terminal) { return failure.code }
+            return nil
+        }
+        #expect(code(0) == .alternateScreen)
+        #expect(code(1) == .noSuchCommand)
+        // Back on the primary screen it is there again.
+        shell.terminal.write("\u{1b}[?1049l\u{1b}]133;D;0\u{07}")
+        #expect(shell.log.command(1, in: shell.terminal)?.output == "a\nb\nc")
+        #expect((try? shell.log.output(1, tab: 1, in: shell.terminal).get())?.output == "a\nb\nc")
+    }
+
     @Test func aPromptOfManyLinesHasItsMarkWhereTheCommandIsTyped() {
         let shell = Shell(rows: 10)
         shell.terminal.write("\u{1b}]133;A\u{07}\r\n~/work\r\n\u{1b}]133;P;k=s\u{07}$ \u{1b}]133;B\u{07}")

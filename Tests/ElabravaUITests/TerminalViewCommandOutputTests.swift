@@ -46,9 +46,9 @@ import Testing
 
     @Test func theSocketReadsTheCommands() {
         let view = view()
-        #expect(view.commandOutput(1)?.command == "ls")
-        #expect(view.commandOutput(0)?.exitCode == 1)
-        #expect(view.commandOutput(2) == nil)
+        #expect((try? view.commandOutput(1, tab: 0).get())?.command == "ls")
+        #expect((try? view.commandOutput(0, tab: 0).get())?.exitCode == 1)
+        #expect((try? view.commandOutput(2, tab: 0).get()) == nil)
         #expect(view.commandList["commands"]?.array?.compactMap { $0["command"]?.string } == ["false", "ls"])
         #expect(view.commandList["running"] == .null)
     }
