@@ -233,7 +233,7 @@ extension Terminal {
         ref(GHOSTTY_POINT_TAG_SCREEN, column: point.column, row: point.row)
     }
 
-    private func ref(_ tag: GhosttyPointTag, column: Int, row: Int) -> GhosttyGridRef? {
+    func ref(_ tag: GhosttyPointTag, column: Int, row: Int) -> GhosttyGridRef? {
         guard column >= 0, row >= 0 else { return nil }
         var point = GhosttyPoint()
         point.tag = tag
@@ -243,7 +243,7 @@ extension Terminal {
         return ref
     }
 
-    private func screenPoint(_ ref: GhosttyGridRef) -> GridPoint? {
+    func screenPoint(_ ref: GhosttyGridRef) -> GridPoint? {
         var ref = ref
         var coordinate = GhosttyPointCoordinate()
         guard ghostty_terminal_point_from_grid_ref(terminal, &ref, GHOSTTY_POINT_TAG_SCREEN, &coordinate) == GHOSTTY_SUCCESS
