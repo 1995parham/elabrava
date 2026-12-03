@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Elabrava</string>
+    <key>CFBundleDisplayName</key>
+    <string>Elabrava</string>
+    <key>CFBundleIdentifier</key>
+    <string>me.parham1995.elabrava</string>
+    <key>CFBundleExecutable</key>
+    <string>Elabrava</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>VERSION</string>
+    <key>CFBundleVersion</key>
+    <string>VERSION</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>GPL-3.0</string>
+    <!-- macOS asks for a protected folder only when the app says why. A
+         program in a tab reads it as Elabrava, so each reason names the program. -->
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>A program in Elabrava wants to read or write files in your Desktop folder.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>A program in Elabrava wants to read or write files in your Documents folder.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>A program in Elabrava wants to read or write files in your Downloads folder.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>A program in Elabrava wants to read or write files on a removable disk.</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+    <string>A program in Elabrava wants to read or write files on a network volume.</string>
+</dict>
+</plist>
