@@ -70,7 +70,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
             }
             view.onDenial = { [weak view] in folderGuard.check(from: view?.window) }
-            view.status.onChange = { [weak self] in self?.dock.refresh() }
+            view.status.onChange = { [weak self] in
+                self?.dock.refresh()
+                if let self { Self.showBlocked(in: self.terminals) }
+            }
             return view
         }
         terminals.makeWindow = { [live, notifier] tab, command, directory in

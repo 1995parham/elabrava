@@ -59,6 +59,15 @@ public enum Control {
     public enum Pattern: Sendable, Equatable {
         case text(String)
         case regex(String)
+        /// The tab's program status (`AgentStatusWatch.current`) is in this
+        /// state; `clear` stands for no status.
+        case status(AgentReport.State)
+
+        /// Whether the screen's lines or the tab's program status match.
+        public func matches(_ lines: [String], status: AgentReport?) -> Bool {
+            guard case .status(let state) = self else { return matches(lines) }
+            return (status?.state ?? .clear) == state
+        }
 
         /// Whether the screen's lines, joined with newlines, hold it. A
         /// regex that does not compile matches nothing; `parse` refuses one.
@@ -67,6 +76,8 @@ public enum Control {
             switch self {
             case .text(let text):
                 return screen.contains(text)
+            case .status:
+                return false
             case .regex(let pattern):
                 guard let regex = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines]) else {
                     return false
@@ -154,16 +165,21 @@ public enum Control {
             return .screen(tab: try tab())
         case "wait":
             let pattern: Pattern
-            switch (try string("text"), try string("regex")) {
-            case (let text?, nil) where !text.isEmpty:
+            switch (try string("text"), try string("regex"), try string("status")) {
+            case (let text?, nil, nil) where !text.isEmpty:
                 pattern = .text(text)
-            case (nil, let regex?):
+            case (nil, nil, let status?):
+                guard let state = status == "none" ? .clear : AgentReport.State(rawValue: status), status != "clear" else {
+                    throw Failure(.badRequest, "`status` is one of idle, working, done, blocked, error and none.")
+                }
+                pattern = .status(state)
+            case (nil, let regex?, nil):
                 guard (try? NSRegularExpression(pattern: regex)) != nil else {
                     throw Failure(.badRequest, "`regex` does not compile.")
                 }
                 pattern = .regex(regex)
             default:
-                throw Failure(.badRequest, "`wait` needs one of `text` and `regex`.")
+                throw Failure(.badRequest, "`wait` needs one of `text`, `regex` and `status`.")
             }
             let timeout = params["timeout_ms"].map(\.int) ?? defaultWait
             guard let timeout, (0...longestWait).contains(timeout) else {
@@ -277,10 +293,12 @@ public enum Control {
         public var progress: ProgressReport?
         /// The tab rang its bell behind and has not been shown since.
         public var bell = false
+        /// The program status records (OSC 7501).
+        public var status = AgentStatusWatch()
 
         public init(
             id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil,
-            progress: ProgressReport? = nil, bell: Bool = false
+            progress: ProgressReport? = nil, bell: Bool = false, status: AgentStatusWatch = AgentStatusWatch()
         ) {
             self.id = id
             self.title = title
@@ -290,13 +308,14 @@ public enum Control {
             self.folder = folder
             self.progress = progress
             self.bell = bell
+            self.status = status
         }
 
         public var json: JSON {
             [
                 "id": .int(id), "title": .string(title), "columns": .int(columns), "rows": .int(rows),
                 "pid": pid.map { .int(Int($0)) } ?? .null, "folder": folder.map(JSON.string) ?? .null,
-                "progress": progress?.json ?? .null, "bell": .bool(bell),
+                "progress": progress?.json ?? .null, "bell": .bool(bell), "status": status.json,
             ]
         }
     }

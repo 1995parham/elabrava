@@ -56,7 +56,9 @@ import Testing
         #expect(failure.line == #"{"error":{"code":"no_such_tab","message":"There is no tab 9."},"id":2}"#)
         let tab = Control.Tab(id: 1, title: "zsh", columns: 80, rows: 24, pid: 42).json
         #expect(
-            tab.line == #"{"bell":false,"columns":80,"folder":null,"id":1,"pid":42,"progress":null,"rows":24,"title":"zsh"}"#
+            tab.line
+                == #"{"bell":false,"columns":80,"folder":null,"id":1,"pid":42,"progress":null,"rows":24,"#
+                + #""status":null,"title":"zsh"}"#
         )
         let busy = Control.Tab(
             id: 2, title: "make", columns: 80, rows: 24, pid: nil, progress: ProgressReport(.set, percent: 42), bell: true

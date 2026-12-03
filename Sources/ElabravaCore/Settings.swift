@@ -101,6 +101,8 @@ public struct Settings: Sendable, Equatable {
     public var restoreSession = true
     /// The kitty graphics protocol (`[images]`).
     public var images = Settings.imageDefaults
+    /// A program's status reports, OSC 7501 (`[agent_status]`).
+    public var agentStatus = Settings.agentStatusDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -171,6 +173,10 @@ public struct Settings: Sendable, Equatable {
             enabled: take("images.enabled", config.bool, else: pictures.enabled),
             memoryLimit: take(
                 "images.memory_limit", config.int, { ImageOptions.memoryLimits.contains($0) }, else: pictures.memoryLimit))
+        let agent = fallback.agentStatus
+        agentStatus = AgentStatusOptions(
+            enabled: take("agent_status.enabled", config.bool, else: agent.enabled),
+            notify: take("agent_status.notify", config.bool, else: agent.notify))
         self.refused = refused
     }
 
@@ -223,4 +229,6 @@ public struct Settings: Sendable, Equatable {
     static let clipboardDefaults = Clipboard.Options(write: .allow, read: .deny, copyOnSelect: false, notice: false)
     /// `[images]`'s defaults, as the template writes them.
     static let imageDefaults = ImageOptions(enabled: true, memoryLimit: 320)
+    /// `[agent_status]`'s defaults, as the template writes them.
+    static let agentStatusDefaults = AgentStatusOptions(enabled: true, notify: true)
 }

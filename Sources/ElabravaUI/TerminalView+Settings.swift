@@ -18,6 +18,7 @@ extension TerminalView {
         if new.theme != old.theme { terminal.apply(new.theme) }
         terminal.clipboard = new.clipboard
         if new.images != old.images { terminal.apply(new.images) }
+        if new.agentStatus != old.agentStatus { applyAgentStatus(new.agentStatus) }
         setFrameSize(frame.size)
         needsDisplay = true
     }

@@ -21,6 +21,7 @@ public enum ControlCommand {
           Elabrava ctl send tab=1 'text="echo hola\\r"'
           Elabrava ctl keys tab=1 keys=ctrl+c
           Elabrava ctl wait tab=1 text=hola timeout_ms=5000
+          Elabrava ctl wait tab=1 status=blocked timeout_ms=60000
           Elabrava ctl screen tab=1
           Elabrava ctl search tab=1 text=error show=true
           Elabrava ctl reload

@@ -82,6 +82,7 @@ public final class TerminalView: NSView {
         connectShell()
         connectProgress()
         connectClipboard()
+        connectAgentStatus()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`). The visible rect follows the frame.
         addTrackingArea(

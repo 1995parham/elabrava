@@ -309,6 +309,16 @@ public struct ConfigFile: Sendable, Equatable {
         # bell in the tab's title until you show the tab.
         attention = true
 
+        [agent_status]
+        # Take a program's status reports (OSC 7501): a coding agent or a
+        # build says it is working, done, blocked on you or failed. The tab's
+        # title shows a mark (● working, ✓ done, ✋ asks permission, ❓ asks
+        # a question, 🔑 needs a login, ❗ error) and `ctl list` the status.
+        enabled = true
+        # A notification when a program in a tab that is not in front becomes
+        # blocked or done (also needs [notifications] desktop).
+        notify = true
+
         [clipboard]
         # A program in a tab (tmux with set-clipboard on, vim or a shell over
         # ssh) may put text on the clipboard with OSC 52: "allow" or "deny".
