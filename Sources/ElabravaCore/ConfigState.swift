@@ -19,7 +19,10 @@ public enum ConfigText: Sendable, Equatable {
 /// The settings from the config file, at launch and after each change. At
 /// launch a key that is not valid takes its default; a later change with a
 /// problem is not taken at all, so a half-saved file never breaks the
-/// windows, and the same problem is said once, not at every save.
+/// windows, and the same problem is said once, not at every save. A file
+/// that went away or became empty after launch is such a problem too: a
+/// checkout that leaves a link dangling, or a tool that truncates the file
+/// before it writes it again, must not put every window at its defaults.
 public struct ConfigState: Sendable {
     /// What a reload did.
     public enum Change: Sendable, Equatable {
@@ -58,11 +61,21 @@ public struct ConfigState: Sendable {
     /// for, which says a problem even when it was said before.
     public mutating func reload(_ contents: ConfigText, again: Bool = false) -> Change {
         let (read, problems) = Self.read(contents, environment: environment)
-        guard problems.isEmpty else {
+        let gone: String? =
+            switch contents {
+            case .missing: "\(path) is gone"
+            case .text(let text) where text.allSatisfy(\.isWhitespace): "\(path) is empty"
+            default: nil
+            }
+        guard problems.isEmpty, gone == nil else {
             let text =
-                contents == .notText
-                ? "\(path) is not UTF-8 text, so Elabrava keeps the settings it has."
-                : "Elabrava keeps the settings it has, because of these lines and keys in \(path): \(problems.joined(separator: "; "))."
+                if let gone {
+                    "\(gone), so Elabrava keeps the settings it has. Write a comment in it to go back to the defaults."
+                } else if contents == .notText {
+                    "\(path) is not UTF-8 text, so Elabrava keeps the settings it has."
+                } else {
+                    "Elabrava keeps the settings it has, because of these lines and keys in \(path): \(problems.joined(separator: "; "))."
+                }
             let show = again || text != problem
             problem = text
             return .refused(problem: text, show: show)

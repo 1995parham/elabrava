@@ -12,9 +12,32 @@ import Testing
         #expect(state.reload(.text("[font]\nsize = 18.0\n")) == .applied)
         #expect(state.settings.fontSize == 18)
         #expect(state.reload(.text("[font]\nsize = 18.0 # bigger\n")) == .unchanged)
-        // A file that went away is every default.
-        #expect(state.reload(.missing) == .applied)
+        // A file of comments only is every default.
+        #expect(state.reload(.text("# defaults\n")) == .applied)
         #expect(state.settings == Settings(config: ConfigFile(text: "")))
+    }
+
+    @Test func aFileThatIsGoneOrEmptyKeepsTheSettings() {
+        // A dangling link or a truncated file, for a moment or for good.
+        var state = ConfigState(.text("[font]\nsize = 18.0\n"), path: path, environment: [:])
+        guard case .refused(let problem, true) = state.reload(.missing) else {
+            Issue.record("a file that is gone was taken")
+            return
+        }
+        #expect(problem.contains("\(path) is gone"))
+        #expect(state.settings.fontSize == 18)
+        #expect(state.reload(.missing) == .refused(problem: problem, show: false))
+        for empty in ["", "\n", "  \n\t\n"] {
+            guard case .refused(let problem, _) = state.reload(.text(empty)) else {
+                Issue.record("an empty file was taken")
+                return
+            }
+            #expect(problem.contains("is empty"))
+        }
+        #expect(state.settings.fontSize == 18)
+        // At launch there is nothing to keep: every default, and nothing to say.
+        #expect(ConfigState(.missing, path: path, environment: [:]).problem == nil)
+        #expect(ConfigState(.text(""), path: path, environment: [:]).settings == Settings(config: ConfigFile(text: "")))
     }
 
     @Test func aProblemKeepsTheSettingsAndIsSaidOnce() {
