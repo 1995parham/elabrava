@@ -124,6 +124,16 @@ public struct Session: Codable, Sendable, Equatable {
         return URL(filePath: state, directoryHint: .isDirectory).appending(path: "elabrava", directoryHint: .isDirectory)
     }
 
+    /// Whether the command line says `-ApplePersistenceIgnoreState YES`
+    /// (or `true`, or `1`), the last such pair winning. Only the arguments
+    /// count: the same key in the global defaults, which many people set
+    /// so that macOS opens no windows again, is not a test copy.
+    public static func ignoresPersistence(arguments: [String]) -> Bool {
+        let values = zip(arguments, arguments.dropFirst()).filter { $0.0 == "-ApplePersistenceIgnoreState" }.map(\.1)
+        guard let value = values.last else { return false }
+        return ["yes", "true", "1"].contains(value.lowercased())
+    }
+
     /// The session's file in the state folder.
     public static func url(
         environment: [String: String], ignoresPersistence: Bool = false, home: String = NSHomeDirectory()

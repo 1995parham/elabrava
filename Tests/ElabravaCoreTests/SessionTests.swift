@@ -68,6 +68,17 @@ import Testing
         #expect((again[.posixPermissions] as? NSNumber)?.intValue == 0o600)
     }
 
+    @Test func onlyTheCommandLineMakesATestCopy() {
+        let app = "/Applications/Elabrava.app/Contents/MacOS/Elabrava"
+        #expect(Session.ignoresPersistence(arguments: [app, "-ApplePersistenceIgnoreState", "YES"]))
+        #expect(Session.ignoresPersistence(arguments: [app, "-ApplePersistenceIgnoreState", "true"]))
+        #expect(!Session.ignoresPersistence(arguments: [app, "-ApplePersistenceIgnoreState", "NO"]))
+        #expect(!Session.ignoresPersistence(arguments: [app]))
+        #expect(!Session.ignoresPersistence(arguments: [app, "-ApplePersistenceIgnoreState"]))
+        let key = "-ApplePersistenceIgnoreState"
+        #expect(!Session.ignoresPersistence(arguments: [app, key, "YES", key, "NO"]))
+    }
+
     @Test func theStateFolderFollowsTheEnvironment() {
         let home = "/Users/someone"
         #expect(Session.url(environment: [:], home: home)?.path == "/Users/someone/.local/state/elabrava/session.json")
