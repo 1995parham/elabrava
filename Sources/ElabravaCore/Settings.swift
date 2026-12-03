@@ -108,6 +108,9 @@ public struct Settings: Sendable, Equatable {
     public var cursorOptions = Settings.cursorDefaults
     /// A program's status reports, OSC 7501 (`[agent_status]`).
     public var agentStatus = Settings.agentStatusDefaults
+    /// A key typed into the terminal hides the pointer until the mouse
+    /// moves (`[mouse] hide_while_typing`).
+    public var hideWhileTyping = true
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -189,6 +192,7 @@ public struct Settings: Sendable, Equatable {
         agentStatus = AgentStatusOptions(
             enabled: take("agent_status.enabled", config.bool, else: agent.enabled),
             notify: take("agent_status.notify", config.bool, else: agent.notify))
+        hideWhileTyping = take("mouse.hide_while_typing", config.bool, else: fallback.hideWhileTyping)
         self.refused = refused
     }
 

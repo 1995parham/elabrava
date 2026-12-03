@@ -171,6 +171,10 @@ The terminal reports its cell in device pixels, as kitty and Ghostty do (`CSI 16
 
 Hold ⌘ and point at a link: it gets an underline and the pointer becomes a hand. ⌘-click opens it. A link is an OSC 8 hyperlink that a program writes (GNU `ls --hyperlink`, `gcc`, `delta`), or a URL in the text that starts with `http://`, `https://`, `mailto:` or `file://`; text with no scheme, such as `example.com/x`, is not a link. Punctuation at the end of a URL and a closing bracket with no opening one in the URL are not part of it, a URL that wraps to the next row is one link, and Persian text around a URL does not change it. Only http, https and mailto links open, in the browser or the mail app. A `file://` link with no host, `localhost` or this Mac's own name (which `ls --hyperlink` writes) shows the file in the Finder and does not open it; no link runs a program, and other schemes do nothing. When the text of an OSC 8 link is not its target, the target shows as a tooltip before you click. `[links] enabled = false` turns this off. The control socket's `links` lists the links on the screen.
 
+## The pointer
+
+Over the terminal the pointer is the I-beam. A program may ask for another shape with OSC 22 and a CSS cursor name (`printf '\e]22;pointer\e\\'`): Elabrava shows the closest macOS pointer, such as the hand for `pointer` and `grab`, the crosshair, the resize arrows of an edge, a column or a row, the copy and link badges and the "not allowed" sign; a name macOS has no pointer for (`help`, `wait`, `progress`, `all-scroll`) shows the arrow. The shape stays until the program asks for another one (`text` gives the I-beam back), also after a reset. While ⌘ is over a link the hand wins. A key you type hides the pointer until the mouse moves; `[mouse] hide_while_typing = false` keeps it.
+
 ## Agents
 
 An agent such as Claude Code can open a terminal in Elabrava, type in it and read its screen, with no Accessibility permission and no screenshots.
