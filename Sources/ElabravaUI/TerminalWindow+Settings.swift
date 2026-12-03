@@ -3,12 +3,16 @@ import ElabravaCore
 
 extension TerminalWindow {
     /// The window's colour under the content, and its look: the title bar
-    /// and the tab bar follow the theme's background (`RGB.isDark`), so they
-    /// stay dark on Costa Brava Night in the light macOS appearance too.
+    /// and the tab bar follow the brightness (`RGB.isDark`) of
+    /// `[window] titlebar` when it is set, else of the theme's background, so
+    /// they stay dark on Costa Brava Night in the light macOS appearance too.
     func apply(_ settings: Settings) {
         // A translucent window keeps a clear background: the view paints it.
         backgroundColor = isOpaque ? NSColor(settings.background) : .clear
-        appearance = NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua)
+        // The title's text must read on the title bar: on its own colour
+        // when the config gives one (`[window] titlebar`), else on the theme.
+        let bar = isOpaque ? settings.titlebar ?? settings.background : settings.background
+        appearance = NSAppearance(named: bar.isDark ? .darkAqua : .aqua)
         let hadAccent = tabBarColors.accent != nil
         tabBarColors = (settings.titlebar, settings.tabAccent)
         styleTabBarSoon()
