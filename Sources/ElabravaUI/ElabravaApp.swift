@@ -77,7 +77,6 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 self?.dock.refresh()
                 if let self { Self.showBlocked(in: self.terminals) }
             }
-            view.status.onChange = { [weak self] in self?.dock.refresh() }
             view.secureManual = { [weak secure] in secure?.manual ?? false }
             view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }
             view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
