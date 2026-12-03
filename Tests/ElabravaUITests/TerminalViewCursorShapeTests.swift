@@ -144,6 +144,16 @@ import Testing
         #expect(cursorShare(on, view, column: 2) { x, _ in x < 0.05 } > 0.9)
     }
 
+    @Test func aMenuShortcutLeavesTheBlinkAlone() {
+        let view = view("hello\u{1b}[5 q")
+        view.cursorBlink.on = false
+        let copy = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "c", charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8)!
+        view.keyDown(with: copy)
+        #expect(!view.cursorBlink.on)
+    }
+
     @Test func withNoWindowTheCursorDoesNotBlink() {
         let view = view("\u{1b}[1 q")
         _ = picture(view, name: "blink-no-window")

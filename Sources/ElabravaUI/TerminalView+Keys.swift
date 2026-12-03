@@ -6,7 +6,6 @@ import ElabravaCore
 /// core, which follows the modes the program set.
 extension TerminalView {
     public override func keyDown(with event: NSEvent) {
-        cursorTyped()
         let mods = KeyMods(macFlags: event.modifierFlags.rawValue)
         // ⌘↑ and ⌘↓ go to the previous and the next prompt.
         if promptKey(event) { return }
@@ -14,6 +13,9 @@ extension TerminalView {
         if mods.contains(.command) { return super.keyDown(with: event) }
         // Shift-Page Up and Down move through the scrollback on the primary screen.
         if scrollKey(event) { return }
+        // Only a key that goes to the program keeps the cursor solid: a menu
+        // shortcut or a move through the scrollback does not.
+        cursorTyped()
         hidePointerWhileTyping()
 
         // An Option key that is Alt: the layout looks the key up without
