@@ -85,6 +85,9 @@ public struct Settings: Sendable, Equatable {
     /// The theme that shows now: the dark one until `appearance(systemIsDark:)`
     /// says what macOS shows.
     public var theme: Theme
+    /// Whether `theme` is the light or the dark one, which a program hears
+    /// of (`Terminal+ColorScheme`).
+    public var colorScheme = ColorScheme.dark
     public var background: RGB { theme.background }
     public var foreground: RGB { theme.foreground }
     public var cursor: RGB { theme.cursor }
@@ -146,6 +149,7 @@ public struct Settings: Sendable, Equatable {
             .overridden(by: config, section: "theme.dark", refused: &refused)
         lightTheme = fallback.lightTheme.overridden(by: config, section: "theme.light", refused: &refused)
         theme = themeMode.isDark(systemIsDark: true) ? darkTheme : lightTheme
+        colorScheme = themeMode.colorScheme(systemIsDark: true)
         let quick = fallback.quickTerminal
         quickTerminal = QuickTerminal.Options(
             enabled: take("quick_terminal.enabled", config.bool, else: quick.enabled),
@@ -202,6 +206,7 @@ public struct Settings: Sendable, Equatable {
     public func appearance(systemIsDark: Bool) -> Settings {
         var settings = self
         settings.theme = themeMode.isDark(systemIsDark: systemIsDark) ? darkTheme : lightTheme
+        settings.colorScheme = themeMode.colorScheme(systemIsDark: systemIsDark)
         return settings
     }
 
