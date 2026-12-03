@@ -63,6 +63,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 environment["ELABRAVA_SOCKET"] = control.path
                 environment["ELABRAVA_TAB"] = String(tab)
             }
+            if settings.shellIntegration {
+                environment = ShellIntegration.environment(environment, shell: settings.shell, folder: Self.shellIntegration)
+            }
             let view = TerminalView(settings: settings, environment: environment, command: command, directory: directory)
             view.onNotification = { [notifier] title, body in
                 if settings.desktopNotifications { notifier.show(title: title, body: body) }
@@ -82,6 +85,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
             view.onDenial = { [weak window] in folderGuard.check(from: window) }
             view.onTitle = { [weak window] in window?.title = Tabs.title($0) }
+            view.onCommandFinished = { [weak window, notifier] finished in
+                Self.commandFinished(finished, in: window, settings: settings, notifier: notifier)
+            }
             // The last tab of the last window to close quits the app.
             view.onExit = { [weak window] in window?.close() }
             window.makeFirstResponder(view)
@@ -119,10 +125,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         control?.stop()
     }
 
-    /// ⌘T: a new tab with the shell in the home folder, beside the tab in front.
+    /// ⌘T: a new tab beside the tab in front, with the shell in that tab's
+    /// folder (when its shell reported one), else in the home folder.
     @objc func newTab(_ sender: Any?) {
         let front = terminals.frontWindow
-        guard let (_, window, _) = terminals.open(beside: front) else { return }
+        guard let (_, window, _) = terminals.open(directory: terminals.folder(of: front), beside: front) else { return }
         window.makeKeyAndOrderFront(nil)
     }
 

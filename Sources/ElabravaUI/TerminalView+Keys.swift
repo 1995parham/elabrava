@@ -7,6 +7,8 @@ import ElabravaCore
 extension TerminalView {
     public override func keyDown(with event: NSEvent) {
         let mods = KeyMods(macFlags: event.modifierFlags.rawValue)
+        // ⌘↑ and ⌘↓ go to the previous and the next prompt.
+        if promptKey(event) { return }
         // Command is for the menus; a key with it that no menu took is not typed.
         if mods.contains(.command) { return super.keyDown(with: event) }
         // Shift-Page Up and Down move through the scrollback on the primary screen.
