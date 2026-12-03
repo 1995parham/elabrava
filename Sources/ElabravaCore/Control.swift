@@ -1,0 +1,232 @@
+import Foundation
+
+/// The control socket's protocol: JSON Lines, one request per line and one
+/// response per line, each response with its request's `id`.
+///
+///     {"id":1,"method":"send","params":{"tab":1,"text":"ls\r"}}
+///     {"id":1,"result":{}}
+///     {"id":2,"method":"screen","params":{"tab":9}}
+///     {"id":2,"error":{"code":"no_such_tab","message":"There is no tab 9."}}
+///
+/// A tab is one terminal, named by an integer the app never gives twice.
+/// Today each tab is a window of its own; it becomes a tab of a window later.
+public enum Control {
+    /// The longest a `wait` may take.
+    public static let longestWait = 60_000
+    /// The wait when a `wait` names none.
+    public static let defaultWait = 10_000
+
+    /// What a request asks for, its parameters checked.
+    public enum Call: Sendable, Equatable {
+        case list
+        case open(command: String?, directory: String?)
+        case send(tab: Int, text: String)
+        case keys(tab: Int, bytes: String)
+        case screen(tab: Int)
+        case wait(tab: Int, pattern: Pattern, timeoutMilliseconds: Int)
+        case close(tab: Int)
+
+        public var tab: Int? {
+            switch self {
+            case .list, .open: nil
+            case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab): tab
+            }
+        }
+    }
+
+    /// What `wait` waits for on the screen.
+    public enum Pattern: Sendable, Equatable {
+        case text(String)
+        case regex(String)
+
+        /// Whether the screen's lines, joined with newlines, hold it. A
+        /// regex that does not compile matches nothing; `parse` refuses one.
+        public func matches(_ lines: [String]) -> Bool {
+            let screen = lines.joined(separator: "\n")
+            switch self {
+            case .text(let text):
+                return screen.contains(text)
+            case .regex(let pattern):
+                guard let regex = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines]) else {
+                    return false
+                }
+                return regex.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)) != nil
+            }
+        }
+    }
+
+    /// The fixed error codes.
+    public enum Code: String, Sendable {
+        case noSuchTab = "no_such_tab"
+        case badRequest = "bad_request"
+        case timeout
+    }
+
+    public struct Failure: Error, Sendable, Equatable {
+        public var code: Code
+        public var message: String
+
+        public init(_ code: Code, _ message: String) {
+            self.code = code
+            self.message = message
+        }
+    }
+
+    public struct Request: Sendable, Equatable {
+        public var id: JSON
+        public var call: Call
+    }
+
+    /// One line read as a request. A line that is not a request gives the
+    /// error response to write back, with the line's `id` when it has one.
+    public static func parse(_ line: String) -> Result<Request, Response> {
+        guard let message = JSON(line: line), message.object != nil else {
+            return .failure(Response(id: .null, error: Failure(.badRequest, "A request is one JSON object on one line.")))
+        }
+        let id = message["id"] ?? .null
+        do {
+            return .success(Request(id: id, call: try call(message["method"]?.string, message["params"] ?? [:])))
+        } catch {
+            return .failure(Response(id: id, error: error))
+        }
+    }
+
+    static func call(_ method: String?, _ params: JSON) throws(Failure) -> Call {
+        guard params.object != nil else { throw Failure(.badRequest, "`params` is an object.") }
+        func tab() throws(Failure) -> Int {
+            guard let tab = params["tab"]?.int else { throw Failure(.badRequest, "`tab` is an integer.") }
+            return tab
+        }
+        func string(_ key: String) throws(Failure) -> String? {
+            guard let value = params[key], value != .null else { return nil }
+            guard let text = value.string else { throw Failure(.badRequest, "`\(key)` is a string.") }
+            return text
+        }
+        switch method {
+        case "list":
+            return .list
+        case "open":
+            return .open(command: try string("command"), directory: try string("directory"))
+        case "send":
+            guard let text = try string("text") else { throw Failure(.badRequest, "`send` needs `text`.") }
+            return .send(tab: try tab(), text: text)
+        case "keys":
+            guard let names = params["keys"]?.array, !names.isEmpty else {
+                throw Failure(.badRequest, "`keys` is a list of key names, such as [\"ctrl+c\"].")
+            }
+            var bytes = ""
+            for name in names {
+                guard let text = name.string.flatMap(Key.bytes(named:)) else {
+                    throw Failure(.badRequest, "\(name.line) is not a key name. \(keyNames)")
+                }
+                bytes += text
+            }
+            return .keys(tab: try tab(), bytes: bytes)
+        case "screen":
+            return .screen(tab: try tab())
+        case "wait":
+            let pattern: Pattern
+            switch (try string("text"), try string("regex")) {
+            case (let text?, nil) where !text.isEmpty:
+                pattern = .text(text)
+            case (nil, let regex?):
+                guard (try? NSRegularExpression(pattern: regex)) != nil else {
+                    throw Failure(.badRequest, "`regex` does not compile.")
+                }
+                pattern = .regex(regex)
+            default:
+                throw Failure(.badRequest, "`wait` needs one of `text` and `regex`.")
+            }
+            let timeout = params["timeout_ms"].map(\.int) ?? defaultWait
+            guard let timeout, (0...longestWait).contains(timeout) else {
+                throw Failure(.badRequest, "`timeout_ms` is an integer from 0 to \(longestWait).")
+            }
+            return .wait(tab: try tab(), pattern: pattern, timeoutMilliseconds: timeout)
+        case "close":
+            return .close(tab: try tab())
+        default:
+            throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
+        }
+    }
+
+    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close"]
+
+    static var keyNames: String {
+        "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")
+            + ", and ctrl+ with a letter (ctrl+c)."
+    }
+
+    /// One response line's content: a result or an error. It is an `Error`
+    /// too, so `parse` can give the response for a line it refuses.
+    public struct Response: Error, Sendable, Equatable {
+        public var id: JSON
+        public var outcome: Result<JSON, Failure>
+
+        public init(id: JSON, result: JSON) {
+            self.id = id
+            self.outcome = .success(result)
+        }
+
+        public init(id: JSON, error: Failure) {
+            self.id = id
+            self.outcome = .failure(error)
+        }
+
+        public var line: String {
+            switch outcome {
+            case .success(let result):
+                JSON.object(["id": id, "result": result]).line
+            case .failure(let failure):
+                JSON.object([
+                    "id": id, "error": ["code": .string(failure.code.rawValue), "message": .string(failure.message)],
+                ]).line
+            }
+        }
+    }
+
+    // MARK: Results
+
+    /// A tab as `list` and `open` give it.
+    public struct Tab: Sendable, Equatable {
+        public var id: Int
+        public var title: String
+        public var columns: Int
+        public var rows: Int
+        /// The shell's process id; nil when it could not start.
+        public var pid: Int32?
+
+        public init(id: Int, title: String, columns: Int, rows: Int, pid: Int32?) {
+            self.id = id
+            self.title = title
+            self.columns = columns
+            self.rows = rows
+            self.pid = pid
+        }
+
+        public var json: JSON {
+            [
+                "id": .int(id), "title": .string(title), "columns": .int(columns), "rows": .int(rows),
+                "pid": pid.map { .int(Int($0)) } ?? .null,
+            ]
+        }
+    }
+
+    /// What `screen` gives: the visible lines, right ends trimmed, and the
+    /// cursor (nil when it is hidden).
+    public static func screen(lines: [String], cursor: (column: Int, row: Int)?, title: String) -> JSON {
+        [
+            "lines": .array(lines.map(JSON.string)), "title": .string(title),
+            "cursor": cursor.map { ["column": .int($0.column), "row": .int($0.row)] } ?? .null,
+        ]
+    }
+
+    // MARK: The socket's place
+
+    /// `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else
+    /// `~/.local/state/elabrava/control.sock`.
+    public static func socketPath(environment: [String: String], home: String = NSHomeDirectory()) -> String {
+        if let path = environment["ELABRAVA_SOCKET"], !path.isEmpty { return path }
+        let state = environment["XDG_STATE_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? home + "/.local/state"
+        return state + "/elabrava/control.sock"
+    }
+}
