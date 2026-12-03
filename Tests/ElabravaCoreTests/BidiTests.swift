@@ -31,4 +31,11 @@ import Testing
         #expect(Bidi.runs([]) == [])
         #expect(Bidi.runs(["", "", ""]) == [.init(columns: 0..<3, rightToLeft: false)])
     }
+
+    @Test func aLineIsScaledToFillItsCells() {
+        #expect(Bidi.fit(width: 28, columns: 4, cellWidth: 9) == 36.0 / 28)
+        #expect(Bidi.fit(width: 40, columns: 4, cellWidth: 8) == 0.8)
+        #expect(Bidi.fit(width: 32, columns: 4, cellWidth: 8) == 1)
+        #expect(Bidi.fit(width: 0, columns: 4, cellWidth: 8) == 1)
+    }
 }

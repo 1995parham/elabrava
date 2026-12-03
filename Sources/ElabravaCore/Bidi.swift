@@ -14,6 +14,16 @@ public enum Bidi {
     /// or the second half of a wide character). A right-to-left run starts
     /// and ends with a right-to-left letter; the spaces and the neutral
     /// characters between two such letters belong to it, as in "سلام دنیا".
+    /// The horizontal scale that makes a right-to-left line of `width`
+    /// fill exactly `columns` cells. Vazir Code is fitted to the cell by a
+    /// matrix in the font cascade, which macOS 27 applies; macOS 26 (the CI
+    /// runner) draws the letters at their own width, 28 points for four
+    /// cells of 9, so the view scales each run to its cells.
+    public static func fit(width: Double, columns: Int, cellWidth: Double) -> Double {
+        guard width > 0, columns > 0, cellWidth > 0 else { return 1 }
+        return Double(columns) * cellWidth / width
+    }
+
     public static func runs(_ cells: [String]) -> [Run] {
         let strong = cells.map(direction)
         var runs: [Run] = []

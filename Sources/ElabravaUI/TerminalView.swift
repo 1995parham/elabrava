@@ -118,8 +118,18 @@ public final class TerminalView: NSView {
                         text.append(NSAttributedString(string: item.text.isEmpty ? " " : item.text, attributes: attributes(item)))
                     }
                     let width = text.size().width
-                    let right = origin.x + CGFloat(run.columns.upperBound) * cell.width
-                    text.draw(at: CGPoint(x: right - width, y: top))
+                    let left = origin.x + CGFloat(run.columns.lowerBound) * cell.width
+                    let scale = CGFloat(
+                        Bidi.fit(width: Double(width), columns: run.columns.count, cellWidth: Double(cell.width)))
+                    if abs(scale - 1) > 0.01, let context = NSGraphicsContext.current?.cgContext {
+                        context.saveGState()
+                        context.translateBy(x: left, y: top)
+                        context.scaleBy(x: scale, y: 1)
+                        text.draw(at: .zero)
+                        context.restoreGState()
+                    } else {
+                        text.draw(at: CGPoint(x: left + CGFloat(run.columns.count) * cell.width - width, y: top))
+                    }
                 } else {
                     for x in run.columns where !row[x].text.isEmpty {
                         let item = row[x]
