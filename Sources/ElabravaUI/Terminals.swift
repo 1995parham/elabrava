@@ -31,6 +31,8 @@ final class Terminals {
     /// Makes a window with a terminal for `command` (nil: the shell) in
     /// `directory`, with the tab id it is given; the app delegate sets it.
     var makeWindow: ((Int, String?, String?) -> (NSWindow, TerminalView))?
+    /// The control socket's `quick`; the app delegate sets it.
+    var onQuick: ((QuickTerminal.Action) -> Result<JSON, Control.Failure>)?
 
     private var entries: [Int: Entry] = [:]
     private var waiters: [Int: [Waiter]] = [:]
@@ -128,6 +130,12 @@ final class Terminals {
         case .close(let tab):
             entries[tab]!.window.close()
             answer([:])
+        case .quick(let action):
+            switch onQuick?(action) {
+            case .success(let result): answer(result)
+            case .failure(let failure): reply(Control.Response(id: id, error: failure))
+            case nil: fail(.badRequest, "Elabrava has no quick terminal now.")
+            }
         }
     }
 

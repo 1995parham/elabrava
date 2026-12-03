@@ -283,6 +283,21 @@ public struct ConfigFile: Sendable, Equatable {
         # layout's.
         option_as_alt = "left"
 
+        [quick_terminal]
+        # A terminal that a global hotkey slides down from the top of the
+        # screen with the pointer, and the same hotkey hides; its shell keeps
+        # running while it is hidden. Off by default, because the hotkey is
+        # taken from every app while Elabrava runs.
+        enabled = false
+        # Modifiers (ctrl, alt or option, shift, cmd or command), then a key
+        # name (f1, space, enter, ...) or one character: "ctrl+`",
+        # "cmd+shift+t", "f12". A character needs ctrl, alt or cmd.
+        hotkey = "ctrl+`"
+        # The panel's height as a share of the screen's, from 0.1 to 1.0.
+        height = 0.4
+        # Hide the panel when you click another window or app.
+        hide_on_blur = true
+
         # The colours: "Costa Brava", sand on a night sea. Each is "#rrggbb".
         [theme]
         background = "#0b1a24"
