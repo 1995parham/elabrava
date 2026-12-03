@@ -55,7 +55,7 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 ## Right-to-left text
 
-`Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
+`Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column, so inside a run the glyphs are mirrored. A place the pointer reaches is mirrored back to the program's column (`Bidi.logicalX`, in `Terminal+Selection`), and the selection's highlight is mirrored to where the text shows (`Bidi.visualColumns`). The mirror assumes one cell per letter, which the Vazir Code matrix gives; a ligature such as لا makes the drawn line a little narrower than the run, so the pointer can be off by a fraction of a cell at the run's left end. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
 
 ## Fonts
 
@@ -77,6 +77,8 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 ## Scrolling and selection
 
+- **The control socket reads `Terminal.activeScreen()`,** not the viewport: the library keeps a scrolled viewport where it is while output arrives, so `screen` and `wait` would see old rows. It scrolls to the bottom, renders and puts the viewport back by its scrollbar row.
+- **A Shift-click returns the anchor** (the end that stays), and a drag after it selects from that anchor; extending again at each drag event moved the anchor when the pointer crossed it. Shift-Page Up and Down scroll only the primary screen; on the alternate screen they go to the program.
 - **The core does the work** (`Terminal+Scroll.swift`, `Terminal+Selection.swift`, the pure `ScrollAccumulator`, `SelectionRange` and `GridGeometry`); `TerminalView+Pointer.swift` only turns events into calls. A wheel goes to a program with mouse tracking through the mouse encoder, to a program on the alternate screen with mode 1007 as arrows through the key encoder, else to the viewport.
 - **`CGEvent.postToPid` reaches the app with keys but not with the mouse or the wheel** (tried on 2026-12-03, with and without the app active), and a menu key equivalent (⌘A, ⌘C) needs the app active. So the mouse path is tested with `NSEvent`s made in `TerminalViewPointerTests`, and a real run checks the keys, Select All, Copy and the drawing.
 

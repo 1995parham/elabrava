@@ -87,6 +87,21 @@ import Testing
         #expect(terminal.selectedText == "سلام دنیا")
     }
 
+    @Test func aClickOnAPersianWordSelectsTheWordShownThere() {
+        // "سلام دنیا" is in columns 0 to 8 and drawn mirrored: "سلام" shows
+        // at 5 to 8, "دنیا" at 0 to 3.
+        let terminal = terminal("سلام دنیا")
+        click(terminal, 7.5, 0.5, time: 1)
+        click(terminal, 7.5, 0.5, time: 1.1)
+        #expect(terminal.selectedText == "سلام")
+        #expect(terminal.screen().selected[0] == 0...3)
+        // A drag over the shown "دنیا", from its right edge to its left.
+        terminal.pressSelection(at: GridLocation(x: 3.9, y: 0.5), time: 5, interval: 0.5)
+        terminal.dragSelection(to: GridLocation(x: 0.1, y: 0.5))
+        terminal.releaseSelection(at: GridLocation(x: 0.1, y: 0.5))
+        #expect(terminal.selectedText == "دنیا")
+    }
+
     @Test func aShiftClickExtendsTheSelection() {
         let terminal = terminal("hola mar brava")
         click(terminal, 5.5, 0.5, time: 1)

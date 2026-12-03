@@ -38,6 +38,39 @@ public enum Bidi {
         return runs
     }
 
+    /// The column a cell shows at: inside a right-to-left run the glyphs
+    /// are mirrored, so the run's first cell shows at its last column. It
+    /// works both ways, from the program's column to the screen's and back.
+    public static func visualColumn(_ column: Int, in runs: [Run]) -> Int {
+        guard let run = runs.first(where: { $0.rightToLeft && $0.columns.contains(column) }) else { return column }
+        return run.columns.lowerBound + run.columns.upperBound - 1 - column
+    }
+
+    /// A place on the screen in cells, with the fraction, as a place in the
+    /// program's columns: mirrored inside a right-to-left run, so a click
+    /// on a Persian word reaches the cells of that word.
+    public static func logicalX(_ x: Double, in runs: [Run]) -> Double {
+        let column = Int(x.rounded(.down))
+        guard let run = runs.first(where: { $0.rightToLeft && $0.columns.contains(column) }) else { return x }
+        let mirrored = Double(run.columns.lowerBound + run.columns.upperBound) - x
+        return min(mirrored, Double(run.columns.upperBound).nextDown)
+    }
+
+    /// Where selected columns show on the screen, in order, the ranges
+    /// that touch joined: the part in a right-to-left run is mirrored.
+    public static func visualColumns(_ selected: ClosedRange<Int>, in runs: [Run]) -> [ClosedRange<Int>] {
+        let columns = selected.map { visualColumn($0, in: runs) }.sorted()
+        var ranges: [ClosedRange<Int>] = []
+        for column in columns {
+            if let last = ranges.last, last.upperBound + 1 == column {
+                ranges[ranges.count - 1] = last.lowerBound...column
+            } else {
+                ranges.append(column...column)
+            }
+        }
+        return ranges
+    }
+
     enum Direction { case leftToRight, rightToLeft, neutral }
 
     /// The strong direction of a cell's first letter; digits, spaces and

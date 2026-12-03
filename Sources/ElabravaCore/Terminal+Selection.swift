@@ -12,6 +12,7 @@ extension Terminal {
     /// `time` is the event's time in seconds and `interval` the longest time
     /// between the clicks of a double click.
     public func pressSelection(at location: GridLocation, time: TimeInterval, interval: TimeInterval) {
+        let location = logical(location)
         guard var ref = viewportRef(location) else { return }
         var position = surface(location)
         var nanoseconds = UInt64(max(time, 0) * 1e9)
@@ -31,6 +32,7 @@ extension Terminal {
     /// negative up, positive down, 0 when the pointer is inside the grid.
     @discardableResult
     public func dragSelection(to location: GridLocation) -> Int {
+        let location = logical(location)
         guard var ref = viewportRef(location) else { return 0 }
         var position = surface(location)
         var geometry = gestureGeometry
@@ -48,6 +50,7 @@ extension Terminal {
     /// way it goes on, as `dragSelection` does; 0 means stop the timer.
     @discardableResult
     public func autoscrollSelection(at location: GridLocation) -> Int {
+        let location = logical(location)
         let cell = location.cell(columns: columns, rows: rowCount)
         var viewport = GhosttyPointCoordinate(x: UInt16(cell.column), y: UInt32(cell.row))
         var position = surface(location)
@@ -63,6 +66,7 @@ extension Terminal {
 
     /// The button went up.
     public func releaseSelection(at location: GridLocation) {
+        let location = logical(location)
         guard var ref = viewportRef(location) else { return }
         _ = gestureEvent(GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_RELEASE) { event in
             ghostty_selection_gesture_event_set(event, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref)
@@ -75,6 +79,7 @@ extension Terminal {
     /// with the button still down (`extendSelection(from:to:)`).
     @discardableResult
     public func extendSelection(to location: GridLocation) -> GridPoint? {
+        let location = logical(location)
         guard let clicked = viewportRef(location).flatMap(screenPoint) else { return nil }
         let range = selectionRange.map { $0.extended(to: clicked) } ?? SelectionRange(start: clicked, end: clicked)
         select(range)
@@ -85,6 +90,7 @@ extension Terminal {
     /// click kept to the cell under the pointer, so the anchor stays put
     /// when the pointer crosses it.
     public func extendSelection(from anchor: GridPoint, to location: GridLocation) {
+        let location = logical(location)
         guard let point = viewportRef(location).flatMap(screenPoint) else { return }
         select(SelectionRange(start: anchor, end: point))
     }
@@ -192,6 +198,30 @@ extension Terminal {
 
     private func surface(_ location: GridLocation) -> GhosttySurfacePosition {
         GhosttySurfacePosition(x: location.x * Double(cellWidth), y: location.y * Double(cellHeight))
+    }
+
+    /// A place on the screen as a place in the program's columns: the
+    /// view draws a right-to-left run mirrored (`Bidi`), so a place inside
+    /// one is mirrored back.
+    private func logical(_ location: GridLocation) -> GridLocation {
+        let row = location.cell(columns: columns, rows: rowCount).row
+        let texts = (0..<columns).map { column in
+            ref(GHOSTTY_POINT_TAG_VIEWPORT, column: column, row: row).map(graphemes) ?? ""
+        }
+        return GridLocation(x: Bidi.logicalX(location.x, in: Bidi.runs(texts)), y: location.y)
+    }
+
+    private func graphemes(_ ref: GhosttyGridRef) -> String {
+        var ref = ref
+        var codepoints = [UInt32](repeating: 0, count: 8)
+        var count = 0
+        var result = ghostty_grid_ref_graphemes(&ref, &codepoints, codepoints.count, &count)
+        if result == GHOSTTY_OUT_OF_SPACE {
+            codepoints = [UInt32](repeating: 0, count: count)
+            result = ghostty_grid_ref_graphemes(&ref, &codepoints, codepoints.count, &count)
+        }
+        guard result == GHOSTTY_SUCCESS else { return "" }
+        return String(String.UnicodeScalarView(codepoints.prefix(count).compactMap(Unicode.Scalar.init)))
     }
 
     func viewportRef(_ location: GridLocation) -> GhosttyGridRef? {

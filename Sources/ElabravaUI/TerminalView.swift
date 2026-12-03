@@ -111,8 +111,11 @@ public final class TerminalView: NSView {
                 NSColor(background).setFill()
                 CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height).fill()
             }
-            if y < screen.selected.count, let columns = screen.selected[y] { fillSelection(columns, top: top, left: origin.x) }
-            for run in Bidi.runs(row.map(\.text)) {
+            let runs = Bidi.runs(row.map(\.text))
+            if y < screen.selected.count, let columns = screen.selected[y] {
+                for part in Bidi.visualColumns(columns, in: runs) { fillSelection(part, top: top, left: origin.x) }
+            }
+            for run in runs {
                 if run.rightToLeft {
                     // One line, so the letters join and the words read from
                     // the right; its right edge is the run's last column.
