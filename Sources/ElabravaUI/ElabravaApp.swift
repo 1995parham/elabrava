@@ -75,6 +75,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             view.onDenial = { [weak view] in folderGuard.check(from: view?.window) }
             view.status.onChange = { [weak self] in self?.dock.refresh() }
             view.secureManual = { [weak secure] in secure?.manual ?? false }
+            view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
             return view
         }
         terminals.makeWindow = { [live, notifier] tab, command, directory in

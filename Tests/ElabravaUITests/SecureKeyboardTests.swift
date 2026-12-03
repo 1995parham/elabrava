@@ -66,6 +66,19 @@ import Testing
         view.hangUp()
     }
 
+    /// The output path asks the owner at once only when the prompt starts
+    /// or ends, not on each chunk.
+    @Test func aCheckSaysWhenThePromptChanged() async throws {
+        let view = try await promptView()
+        let (keyboard, recorder) = keyboard(.init(manual: false, automatic: true), front: { view })
+        view.onPasswordPrompt = { keyboard.refresh() }
+        if view.checkPasswordPrompt() { view.onPasswordPrompt?() }
+        #expect(recorder.calls == ["enable"])
+        #expect(!view.checkPasswordPrompt())
+        keyboard.stop()
+        view.hangUp()
+    }
+
     @Test func automaticOffLeavesAPromptAlone() async throws {
         var settings = Settings.standard
         settings.security.automatic = false

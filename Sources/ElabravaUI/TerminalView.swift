@@ -65,6 +65,9 @@ public final class TerminalView: NSView {
     var passwordPrompt = false
     /// Whether the person turned secure keyboard entry on; the app delegate sets it.
     var secureManual: () -> Bool = { false }
+    /// The output started or ended a password prompt: the owner of secure
+    /// input acts now, before the first key of the password, not at its next poll.
+    var onPasswordPrompt: (() -> Void)?
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -118,7 +121,7 @@ public final class TerminalView: NSView {
                     if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
                     onChange?()
                     if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
-                    checkPasswordPrompt()
+                    if checkPasswordPrompt() { onPasswordPrompt?() }
                 },
                 onExit: { [weak self] in self?.onExit?() })
         } catch {

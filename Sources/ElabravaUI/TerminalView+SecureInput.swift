@@ -12,11 +12,13 @@ extension TerminalView {
             manual: secureManual(), automatic: settings.security.automatic, passwordPrompt: passwordPrompt)
     }
 
-    /// Reads the pty's local modes; a change redraws the title's lock.
-    func checkPasswordPrompt() {
+    /// Reads the pty's local modes; a change redraws the title's lock and
+    /// says so.
+    @discardableResult func checkPasswordPrompt() -> Bool {
         let prompt = pty?.localModes.map(SecureInput.isPasswordPrompt) ?? false
-        guard prompt != passwordPrompt else { return }
+        guard prompt != passwordPrompt else { return false }
         passwordPrompt = prompt
         showTitle()
+        return true
     }
 }

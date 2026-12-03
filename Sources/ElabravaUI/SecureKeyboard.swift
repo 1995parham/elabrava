@@ -88,9 +88,12 @@ final class SecureKeyboard {
         // Poll only while a terminal has the keys and a prompt can matter.
         let polls = view != nil && options.automatic && !manual
         if polls, timer == nil {
-            timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refresh() }
             }
+            // The common modes: it fires during a menu's tracking and a live resize too.
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
         } else if !polls {
             timer?.invalidate()
             timer = nil
