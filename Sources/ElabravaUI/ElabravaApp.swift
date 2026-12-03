@@ -22,6 +22,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         if arguments.first == "ctl" {
             exit(ControlCommand.run(Array(arguments.dropFirst()), environment: ProcessInfo.processInfo.environment))
         }
+        if arguments.first == "mcp" {
+            exit(MCPServer.run(environment: ProcessInfo.processInfo.environment))
+        }
         let app = NSApplication.shared
         let delegate = ElabravaApp()
         app.delegate = delegate

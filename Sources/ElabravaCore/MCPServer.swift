@@ -1,0 +1,301 @@
+import Foundation
+
+/// `Elabrava mcp`: an MCP server over stdio, JSON-RPC 2.0 with one message
+/// per line, in a plain loop with no async runtime. Each tool forwards to
+/// the running app's control socket.
+///
+/// It serves both eras of the protocol. A client of revision 2026-07-28
+/// sends the version in each request's `_meta` and may ask
+/// `server/discover`; an older client opens with `initialize` and gets
+/// 2025-11-25, or the older revision it asks for.
+public struct MCPServer {
+    public static let modernVersions = ["2026-07-28"]
+    public static let legacyVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
+    static let versionKey = "io.modelcontextprotocol/protocolVersion"
+
+    /// Sends one control request line and gives the response line.
+    public typealias Call = (String) throws(ControlClient.Failure) -> String
+
+    private let version: String
+    private let call: Call
+    /// Starts the app and waits for its socket; nil when it listens, else
+    /// why not.
+    private let launch: () -> String?
+    private var nextID = 1
+
+    public init(version: String, call: @escaping Call, launch: @escaping () -> String?) {
+        self.version = version
+        self.call = call
+        self.launch = launch
+    }
+
+    /// One line from the client; the lines to write back (none for a
+    /// notification).
+    public mutating func handle(_ line: String) -> [String] {
+        guard let message = JSON(line: line), message.object != nil else {
+            return [Self.error(id: .null, code: -32700, message: "Parse error: one JSON-RPC message per line.")]
+        }
+        guard let id = message["id"], let method = message["method"]?.string else { return [] }
+        let params = message["params"] ?? [:]
+        if method != "initialize", let requested = params["_meta"]?[Self.versionKey]?.string,
+            !Self.modernVersions.contains(requested)
+        {
+            return [
+                Self.error(
+                    id: id, code: -32022, message: "Unsupported protocol version",
+                    data: ["supported": .array(Self.modernVersions.map(JSON.string)), "requested": .string(requested)])
+            ]
+        }
+        switch method {
+        case "initialize":
+            let asked = params["protocolVersion"]?.string ?? ""
+            let chosen = Self.legacyVersions.contains(asked) ? asked : Self.legacyVersions[0]
+            return [
+                Self.result(
+                    id: id,
+                    [
+                        "protocolVersion": .string(chosen), "capabilities": ["tools": [:]], "serverInfo": serverInfo,
+                        "instructions": .string(Self.instructions),
+                    ])
+            ]
+        case "server/discover":
+            return [
+                Self.result(
+                    id: id,
+                    [
+                        "resultType": "complete", "supportedVersions": .array(Self.modernVersions.map(JSON.string)),
+                        "capabilities": ["tools": [:]], "instructions": .string(Self.instructions),
+                        "_meta": ["io.modelcontextprotocol/serverInfo": serverInfo], "ttlMs": 3_600_000,
+                        "cacheScope": "public",
+                    ])
+            ]
+        case "ping":
+            return [Self.result(id: id, ["resultType": "complete"])]
+        case "tools/list":
+            return [
+                Self.result(
+                    id: id,
+                    [
+                        "resultType": "complete", "tools": .array(Self.tools.map(\.json)), "ttlMs": 3_600_000,
+                        "cacheScope": "public",
+                    ])
+            ]
+        case "tools/call":
+            guard let name = params["name"]?.string, let tool = Self.tools.first(where: { $0.name == name }) else {
+                return [Self.error(id: id, code: -32602, message: "Unknown tool: \(params["name"]?.line ?? "none")")]
+            }
+            let arguments = params["arguments"] ?? [:]
+            guard arguments.object != nil else {
+                return [Self.error(id: id, code: -32602, message: "`arguments` is an object.")]
+            }
+            return [Self.result(id: id, run(tool, arguments))]
+        default:
+            return [Self.error(id: id, code: -32601, message: "Method not found: \(method)")]
+        }
+    }
+
+    private var serverInfo: JSON { ["name": "elabrava", "title": "Elabrava", "version": .string(version)] }
+
+    /// A tool call: the control request, its answer as the tool's result.
+    private mutating func run(_ tool: Tool, _ arguments: JSON) -> JSON {
+        let request = JSON.object(["id": .int(nextID), "method": .string(tool.method), "params": arguments]).line
+        nextID += 1
+        var response: String
+        do {
+            response = try call(request)
+        } catch .notRunning where tool.method == "open" {
+            if let problem = launch() { return Self.toolResult(problem, isError: true) }
+            do {
+                // The new app has a fresh shell already: a plain open gives
+                // that tab instead of a second window.
+                if arguments == [:],
+                    let first = JSON(line: try call(#"{"id":0,"method":"list"}"#))?["result"]?["tabs"]?.array?.first
+                {
+                    response = JSON.object(["id": 0, "result": ["tab": first]]).line
+                } else {
+                    response = try call(request)
+                }
+            } catch {
+                return Self.toolResult(Self.describe(error), isError: true)
+            }
+        } catch {
+            return Self.toolResult(Self.describe(error), isError: true)
+        }
+        guard let answer = JSON(line: response) else {
+            return Self.toolResult("Elabrava answered with something that is not JSON.", isError: true)
+        }
+        if let error = answer["error"] {
+            let code = error["code"]?.string ?? "error"
+            return Self.toolResult("\(code): \(error["message"]?.string ?? "")", isError: true)
+        }
+        let result = answer["result"] ?? [:]
+        guard tool.method == "screen" || tool.method == "wait" else { return Self.toolResult(result.line, isError: false) }
+        // The screen as text a model reads directly, then the rest as JSON.
+        var lines = result["lines"]?.array?.compactMap(\.string) ?? []
+        while lines.last?.isEmpty == true { lines.removeLast() }
+        var rest = result.object ?? [:]
+        rest["lines"] = nil
+        return [
+            "resultType": "complete", "isError": false,
+            "content": [
+                ["type": "text", "text": .string(lines.joined(separator: "\n"))],
+                ["type": "text", "text": .string(JSON.object(rest).line)],
+            ],
+        ]
+    }
+
+    private static func describe(_ error: ControlClient.Failure) -> String {
+        switch error {
+        case .notRunning: "Elabrava is not running. Call elabrava_open to start it."
+        case .failed(let message): message
+        }
+    }
+
+    private static func toolResult(_ text: String, isError: Bool) -> JSON {
+        ["resultType": "complete", "isError": .bool(isError), "content": [["type": "text", "text": .string(text)]]]
+    }
+
+    private static func result(id: JSON, _ result: JSON) -> String {
+        JSON.object(["jsonrpc": "2.0", "id": id, "result": result]).line
+    }
+
+    private static func error(id: JSON, code: Int, message: String, data: JSON? = nil) -> String {
+        var error: [String: JSON] = ["code": .int(code), "message": .string(message)]
+        error["data"] = data
+        return JSON.object(["jsonrpc": "2.0", "id": id, "error": .object(error)]).line
+    }
+
+    static let instructions = """
+        Elabrava is a terminal. Open a tab with elabrava_open (it starts the app when it is not running), \
+        type with elabrava_send (\\r is Return) and elabrava_keys, read the screen with elabrava_screen, \
+        and wait for output with elabrava_wait instead of sleeping. A tab is a real shell of the user.
+        """
+
+    // MARK: The tools
+
+    struct Tool {
+        let name: String
+        let method: String
+        let description: String
+        let properties: [String: JSON]
+        let required: [String]
+
+        var json: JSON {
+            [
+                "name": .string(name), "description": .string(description),
+                "inputSchema": [
+                    "type": "object", "properties": .object(properties),
+                    "required": .array(required.map(JSON.string)), "additionalProperties": false,
+                ],
+            ]
+        }
+    }
+
+    private static let tab: JSON = ["type": "integer", "description": "The tab's id, from elabrava_list or elabrava_open."]
+
+    static let tools = [
+        Tool(
+            name: "elabrava_open", method: "open",
+            description:
+                "Open a new terminal tab (a new window for now) and give its id. Starts Elabrava when it is not running.",
+            properties: [
+                "command": [
+                    "type": "string", "description": "A command for the shell to run (-c) instead of an interactive shell.",
+                ],
+                "directory": ["type": "string", "description": "The absolute path of the folder to start in; home by default."],
+            ], required: []),
+        Tool(
+            name: "elabrava_send", method: "send",
+            description: "Type text into a tab, byte for byte. Use \\r for Return: \"ls -la\\r\".",
+            properties: ["tab": tab, "text": ["type": "string", "description": "The text to type."]],
+            required: ["tab", "text"]),
+        Tool(
+            name: "elabrava_keys", method: "keys",
+            description:
+                "Press named keys in a tab, in order: \(Key.allCases.map(\.rawValue).joined(separator: ", ")), and ctrl+ with a letter (ctrl+c, ctrl+d, ctrl+z, ctrl+l).",
+            properties: [
+                "tab": tab,
+                "keys": [
+                    "type": "array", "items": ["type": "string"], "minItems": 1,
+                    "description": "Key names, such as [\"ctrl+c\"].",
+                ],
+            ], required: ["tab", "keys"]),
+        Tool(
+            name: "elabrava_screen", method: "screen",
+            description: "Read a tab's screen: the visible lines as text, then the cursor, the title and the size as JSON.",
+            properties: ["tab": tab], required: ["tab"]),
+        Tool(
+            name: "elabrava_wait", method: "wait",
+            description:
+                "Wait until a tab's screen shows a text or matches a regex (lines joined with newlines; ^ and $ match at each line), then read the screen. Fails with timeout when it does not.",
+            properties: [
+                "tab": tab, "text": ["type": "string", "description": "Text to wait for."],
+                "regex": ["type": "string", "description": "A regular expression to wait for, instead of text."],
+                "timeout_ms": [
+                    "type": "integer", "minimum": 0, "maximum": .int(Control.longestWait),
+                    "description": "How long to wait, in milliseconds; 10000 by default.",
+                ],
+            ], required: ["tab"]),
+        Tool(
+            name: "elabrava_list", method: "list",
+            description: "List the open tabs: id, title, columns, rows and the pid of the shell.",
+            properties: [:], required: []),
+        Tool(
+            name: "elabrava_close", method: "close", description: "Close a tab; its shell gets SIGHUP.",
+            properties: ["tab": tab], required: ["tab"]),
+    ]
+
+    // MARK: The process
+
+    /// Runs the server on stdin and stdout until stdin ends.
+    public static func run(environment: [String: String]) -> Int32 {
+        let path = Control.socketPath(environment: environment)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+        var server = MCPServer(
+            version: version,
+            call: { line throws(ControlClient.Failure) in try ControlClient.call(path: path, line: line) },
+            launch: { startApp(socket: path, environment: environment) })
+        while let line = readLine(strippingNewline: true) {
+            for answer in server.handle(line) {
+                print(answer)
+                fflush(stdout)
+            }
+        }
+        return 0
+    }
+
+    /// Starts the app bundle this binary is in with `open -n`, and waits up
+    /// to ten seconds for its socket. An app started so does not inherit
+    /// this process's environment, so the variables that place the socket
+    /// and the config are passed on.
+    static func startApp(socket path: String, environment: [String: String]) -> String? {
+        let bundle = Bundle.main.bundleURL
+        guard bundle.pathExtension == "app" else {
+            return "Elabrava is not running, and this binary is not inside Elabrava.app to start it."
+        }
+        var arguments = ["-n", bundle.path, "--env", "ELABRAVA_SOCKET=\(path)"]
+        for key in ["XDG_CONFIG_HOME", "XDG_STATE_HOME"] {
+            if let value = environment[key], !value.isEmpty { arguments += ["--env", "\(key)=\(value)"] }
+        }
+        let open = Process()
+        open.executableURL = URL(filePath: "/usr/bin/open")
+        open.arguments = arguments
+        open.standardOutput = FileHandle.standardError
+        do {
+            try open.run()
+            open.waitUntilExit()
+        } catch {
+            return "Could not start \(bundle.path): \(error.localizedDescription)"
+        }
+        guard open.terminationStatus == 0 else { return "`open` could not start \(bundle.path)." }
+        let deadline = Date.now + 10
+        while Date.now < deadline {
+            if let fd = try? ControlClient.connect(path) {
+                close(fd)
+                return nil
+            }
+            usleep(100_000)
+        }
+        return "Elabrava started, but its socket \(path) did not appear in 10 seconds."
+    }
+}
