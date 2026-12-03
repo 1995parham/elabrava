@@ -4,7 +4,9 @@ import Testing
 @testable import ElabravaCore
 
 /// The server answers on the main queue, so the client runs on another
-/// thread and the test awaits it.
+/// thread and the test awaits it. The client waits 20 s: other suites run
+/// on the main actor at the same time, and on a slow CI runner they held it
+/// for more than 5 s (2026-12-03).
 @MainActor
 @Suite struct ControlSocketTests {
     /// A short folder: a socket path holds at most 103 bytes.
@@ -15,7 +17,7 @@ import Testing
     }
 
     private func call(_ path: String, _ line: String) async throws -> String {
-        try await Task.detached { try ControlClient.call(path: path, line: line, timeout: 5) }.value
+        try await Task.detached { try ControlClient.call(path: path, line: line, timeout: 20) }.value
     }
 
     /// A server that answers `list` with its own count of requests, and
