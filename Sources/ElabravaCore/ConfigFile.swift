@@ -305,7 +305,8 @@ public struct ConfigFile: Sendable, Equatable {
         # "dark" keep one of them.
         mode = "system"
         # background, foreground, cursor, selection and palette set here,
-        # as below, change both themes.
+        # as files from before the light theme have them, change the dark
+        # theme only.
 
         # The colours of each theme. Each is "#rrggbb"; a key that is missing
         # keeps the theme's own colour.

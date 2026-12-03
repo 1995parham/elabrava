@@ -46,15 +46,28 @@ import Testing
         #expect(RGB(hex: "#000000")!.contrast(with: RGB(hex: "#ffffff")!) > 20.9)
     }
 
-    @Test func theColoursOfThemeGoToBothThemes() {
-        // A file from before the light theme keeps its colours in both.
+    @Test func theColoursOfThemeAreTheDarkThemes() {
+        // A file from before the light theme keeps its colours at night,
+        // and a template of then, all of Night's colours, still shows Day.
         let settings = Settings(
             config: ConfigFile(text: "[theme]\nbackground = \"#101010\"\nforeground = \"#eeeeee\"\n"))
         #expect(settings.darkTheme.background == RGB(hex: "#101010"))
-        #expect(settings.lightTheme.background == RGB(hex: "#101010"))
-        #expect(settings.appearance(systemIsDark: false).foreground == RGB(hex: "#eeeeee"))
-        #expect(settings.lightTheme.cursor == Theme.day.cursor)
+        #expect(settings.appearance(systemIsDark: true).foreground == RGB(hex: "#eeeeee"))
+        #expect(settings.lightTheme == Theme.day)
         #expect(settings.refused.isEmpty)
+        let old = Settings(
+            config: ConfigFile(
+                text: """
+                    [theme]
+                    background = "#0b1a24"
+                    foreground = "#e8e1d3"
+                    cursor = "#f2a65a"
+                    selection = "#e8d5a859"
+                    palette = ["#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5", "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee"]
+                    """))
+        #expect(old.refused.isEmpty)
+        #expect(old.appearance(systemIsDark: false).theme == Theme.day)
+        #expect(old.appearance(systemIsDark: true).theme == Theme.night)
     }
 
     @Test func eachThemeTableSetsItsOwnColours() {
@@ -74,6 +87,7 @@ import Testing
         let settings = Settings(config: config)
         #expect(settings.lightTheme.cursor == RGB(hex: "#222222"))
         #expect(settings.darkTheme.cursor == RGB(hex: "#111111"))
+        #expect(Settings(config: ConfigFile(text: "[theme]\ncursor = \"#111111\"\n")).lightTheme == Theme.day)
         #expect(settings.darkTheme.background == RGB(hex: "#000000"))
         #expect(settings.darkTheme.selection == RGBA(hex: "#ff000080"))
         #expect(settings.lightTheme.background == Theme.day.background)
@@ -86,7 +100,7 @@ import Testing
         #expect(config.string("theme.mode") == "system")
         #expect(config.string("theme.dark.background") == "#0b1a24")
         #expect(config.string("theme.light.background") == "#f4ead5")
-        // The colours of `[theme]` would go to both themes, so the template has none.
+        // The colours of `[theme]` are the dark theme's; the template keeps them in `[theme.dark]`.
         #expect(config["theme.background"] == nil)
     }
 }

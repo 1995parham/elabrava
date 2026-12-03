@@ -59,7 +59,7 @@ public struct Settings: Sendable, Equatable {
     public var optionAsAlt: OptionAsAlt
     /// Which theme shows (`[theme] mode`).
     public var themeMode: ThemeMode
-    /// Costa Brava Day with the colours of `[theme]` and `[theme.light]`.
+    /// Costa Brava Day with the colours of `[theme.light]`.
     public var lightTheme: Theme
     /// Costa Brava Night with the colours of `[theme]` and `[theme.dark]`.
     public var darkTheme: Theme
@@ -100,13 +100,12 @@ public struct Settings: Sendable, Equatable {
             "keyboard.option_as_alt", { config.string($0).flatMap(OptionAsAlt.init(rawValue:)) }, else: fallback.optionAsAlt)
         themeMode = take("theme.mode", { config.string($0).flatMap(ThemeMode.init(rawValue:)) }, else: fallback.themeMode)
         // The colours of `[theme]`, which config files had before the light
-        // theme, go to both themes, so such a file looks as it did; then
-        // `[theme.light]` and `[theme.dark]` set their own.
-        var again: [String] = []
+        // theme, are the dark theme's: `--print-config` wrote all of Night's
+        // there, so taken by both they would hide Day. Then `[theme.dark]`
+        // and `[theme.light]` set their own.
         darkTheme = fallback.darkTheme.overridden(by: config, section: "theme", refused: &refused)
             .overridden(by: config, section: "theme.dark", refused: &refused)
-        lightTheme = fallback.lightTheme.overridden(by: config, section: "theme", refused: &again)
-            .overridden(by: config, section: "theme.light", refused: &refused)
+        lightTheme = fallback.lightTheme.overridden(by: config, section: "theme.light", refused: &refused)
         theme = themeMode.isDark(systemIsDark: true) ? darkTheme : lightTheme
         self.refused = refused
     }
