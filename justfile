@@ -24,7 +24,7 @@ lint:
 format:
     swift format --in-place --recursive Package.swift Sources Tests
 
-# build/Elabrava.app, signed ad hoc
+# build/Elabrava.app, signed with the "Elabrava Signing" identity when the keychain has it, else ad hoc
 app: vt
     swift build -c release --arch arm64
     rm -rf {{ APP }}
@@ -35,7 +35,9 @@ app: vt
     # The bundle keeps them in `Contents/Resources/Fonts` with the command line tools and in `Fonts` with Xcode's SwiftPM.
     test -n "$(find {{ APP }}/Contents/Resources/Elabrava_ElabravaUI.bundle -path '*/Fonts/JetBrainsMono-Regular.ttf')"
     sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
-    codesign --force --sign - {{ APP }}
+    # A stable identity keeps the macOS folder grants from build to build; an ad-hoc signature is a new app to macOS each time.
+    identity="$(security find-identity -p codesigning | awk '/"Elabrava Signing"/ { print $2; exit }')"; \
+        codesign --force --sign "${identity:--}" {{ APP }}
     @echo "{{ APP }} {{ VERSION }}"
 
 # a second copy of the app with a test config in build/try, never your own
