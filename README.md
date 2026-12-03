@@ -130,6 +130,12 @@ A program can also ask to read the clipboard (OSC 52 with `?`). `[clipboard] rea
 
 `[clipboard] copy_on_select = true` copies a selection as soon as the mouse button goes up, as on Linux. `[clipboard] notice = true` shows "Copied 12 characters" at the top of the tab for a moment after each copy (⌘C, copy on select or a program's write); it is off by default.
 
+## What programs see
+
+A program in a tab runs with `TERM=xterm-256color`, `COLORTERM=truecolor` and `TERM_PROGRAM=Elabrava`. macOS has the `xterm-256color` terminfo entry, and so does nearly every server you reach with ssh, so programs work there too without an entry of Elabrava's own. A program that asks gets these answers: XTVERSION (`CSI > q`) says `Elabrava 0.3.1` (the app's version), XTGETTCAP `TN` says `xterm-256color`, as `TERM` does, and the primary device attributes (`CSI c`) say `CSI ? 62 ; 6 ; 22 ; 52 c`: a VT220 with selective erase, ANSI colour and the clipboard. The secondary attributes (`CSI > c`) say a VT220 (`1;0;0`). The clipboard (52) is in the answer only while `[clipboard] write` allows a program to write it.
+
+Neovim reads the 52 (or, when it is not there, asks XTGETTCAP for `Ms`, which also names OSC 52) and turns on its OSC 52 clipboard provider, which it uses when no other clipboard tool is there: on macOS it uses `pbcopy` and `pbpaste`, so the provider matters on a server over ssh. Copying (`"+y`) then reaches your Mac's clipboard. Pasting (`"+p`) asks the terminal to read the clipboard, which `[clipboard] read = "deny"` refuses: Neovim gets an empty answer and pastes nothing, without an error and without waiting the ten seconds it waits for a terminal that does not answer. Paste with ⌘V instead, or set `[clipboard] read` to `"ask"` or `"allow"`.
+
 ## Find
 
 **Edit › Find** (⌘F) opens a find bar at the top right of the terminal. It finds the text in the history and on the screen as you type, also across a line that wrapped, highlights every match and shows the count, such as "3 of 12". Case is ignored unless the text has an upper-case letter (smart case). The first match is the newest one, at the bottom; Return or ⌘G goes to the next one, up into the history, and Shift-Return or ⇧⌘G goes back. The view scrolls to show the match, also when the bar covers it. Escape closes the bar and gives the keys back to the terminal. Persian text is found too, and its highlight is on the letters you see. `[search] match` and `[search] current` are the colours over the matches and over the current one, as `#rrggbbaa`.

@@ -415,6 +415,7 @@ public final class Terminal {
         connectClipboard()
         connectRenderHold()
         clusterGraphemes()
+        connectIdentity()
     }
 
     private static func from(_ userdata: UnsafeMutableRawPointer) -> Terminal {
