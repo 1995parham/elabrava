@@ -22,6 +22,7 @@ extension TerminalView {
             commands.started(command, at: now)
         case .commandEnd(let exitCode):
             if let finished = commands.ended(exitCode: exitCode, at: now) { onCommandFinished?(finished) }
+            progressEnded()
         case .promptStart, .inputStart:
             break
         }

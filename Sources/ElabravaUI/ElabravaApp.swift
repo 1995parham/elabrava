@@ -13,6 +13,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private var control: ControlServer?
     private var live: LiveConfig?
     private var quick: QuickTerminalController?
+    private let dock = DockProgress()
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -61,6 +62,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
             }
             view.onDenial = { [weak view] in folderGuard.check(from: view?.window) }
+            view.status.onChange = { [weak self] in self?.dock.refresh() }
             return view
         }
         terminals.makeWindow = { [live, notifier] tab, command, directory in
@@ -87,6 +89,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.makeFirstResponder(view)
             return (window, view)
         }
+        dock.source = { [terminals] in Self.progress(of: terminals) }
         terminals.reload = { [live] in live.reload(again: true) }
         live.onChange = { [weak self, terminals, notifier] settings in
             if settings.desktopNotifications { notifier.prepare() }
