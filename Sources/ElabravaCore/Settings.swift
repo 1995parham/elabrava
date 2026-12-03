@@ -73,6 +73,9 @@ public struct Settings: Sendable, Equatable {
     /// A command that ran longer than this, in seconds, gives a notification
     /// when it ends behind (`[shell_integration] notify_after`); 0 never.
     public var notifyAfter = 10.0
+    /// A mark in the left padding at each prompt, red when its command
+    /// failed (`[command_output] marks`).
+    public var promptMarks = true
     /// Which theme shows (`[theme] mode`).
     public var themeMode: ThemeMode
     /// Costa Brava Day with the colours of `[theme.light]`.
@@ -131,6 +134,7 @@ public struct Settings: Sendable, Equatable {
         shellIntegration = take("shell_integration.enabled", config.bool, else: fallback.shellIntegration)
         notifyAfter = take(
             "shell_integration.notify_after", config.double, { (0...86_400).contains($0) }, else: fallback.notifyAfter)
+        promptMarks = take("command_output.marks", config.bool, else: fallback.promptMarks)
         themeMode = take("theme.mode", { config.string($0).flatMap(ThemeMode.init(rawValue:)) }, else: fallback.themeMode)
         // The colours of `[theme]`, which config files had before the light
         // theme, are the dark theme's: `--print-config` wrote all of Night's

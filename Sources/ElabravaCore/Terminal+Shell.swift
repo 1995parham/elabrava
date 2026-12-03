@@ -7,7 +7,8 @@ import GhosttyVt
 extension Terminal {
     /// A step of a command, as the shell reports it with OSC 133.
     public enum PromptEvent: Sendable, Equatable {
-        /// A, or P: the shell draws a prompt.
+        /// A, or P: the shell draws a prompt. Only a primary prompt is
+        /// reported, not the other lines of one (`P;k=s`) or a right prompt.
         case promptStart
         /// B: the prompt is drawn and the person types.
         case inputStart
@@ -45,7 +46,8 @@ extension Terminal {
             let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
             let step: PromptEvent? =
                 switch event.pointee.kind {
-                case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START: .promptStart
+                case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START:
+                    event.pointee.prompt_kind == GHOSTTY_SEMANTIC_PROMPT_PROMPT_PRIMARY ? .promptStart : nil
                 case GHOSTTY_SEMANTIC_PROMPT_INPUT_START: .inputStart
                 case GHOSTTY_SEMANTIC_PROMPT_OUTPUT_START: .commandStart(String(event.pointee.command))
                 case GHOSTTY_SEMANTIC_PROMPT_COMMAND_END:

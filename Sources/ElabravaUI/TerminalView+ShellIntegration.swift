@@ -17,6 +17,7 @@ extension TerminalView {
 
     private func shellStepped(_ step: Terminal.PromptEvent) {
         let now = ProcessInfo.processInfo.systemUptime
+        commandLog.record(step, in: terminal, at: now)
         switch step {
         case .commandStart(let command):
             commands.started(command, at: now)

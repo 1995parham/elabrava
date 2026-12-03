@@ -50,6 +50,8 @@ public final class TerminalView: NSView {
     var status = TabStatus()
     /// The pasteboard and a program's read that waits (`TerminalView+Clipboard`).
     var clipboard = ClipboardState()
+    /// The commands that ended, with their output (`TerminalView+CommandOutput`).
+    let commandLog = CommandLog()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -188,6 +190,7 @@ public final class TerminalView: NSView {
             drawLines(row, top: top, left: origin.x, on: screen.background)
             drawLinkUnderline(row, y: y, runs: runs, top: top, left: origin.x, on: screen.background)
         }
+        drawPromptMarks(origin: origin)
 
         // Inside a right-to-left run the cursor shows on its cell's letter,
         // which is mirrored: the block and the composed text both go there.
