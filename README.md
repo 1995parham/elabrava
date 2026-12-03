@@ -8,7 +8,7 @@ The terminal engine is [libghostty-vt](https://github.com/ghostty-org/ghostty), 
 
 ## Status
 
-Version 0.3.0 has native tabs, the Costa Brava colours in a dark and a light theme, a config file that applies live, right-to-left runs, desktop notifications, zsh shell integration, find, links, font zoom, a quick terminal, the clipboard over OSC 52, progress reports and the bell, command output for agents, session restore, a command palette and images with the kitty graphics protocol. Bold, italic, faint, inverse and invisible text, the five underline styles of SGR 4 (with the underline colour of SGR 58), strikethrough and overline are drawn. Box drawing, block elements and the Powerline triangles are drawn by the app to fill their cells, so tmux borders and htop meters have no gaps. The block cursor shows the letter under it in the background colour; in Persian text it sits on the letter of its cell, which keeps its joined shape.
+Version 0.3.0 has native tabs, the Costa Brava colours in a dark and a light theme, a config file that applies live, right-to-left runs, desktop notifications, zsh shell integration, find, links, font zoom, a quick terminal, the clipboard over OSC 52, progress reports and the bell, command output for agents, session restore, a command palette and images with the kitty graphics protocol. Bold, italic, faint, inverse and invisible text, the five underline styles of SGR 4 (with the underline colour of SGR 58), strikethrough and overline are drawn. Box drawing, block elements and the Powerline triangles are drawn by the app to fill their cells, so tmux borders and htop meters have no gaps. The cursor is a block, a bar or an underline, as the config or the program sets it, and it blinks; the block shows the letter under it in the background colour, and in Persian text the cursor sits on the letter of its cell, which keeps its joined shape.
 
 ## The plan
 
@@ -133,6 +133,16 @@ A program can also ask to read the clipboard (OSC 52 with `?`). `[clipboard] rea
 ## Find
 
 **Edit › Find** (⌘F) opens a find bar at the top right of the terminal. It finds the text in the history and on the screen as you type, also across a line that wrapped, highlights every match and shows the count, such as "3 of 12". Case is ignored unless the text has an upper-case letter (smart case). The first match is the newest one, at the bottom; Return or ⌘G goes to the next one, up into the history, and Shift-Return or ⇧⌘G goes back. The view scrolls to show the match, also when the bar covers it. Escape closes the bar and gives the keys back to the terminal. Persian text is found too, and its highlight is on the letters you see. `[search] match` and `[search] current` are the colours over the matches and over the current one, as `#rrggbbaa`.
+## Cursor
+
+```toml
+[cursor]
+style = "block"
+blink = true
+```
+
+`style` is `"block"`, `"bar"` or `"underline"`. A program can set its own shape with DECSCUSR (`CSI Ps SP q`), as Neovim does in insert mode and zsh in vi mode, and `CSI 0 q` or a reset goes back to the config's. A bar and an underline leave the letter visible; in Persian text the bar is on the right of the letter, where text goes in. The cursor blinks when `blink = true` or the program asks for it, but it stays solid while you type, in a window that is not in front (which shows the outline of a block) and with Reduce Motion. A change of the file applies to every tab at once, unless a program set its own shape.
+
 ## Images
 
 Programs can show images with the [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/): `kitty +kitten icat picture.png`, `chafa`, `yazi`, `timg`, Neovim's image plugins and others. An image takes cells on the screen and scrolls with the text around it; one that scrolls off the top goes into the history with its text and shows again when you scroll back. A program chooses whether it is drawn over the text, under it or under the cell backgrounds (the z-index). Images in RGB, RGBA and PNG work, also sent in chunks and zlib-compressed, and so do images placed with Unicode placeholder cells (as `icat` and tmux use), placements relative to another one, and animations. A program can send the pixels in the escape sequence or through shared memory. Elabrava does not open a file that a program names, not even a temporary file, so `icat --transfer-mode=file` and `--transfer-mode=temp-file` do not work, and `icat` without options sends the image in the sequence. A query (`a=q`, which programs send to learn whether the terminal has the protocol) gets an OK.

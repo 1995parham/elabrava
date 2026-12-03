@@ -81,6 +81,10 @@ public struct Screen: Sendable, Equatable {
     /// The selected columns of each row, both ends included; nil for a row
     /// with no selected cell.
     public var selected: [ClosedRange<Int>?] = []
+    /// The cursor's shape, as `[cursor]` or the program (DECSCUSR) set it.
+    public var cursorShape = CursorShape.block
+    /// The cursor blinks, as `[cursor]` or the program set it.
+    public var cursorBlinks = false
 
     /// Where the cursor shows: its row, and its column mirrored inside a
     /// right-to-left run (`Bidi.visualColumn`), so the block, the text being
@@ -162,6 +166,10 @@ public final class Terminal {
     private var palette: [RGB] = []
     /// While a read waits for the person: the library's answer, held back.
     var heldAnswer: Data?
+    /// The last `[cursor]`, and whether the alternate screen showed when it
+    /// last applied (`Terminal+Cursor`).
+    var cursorOptions = Settings.defaults.cursorOptions
+    var cursorOnAlternate = false
 
     public init(columns: Int, rows: Int, settings: Settings = .standard) {
         _ = Terminal.installDecoder
@@ -205,6 +213,7 @@ public final class Terminal {
             guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
             ghostty_terminal_vt_write(terminal, base, raw.count)
         }
+        followCursorDefaults()
     }
 
     public func write(_ text: String) { write(Data(text.utf8)) }
@@ -297,7 +306,8 @@ public final class Terminal {
         let shown = cursor.visible && cursor.viewport_has_value
         return Screen(
             rows: rows, background: RGB(colors.background),
-            cursor: shown ? (Int(cursor.viewport_x), Int(cursor.viewport_y)) : nil, selected: selected)
+            cursor: shown ? (Int(cursor.viewport_x), Int(cursor.viewport_y)) : nil, selected: selected,
+            cursorShape: CursorShape(cursor.visual_style), cursorBlinks: cursor.blinking)
     }
 
     private func cell(default foreground: RGB) -> Cell {
@@ -376,6 +386,7 @@ public final class Terminal {
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &bytes)
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines)
         apply(settings.images)
+        apply(settings.cursorOptions)
     }
 
     /// The library calls back with this object as its userdata, during `write`.

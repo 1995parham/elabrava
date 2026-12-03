@@ -393,6 +393,16 @@ public struct ConfigFile: Sendable, Equatable {
         # oldest image goes. A change applies to every terminal at once.
         memory_limit = 320
 
+        [cursor]
+        # The cursor's shape: "block", "bar" or "underline". A program may
+        # set its own (Neovim's insert mode, zsh's vi mode); a reset goes
+        # back to this one. A window that is not in front shows the outline
+        # of a block.
+        style = "block"
+        # Blink the cursor. It stays solid while you type, in a window that
+        # is not in front and with Reduce Motion.
+        blink = true
+
         [theme]
         # "system" follows the macOS appearance: "Costa Brava Night" when
         # it is dark and "Costa Brava Day" when it is light. "light" and
