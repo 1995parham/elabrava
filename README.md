@@ -74,6 +74,14 @@ claude mcp add --scope user elabrava -- /Applications/Elabrava.app/Contents/MacO
 
 WARNING: Any program that runs as your user can connect to the socket and type in your shells. That is the same trust as your own shell has. Set `[agent] socket = false` if you do not want it.
 
+## Install
+
+```bash
+brew install --cask 1995parham/tap/elabrava
+```
+
+Elabrava needs macOS 26 on Apple silicon. A release is signed with Elabrava's own certificate and is not notarized, so the cask removes the quarantine flag after it installs the app.
+
 ## Building
 
 You need the Xcode command line tools, [just](https://github.com/casey/just) and Zig 0.17 (`brew install just zig`).

@@ -12,10 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: extractions/setup-just@v4
-      # The Zig that Ghostty's build.zig.zon asks for, at least.
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: 0.17.1
+      # The Zig that Ghostty's build.zig.zon asks for, checked by its SHA-256.
+      - run: scripts/zig.sh
       # libghostty-vt takes about two minutes to build; it changes only with
       # Support/ghostty.commit.
       - uses: actions/cache@v6
@@ -36,12 +34,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: extractions/setup-just@v4
-      - uses: mlugg/setup-zig@v2
+      - run: scripts/zig.sh
+      - uses: actions/cache@v6
         with:
-          version: 0.17.1
+          path: build/vt
+          key: vt-${{ hashFiles('Support/ghostty.commit', 'scripts/vt.sh') }}
       - name: The tag matches VERSION
         run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
+      # A release is signed with "Elabrava Signing", never ad hoc: macOS keeps
+      # a person's folder permissions only for the same identity.
+      - name: The signing identity
+        env:
+          ELABRAVA_SIGNING_P12: ${{ secrets.ELABRAVA_SIGNING_P12 }}
+          ELABRAVA_SIGNING_PASSWORD: ${{ secrets.ELABRAVA_SIGNING_PASSWORD }}
+        run: scripts/signing.sh
       - run: just app
+      - name: The app is signed with the identity
+        run: grep -q 'certificate root = H"043ee1cbdbb72e66ffb76f1ebca8ff1284b1efdb"' <<< "$(codesign -d -r- build/Elabrava.app 2>&1)"
       - run: ditto -c -k --keepParent build/Elabrava.app "Elabrava-$(cat VERSION).zip"
       # GitHub fails a call now and then for some minutes. Each call is tried
       # again, and the release stays a draft until its zip is there and checked.
@@ -67,3 +76,46 @@ jobs:
           want=$(shasum -a 256 "$zip" | cut -d' ' -f1)
           retry sh -c "gh release view '$tag' --json assets -q '.assets[] | select(.name == \"$zip\") | .digest' | grep -qx 'sha256:$want'"
           retry gh release edit "$tag" --draft=false --latest
+
+  brew:
+    # The release moves the elabrava cask in 1995parham/homebrew-tap itself.
+    # TAP_DEPLOY_KEY is a deploy key with write access on the tap (gopass
+    # `token/github/elabrava-release-tap-deploy-key`).
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Move the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+        run: |
+          test -n "$TAP_DEPLOY_KEY" || { echo "::error::TAP_DEPLOY_KEY is not set"; exit 1; }
+          retry() {
+            for wait in 10 20 40 80 0; do
+              "$@" && return 0
+              [ "$wait" -eq 0 ] && return 1
+              echo "::warning::'$1 $2 $3' failed; trying again in ${wait}s" >&2
+              sleep "$wait"
+            done
+          }
+          printf '%s\n' "$TAP_DEPLOY_KEY" > "$RUNNER_TEMP/tap"
+          chmod 600 "$RUNNER_TEMP/tap"
+          # GitHub's ED25519 host key, as `gh api meta` gives it.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/github_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tap -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/github_hosts"
+          retry git clone -q git@github.com:1995parham/homebrew-tap.git tap
+          cd tap
+          tag="$GITHUB_REF_NAME"
+          version=${tag#v}
+          digest=$(retry gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets \
+            -q ".assets[] | select(.name == \"Elabrava-$version.zip\") | .digest")
+          sha256=${digest#sha256:}
+          test ${#sha256} -eq 64
+          # Moved only when the version or the file changed.
+          if grep -q "version \"$version\"" Casks/elabrava.rb && grep -q "sha256 \"$sha256\"" Casks/elabrava.rb; then
+            echo "elabrava is already at $version"
+            exit 0
+          fi
+          sed -i -E "s/^  version \".*\"/  version \"$version\"/; s/^  sha256 \".*\"/  sha256 \"$sha256\"/" Casks/elabrava.rb
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "elabrava $version"
+          retry sh -c 'git pull -q --rebase && git push -q'
