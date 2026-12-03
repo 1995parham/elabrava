@@ -239,6 +239,36 @@ import Testing
         #expect(one.fontSize > size)
     }
 
+    @Test func theWheelAndTheMotionOverThePaletteDoNotReachTheTerminal() {
+        let (_, view) = open()
+        view.terminal.write((1...200).map { "line \($0)" }.joined(separator: "\r\n"))
+        var sent = ""
+        view.pointer.output = { sent += String(decoding: $0, as: UTF8.self) }
+        controller.show(in: view, focus: true)
+        let palette = try! #require(view.commandPalette)
+        let top = view.terminal.screen().lines.first
+        let wheel = NSEvent(
+            cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 5, wheel2: 0, wheel3: 0)!)!
+        // The field passes the wheel up the chain, to the palette.
+        palette.field.scrollWheel(with: wheel)
+        #expect(view.terminal.screen().lines.first == top)
+        // A program in any-event tracking gets no motion over the palette,
+        // and still gets it beside the palette.
+        view.terminal.write("\u{1b}[?1003h\u{1b}[?1006h")
+        let over = view.convert(NSPoint(x: palette.frame.midX, y: palette.frame.midY), to: nil)
+        view.mouseMoved(with: move(to: over, in: view))
+        #expect(sent.isEmpty)
+        let beside = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.maxY - 20), to: nil)
+        view.mouseMoved(with: move(to: beside, in: view))
+        #expect(!sent.isEmpty)
+    }
+
+    private func move(to point: NSPoint, in view: TerminalView) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: .mouseMoved, location: point, modifierFlags: [], timestamp: 1,
+            windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!
+    }
+
     @Test func theControlSocketShowsRanksAndCloses() {
         let (_, view) = open()
         let shown = controller.handle(view, text: "smaller", show: true)

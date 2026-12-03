@@ -106,8 +106,10 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     /// The pointer moved with no button held: the core sends it only to a
-    /// program in any-event tracking (mode 1003), once per cell.
+    /// program in any-event tracking (mode 1003), once per cell. Over the
+    /// command palette it goes nowhere.
     public override func mouseMoved(with event: NSEvent) {
+        if let palette = commandPalette, palette.frame.contains(convert(event.locationInWindow, from: nil)) { return }
         let location = location(of: event)
         hoverLink(at: location, flags: event.modifierFlags)
         report(terminal.hover(at: location, modifiers: modifiers(of: event)))

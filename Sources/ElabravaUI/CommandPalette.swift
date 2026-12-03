@@ -90,8 +90,10 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
 
     override var isFlipped: Bool { true }
 
-    // A click on the palette outside its list stays on it: in the terminal
-    // view under it, it would take the keys and reach the program.
+    // A click or a wheel on the palette outside its list stays on it: in the
+    // terminal view under it, a click would take the keys and reach the
+    // program, and the wheel would scroll the history or reach the program.
+    // The list scrolls itself. The view's `mouseMoved` skips the palette.
     override func mouseDown(with event: NSEvent) {}
     override func mouseDragged(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {}
@@ -101,6 +103,7 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
     override func otherMouseDown(with event: NSEvent) {}
     override func otherMouseDragged(with event: NSEvent) {}
     override func otherMouseUp(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) {}
 
     /// The window it is in lost the keys (another tab, another app): the
     /// palette closes, as Spotlight does.
