@@ -15,6 +15,7 @@ just vt      # build/vt/GhosttyVt.xcframework from the Ghostty commit in Support
 just test    # swift test (builds libghostty-vt first)
 just lint    # swift format lint --strict
 just format  # swift format in place
+just icon    # Support/AppIcon.icns from Support/Logo/elabrava.svg (needs rsvg-convert)
 just app     # build/Elabrava.app, ad-hoc signed
 just try     # a second copy of the app with the test config in build/try
 just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
@@ -30,7 +31,8 @@ Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a READ
 Sources/Elabrava/      main.swift only
 Tests/ElabravaCoreTests/  swift-testing
 Tests/ElabravaUITests/    swift-testing: the fonts, through Bundle.module
-Support/               Info.plist, the pinned Ghostty commit
+Support/               Info.plist, the pinned Ghostty commit, AppIcon.icns (made by `just icon`)
+Support/Logo/          the logo (elabrava.svg, the source of the app icon), the flat mark for the README, the concepts
 scripts/vt.sh          builds libghostty-vt and packs it as an xcframework
 docs/specs/            the rules shared with the Linux app
 build/                 not committed: the Ghostty checkout, the xcframework, the app, test configs
