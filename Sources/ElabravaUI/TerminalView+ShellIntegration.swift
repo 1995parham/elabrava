@@ -31,7 +31,7 @@ extension TerminalView {
     /// shell marked. True when the key was one of them; on the alternate
     /// screen it is not, and the key goes on to the menus.
     func promptKey(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function])
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
         guard flags == .command else { return false }
         let prompts: Int
         switch Int(event.keyCode) {

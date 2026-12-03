@@ -40,6 +40,9 @@ import Testing
         #expect(view.terminal.screen().lines.first == "$ cmd2")
         #expect(view.promptKey(key(kVK_DownArrow, flags: .command)))
         #expect(view.terminal.screen().lines.first == "$ cmd3")
+        // Caps Lock does not count as a key held.
+        #expect(view.promptKey(key(kVK_UpArrow, flags: [.command, .capsLock])))
+        #expect(view.terminal.screen().lines.first == "$ cmd2")
         // An arrow with another key held is not for the prompts.
         #expect(!view.promptKey(key(kVK_UpArrow, flags: [.command, .shift])))
         #expect(!view.promptKey(key(kVK_UpArrow, flags: [])))
@@ -54,7 +57,7 @@ import Testing
         #expect(finished.map(\.command) == ["make test"])
         #expect(finished.first?.exitCode == 2)
         #expect(view.folder == nil)
-        view.terminal.write("\u{1b}]7;file://mac/tmp\u{07}")
+        view.terminal.write("\u{1b}]7;file://localhost/tmp\u{07}")
         #expect(view.folder == "/tmp")
     }
 }
