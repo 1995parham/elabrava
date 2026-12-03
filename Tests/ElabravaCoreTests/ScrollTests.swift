@@ -35,9 +35,9 @@ import Testing
     }
 
     /// A terminal of 3 rows with `count` numbered lines written to it.
-    private func terminal(lines count: Int, settings: Settings = .standard) -> Terminal {
-        let terminal = Terminal(columns: 20, rows: 3, settings: settings)
-        terminal.resize(columns: 20, rows: 3, cellWidth: 8, cellHeight: 16)
+    private func terminal(lines count: Int, rows: Int = 3, settings: Settings = .standard) -> Terminal {
+        let terminal = Terminal(columns: 20, rows: rows, settings: settings)
+        terminal.resize(columns: 20, rows: rows, cellWidth: 8, cellHeight: 16)
         terminal.write((0..<count).map { "line \($0)" }.joined(separator: "\r\n"))
         return terminal
     }
@@ -129,6 +129,46 @@ import Testing
         terminal.write("\u{1b}[?1h")
         let down = terminal.wheel(rows: 1, at: GridLocation(x: 0, y: 0))
         #expect(String(decoding: down, as: UTF8.self) == "\u{1b}OB")
+    }
+
+    @Test func anyEventTrackingGetsTheMotionWithNoButton() {
+        let terminal = terminal(lines: 1, rows: 6)
+        terminal.write("\u{1b}[?1003h\u{1b}[?1006h")
+        // Cell (2, 3) is column 3, row 4 for the program; button 35 is a
+        // motion (32) with no button (3).
+        let first = terminal.hover(at: GridLocation(x: 2.5, y: 3.5))
+        #expect(String(decoding: first, as: UTF8.self) == "\u{1b}[<35;3;4M")
+        // In the same cell: nothing again.
+        #expect(terminal.hover(at: GridLocation(x: 2.9, y: 3.1)).isEmpty)
+        let moved = terminal.hover(at: GridLocation(x: 5.2, y: 3.5), modifiers: .shift)
+        #expect(String(decoding: moved, as: UTF8.self) == "\u{1b}[<39;6;4M")
+        // Outside the grid: nothing.
+        #expect(terminal.hover(at: GridLocation(x: -1, y: 3)).isEmpty)
+    }
+
+    @Test func pressAndButtonTrackingGetNoMotionWithNoButton() {
+        for mode in [1000, 1002] {
+            let terminal = terminal(lines: 1, rows: 6)
+            terminal.write("\u{1b}[?\(mode)h\u{1b}[?1006h")
+            #expect(terminal.reportsMouse)
+            #expect(terminal.hover(at: GridLocation(x: 2, y: 3)).isEmpty)
+            #expect(terminal.hover(at: GridLocation(x: 5, y: 3)).isEmpty)
+        }
+        // A drag in button tracking still goes.
+        let terminal = terminal(lines: 1, rows: 6)
+        terminal.write("\u{1b}[?1002h\u{1b}[?1006h")
+        _ = terminal.mouse(.press, button: .left, at: GridLocation(x: 2, y: 3))
+        let drag = terminal.mouse(.motion, button: .left, at: GridLocation(x: 5, y: 3))
+        #expect(String(decoding: drag, as: UTF8.self) == "\u{1b}[<32;6;4M")
+        // No tracking at all: nothing.
+        #expect(self.terminal(lines: 1).hover(at: GridLocation(x: 1, y: 0)).isEmpty)
+    }
+
+    @Test func pixelReportsGetEveryMove() {
+        let terminal = terminal(lines: 1, rows: 6)
+        terminal.write("\u{1b}[?1003h\u{1b}[?1016h")
+        #expect(!terminal.hover(at: GridLocation(x: 2.2, y: 3.5)).isEmpty)
+        #expect(!terminal.hover(at: GridLocation(x: 2.7, y: 3.5)).isEmpty)
     }
 
     @Test func noMouseNoReport() {

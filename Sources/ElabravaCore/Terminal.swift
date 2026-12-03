@@ -117,7 +117,7 @@ public final class Terminal {
     private var cells: GhosttyRenderStateRowCells?
     /// The state of a click, a double click and a drag (`Terminal+Selection`).
     let gesture: GhosttySelectionGesture
-    /// The encoders of what goes to a program that asked for the mouse (`Terminal+Mouse`).
+    /// The encoders of what goes to a program that asked for the mouse (`Terminal+Scroll`).
     let mouseEncoder: GhosttyMouseEncoder
     let mouseEvent: GhosttyMouseEvent
     let keyEncoder: GhosttyKeyEncoder
