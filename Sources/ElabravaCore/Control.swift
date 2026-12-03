@@ -25,11 +25,14 @@ public enum Control {
         case screen(tab: Int)
         case wait(tab: Int, pattern: Pattern, timeoutMilliseconds: Int)
         case close(tab: Int)
+        case links(tab: Int)
 
         public var tab: Int? {
             switch self {
             case .list, .open: nil
-            case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab): tab
+            case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
+                .links(let tab):
+                tab
             }
         }
     }
@@ -144,12 +147,14 @@ public enum Control {
             return .wait(tab: try tab(), pattern: pattern, timeoutMilliseconds: timeout)
         case "close":
             return .close(tab: try tab())
+        case "links":
+            return .links(tab: try tab())
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
     }
 
-    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close"]
+    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "links"]
 
     static var keyNames: String {
         "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")
@@ -218,6 +223,24 @@ public enum Control {
             "lines": .array(screen.lines.map(JSON.string)), "title": .string(title),
             "cursor": screen.cursor.map { ["column": .int($0.column), "row": .int($0.row)] } ?? .null,
             "columns": .int(columns), "rows": .int(rows),
+        ]
+    }
+
+    /// What `links` gives: each link on the bottom of the screen, as `screen`
+    /// reads it, with its target, the text it shows, whether it is an OSC 8
+    /// hyperlink, and its cells by row (columns from 0, both ends included).
+    public static func links(_ links: [Link]) -> JSON {
+        [
+            "links": .array(
+                links.map { link in
+                    [
+                        "url": .string(link.url), "text": .string(link.text), "hyperlink": .bool(link.isHyperlink),
+                        "spans": .array(
+                            link.spans.map {
+                                ["row": .int($0.row), "columns": [.int($0.columns.lowerBound), .int($0.columns.upperBound)]]
+                            }),
+                    ]
+                })
         ]
     }
 

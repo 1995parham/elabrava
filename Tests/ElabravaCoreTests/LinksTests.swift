@@ -106,4 +106,18 @@ import Testing
         #expect(plain.links().first?.isHyperlink == true)
         #expect(plain.links().first?.hiddenTarget == nil)
     }
+
+    @Test func theSocketListsTheLinks() throws {
+        let request = try Control.parse(#"{"id":1,"method":"links","params":{"tab":3}}"#).get()
+        #expect(request.call == .links(tab: 3))
+        #expect(request.call.tab == 3)
+        let link = Link(
+            url: "https://example.com", text: "https://exa\u{2026}", spans: [Link.Span(row: 2, columns: 4...9)],
+            isHyperlink: true)
+        #expect(
+            Control.links([link]).line
+                == #"{"links":[{"hyperlink":true,"spans":[{"columns":[4,9],"row":2}],"text":"https://exa…","url":"https://example.com"}]}"#
+        )
+        #expect(ControlCommand.request(["links", "tab=3"]).map { $0.contains(#""method":"links""#) } == .success(true))
+    }
 }

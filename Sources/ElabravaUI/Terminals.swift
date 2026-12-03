@@ -128,6 +128,8 @@ final class Terminals {
         case .close(let tab):
             entries[tab]!.window.close()
             answer([:])
+        case .links(let tab):
+            answer(Control.links(entries[tab]!.view.terminal.activeLinks()))
         }
     }
 
