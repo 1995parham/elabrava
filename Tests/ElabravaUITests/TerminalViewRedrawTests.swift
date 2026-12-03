@@ -110,10 +110,9 @@ import Testing
         view.terminal.write("\u{1b}[?2026h")
         #expect(view.holdsDrawing)
         // The timer is on the main run loop, which a busy CI runner served
-        // late (2026-12-04): wait up to 5 s, but not less than the second.
+        // late, and the runner overslept a check before the second too
+        // (2026-12-04): wait up to 5 s for the end.
         let start = ContinuousClock.now
-        try await Task.sleep(for: .milliseconds(900))
-        #expect(view.holdsDrawing)
         while view.holdsDrawing, ContinuousClock.now - start < .seconds(5) { try await Task.sleep(for: .milliseconds(50)) }
         #expect(!view.holdsDrawing)
         #expect(view.terminal.isHeld)

@@ -58,8 +58,11 @@ import Testing
     /// A job a shell with job control starts takes the terminal's
     /// foreground group, and the shell takes it back when the job ends:
     /// `ForegroundWatch` sees the program end. `set -m` turns job control
-    /// on itself: `-i` alone did not on the macOS 26 CI runner (2026-12-04).
-    @Test func theForegroundGroupFollowsAJob() async throws {
+    /// on itself. The macOS 26 CI runner's shell made no job group even
+    /// so (2026-12-04), so the test runs only on a Mac at a desk;
+    /// `ForegroundWatchTests` covers the rule with sequences of groups.
+    @Test(.disabled(if: ProcessInfo.processInfo.environment["CI"] != nil, "the CI runner's shell makes no job group"))
+    func theForegroundGroupFollowsAJob() async throws {
         var output = Data()
         let pty = try Pty(
             command: "/bin/sh", arguments: ["-i", "-c", "set -m; sleep 0.5; printf back; read line"], environment: [:],
