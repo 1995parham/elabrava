@@ -138,7 +138,9 @@ public final class Terminal {
 
     public private(set) var columns: Int
     public private(set) var rowCount: Int
-    /// The size of a cell in points, from the last `resize`.
+    /// The size of a cell in the pixels the terminal reports and places
+    /// images with (device pixels in the app; `pixels(points:scale:)`),
+    /// from the last `resize`.
     public private(set) var cellWidth = 1
     public private(set) var cellHeight = 1
 
@@ -414,6 +416,7 @@ public final class Terminal {
         connectProgress()
         connectClipboard()
         connectRenderHold()
+        connectSize()
         clusterGraphemes()
     }
 
