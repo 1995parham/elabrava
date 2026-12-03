@@ -72,4 +72,26 @@ import Testing
         view.terminal.write(osc("state=working"))
         #expect(view.status.agent.current == nil)
     }
+
+    @Test func aClosedTabLeavesTheDocksBadge() async throws {
+        _ = NSApplication.shared
+        let terminals = Terminals()
+        terminals.makeWindow = { _, _, _ in
+            let view = TerminalView(settings: .standard, environment: [:])
+            let window = TerminalWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled, .closable],
+                backing: .buffered, defer: true)
+            window.setTerminal(view, settings: .standard)
+            return (window, view)
+        }
+        ElabravaApp.watchBlocked(in: terminals)
+        let (_, window, view) = try #require(terminals.open())
+        view.terminal.write(osc("state=blocked:kind=permission"))
+        ElabravaApp.showBlocked(in: terminals)
+        #expect(NSApp.dockTile.badgeLabel == "1")
+        window.close()
+        // The count runs a turn of the main queue after the close.
+        for _ in 0..<50 where NSApp.dockTile.badgeLabel != nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(NSApp.dockTile.badgeLabel == nil)
+    }
 }

@@ -101,6 +101,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             return (window, view)
         }
         dock.source = { [terminals] in Self.progress(of: terminals) }
+        Self.watchBlocked(in: terminals)
         terminals.reload = { [live] in live.reload(again: true) }
         terminals.onPalette = { [weak self] view, text, show in self?.palette.handle(view, text: text, show: show) ?? [:] }
         live.onChange = { [weak self, terminals, notifier] settings in
