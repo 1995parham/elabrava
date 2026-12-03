@@ -79,6 +79,18 @@ import Testing
         #expect(bar.frame.minY == 6)
     }
 
+    @Test func aMatchUnderTheBarScrollsOutFromUnderIt() {
+        // 30 lines on 6 rows: line 25, at the top of the screen, ends in
+        // "needle" at columns 54 to 59, under the bar.
+        let lines = (1...30).map { $0 == 25 ? String(repeating: "-", count: 54) + "needle" : "line \($0)" }
+        let view = view(lines.joined(separator: "\r\n"))
+        #expect(view.terminal.screen().lines.first?.hasSuffix("needle") == true)
+        view.showFind("needle")
+        #expect(view.findBar?.search.cover?.rows ?? 0 > 0)
+        // Scrolled to the middle of the screen, below the bar.
+        #expect(view.terminal.screen().lines[3].hasSuffix("needle"))
+    }
+
     @Test func aClickOnTheBarStaysOnTheBar() {
         let view = view("costa brava")
         view.terminal.selectAll()

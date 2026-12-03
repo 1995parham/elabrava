@@ -50,12 +50,18 @@ extension TerminalView {
     }
 
     /// The bar's place: the top right, below the title bar and the tab bar.
+    /// The search learns which cells it covers, to scroll a match out from
+    /// under it.
     func placeFindBar() {
         guard let bar = findBar else { return }
         let margin: CGFloat = 6
         bar.frame = NSRect(
             x: max(bounds.width - FindBar.size.width - margin, 0), y: titlebarHeight + margin,
             width: min(FindBar.size.width, bounds.width), height: FindBar.size.height)
+        let origin = gridOrigin
+        bar.search.cover = SearchCover(
+            left: Double(bar.frame.minX - origin.x), bottom: Double(bar.frame.maxY - origin.y),
+            cellWidth: Double(cell.width), cellHeight: Double(cell.height))
     }
 
     public override func resizeSubviews(withOldSize oldSize: NSSize) {

@@ -33,6 +33,26 @@ public struct SearchHighlight: Sendable, Equatable {
     }
 }
 
+/// The cells of the viewport under the find bar: the first `rows` rows,
+/// from `column` to the right edge. A match there does not show.
+public struct SearchCover: Sendable, Equatable {
+    public var rows: Int
+    public var column: Int
+
+    public init(rows: Int, column: Int) {
+        self.rows = rows
+        self.column = column
+    }
+
+    /// The cover of a bar whose left edge and bottom edge are `left` and
+    /// `bottom` points from the grid's top left corner, with cells of
+    /// `cellWidth` by `cellHeight` points: every cell the bar touches.
+    public init(left: Double, bottom: Double, cellWidth: Double, cellHeight: Double) {
+        rows = cellHeight > 0 ? max(Int((bottom / cellHeight).rounded(.up)), 0) : 0
+        column = cellWidth > 0 ? max(Int((left / cellWidth).rounded(.down)), 0) : 0
+    }
+}
+
 /// The rules of the find bar that need no terminal.
 public enum Search {
     /// Smart case: a query with an upper-case letter matches only that
@@ -75,9 +95,26 @@ public enum Search {
     }
 
     /// The viewport's new top row so that `match` shows, nil when it shows
-    /// already. A match out of view goes to the middle of the screen.
-    public static func reveal(_ match: SearchMatch, top: Int, rows: Int) -> Int? {
-        guard match.start.row < top || match.end.row >= top + rows else { return nil }
+    /// already. A match out of view, or under the find bar (`cover`, in a
+    /// viewport `columns` wide), goes to the middle of the screen.
+    public static func reveal(
+        _ match: SearchMatch, top: Int, rows: Int, columns: Int = 0, cover: SearchCover? = nil
+    ) -> Int? {
+        let inView = match.start.row >= top && match.end.row < top + rows
+        guard !inView || isCovered(match, top: top, columns: columns, cover: cover) else { return nil }
         return max(match.start.row - rows / 2, 0)
+    }
+
+    /// Whether a cell of `match` is under the find bar. The columns are the
+    /// program's: a match in a right-to-left run is mirrored on the screen,
+    /// which this does not follow.
+    static func isCovered(_ match: SearchMatch, top: Int, columns: Int, cover: SearchCover?) -> Bool {
+        guard let cover else { return false }
+        let first = max(match.start.row, top)
+        let last = min(match.end.row, top + cover.rows - 1)
+        guard first <= last else { return false }
+        return (first...last).contains { row in
+            match.columns(onRow: row, width: columns).map { $0.upperBound >= cover.column } ?? false
+        }
     }
 }

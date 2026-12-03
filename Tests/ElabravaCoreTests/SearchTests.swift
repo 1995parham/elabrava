@@ -56,6 +56,26 @@ import Testing
         #expect(Search.reveal(SearchMatch(start: at(0, 2), end: at(1, 2)), top: 50, rows: 10) == 0)
     }
 
+    @Test func aMatchUnderTheFindBarIsRevealed() {
+        // The bar covers the first two rows from column 12 on.
+        let cover = SearchCover(rows: 2, column: 12)
+        let under = SearchMatch(start: at(14, 41), end: at(17, 41))
+        #expect(Search.reveal(under, top: 40, rows: 10, columns: 20) == nil)
+        #expect(Search.reveal(under, top: 40, rows: 10, columns: 20, cover: cover) == 36)
+        // Left of the bar, or on the third row, it shows.
+        #expect(Search.reveal(SearchMatch(start: at(2, 41), end: at(5, 41)), top: 40, rows: 10, cover: cover) == nil)
+        #expect(Search.reveal(SearchMatch(start: at(14, 42), end: at(17, 42)), top: 40, rows: 10, cover: cover) == nil)
+        // A match that wraps from under the bar is under it too.
+        let wrapped = SearchMatch(start: at(18, 41), end: at(1, 42))
+        #expect(Search.reveal(wrapped, top: 40, rows: 10, columns: 20, cover: cover) == 36)
+    }
+
+    @Test func theCoverIsEveryCellTheBarTouches() {
+        // Cells of 8 by 16 points: a bar from x 100 down to y 40.
+        #expect(SearchCover(left: 100, bottom: 40, cellWidth: 8, cellHeight: 16) == SearchCover(rows: 3, column: 12))
+        #expect(SearchCover(left: -4, bottom: -2, cellWidth: 8, cellHeight: 16) == SearchCover(rows: 0, column: 0))
+    }
+
     @Test func aLongSearchWaitsLongerAfterOutput() {
         #expect(Search.refreshDelay(cost: 0) == 100)
         #expect(Search.refreshDelay(cost: 0.01) == 100)

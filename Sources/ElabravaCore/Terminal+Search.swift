@@ -22,6 +22,9 @@ public final class TerminalSearch {
     /// The seconds the last `find` or `refresh` took to run the search and
     /// read its matches.
     public private(set) var cost = 0.0
+    /// The cells the find bar covers: `reveal` scrolls a match out from
+    /// under it.
+    public var cover: SearchCover?
     /// The last row of the screen when the matches were read, followed by
     /// the library. A full history drops its oldest rows as output comes,
     /// and every row of the whole screen moves up by as many: so do the
@@ -94,7 +97,8 @@ public final class TerminalSearch {
     /// Scrolls the viewport so the current match shows.
     public func reveal() {
         guard let current, let top = terminal.viewportTop, let shift,
-            let row = Search.reveal(matches[current], top: top - shift, rows: terminal.rowCount)
+            let row = Search.reveal(
+                matches[current], top: top - shift, rows: terminal.rowCount, columns: terminal.columns, cover: cover)
         else { return }
         var behavior = GhosttyTerminalScrollViewport()
         behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
