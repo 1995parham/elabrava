@@ -90,6 +90,8 @@ public struct Settings: Sendable, Equatable {
     public var palette: [RGB] { theme.palette }
     /// The drop-down terminal of the global hotkey (`[quick_terminal]`).
     public var quickTerminal = Settings.quickDefaults
+    /// Open the windows and tabs of the last quit again at launch (`[session] restore`).
+    public var restoreSession = true
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -140,6 +142,7 @@ public struct Settings: Sendable, Equatable {
             hotkey: take("quick_terminal.hotkey", { config.string($0).flatMap { try? Hotkey($0) } }, else: quick.hotkey),
             height: take("quick_terminal.height", config.double, { QuickTerminal.heights.contains($0) }, else: quick.height),
             hideOnBlur: take("quick_terminal.hide_on_blur", config.bool, else: quick.hideOnBlur))
+        restoreSession = take("session.restore", config.bool, else: fallback.restoreSession)
         self.refused = refused
     }
 
