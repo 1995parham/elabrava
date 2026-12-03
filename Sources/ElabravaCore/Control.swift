@@ -32,10 +32,12 @@ public enum Control {
         case reload
         /// One step of the tab's font size, as ⌘+, ⌘− and ⌘0 take.
         case zoom(tab: Int, step: FontZoom.Step)
+        /// The quick terminal (`QuickTerminal`): show, hide, toggle or tell.
+        case quick(QuickTerminal.Action)
 
         public var tab: Int? {
             switch self {
-            case .list, .open, .reload: nil
+            case .list, .open, .reload, .quick: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _):
                 tab
@@ -173,12 +175,21 @@ public enum Control {
                 throw Failure(.badRequest, "`step` is \"in\", \"out\" or \"reset\".")
             }
             return .zoom(tab: try tab(), step: step)
+        case "quick":
+            let name = try string("action") ?? QuickTerminal.Action.status.rawValue
+            guard let action = QuickTerminal.Action(rawValue: name) else {
+                let names = QuickTerminal.Action.allCases.map(\.rawValue).joined(separator: ", ")
+                throw Failure(.badRequest, "`action` is one of \(names).")
+            }
+            return .quick(action)
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
     }
 
-    public static let methods = ["list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom"]
+    public static let methods = [
+        "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick",
+    ]
 
     static var keyNames: String {
         "The names are " + Key.allCases.map(\.rawValue).joined(separator: ", ")

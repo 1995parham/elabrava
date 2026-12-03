@@ -327,6 +327,22 @@ public struct ConfigFile: Sendable, Equatable {
         match = "#f2c46d4d"
         current = "#f2a65ab3"
 
+        [quick_terminal]
+        # A terminal that a global hotkey slides down from the top of the
+        # screen with the pointer, and the same hotkey hides; its shell keeps
+        # running while it is hidden. Off by default, because the hotkey is
+        # taken from every app while Elabrava runs.
+        enabled = false
+        # Modifiers (ctrl, alt or option, shift, cmd or command), then a key
+        # name (f1, space, enter, ...) or one character: "ctrl+`",
+        # "cmd+shift+t", "f12". Only f1 to f12 may stand alone; every other
+        # key needs ctrl, alt or cmd.
+        hotkey = "ctrl+`"
+        # The panel's height as a share of the screen's, from 0.1 to 1.0.
+        height = 0.4
+        # Hide the panel when you click another window or app.
+        hide_on_blur = true
+
         [theme]
         # "system" follows the macOS appearance: "Costa Brava Night" when
         # it is dark and "Costa Brava Day" when it is light. "light" and

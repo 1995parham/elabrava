@@ -34,7 +34,23 @@ Each terminal is a native macOS tab, and the tab shows the title that the progra
 | ⌘9 | The last tab |
 | ⌘↑ and ⌘↓ | The previous and the next prompt in the history (with the shell integration) |
 
-When the last tab of the last window closes, Elabrava quits.
+When the last tab of the last window closes, Elabrava quits, unless the quick terminal is on.
+
+## Quick terminal
+
+A global hotkey slides a terminal down from the top of the screen that has the pointer, above every other window and on the Space you are on; the same hotkey slides it up again. Its shell keeps running while it is hidden, so the next press brings back the same session. It hides by itself when you click another window (`hide_on_blur`), and ⌘W in it ends its shell. With Reduce Motion on in System Settings › Accessibility › Display, it shows and hides without the slide.
+
+It is off by default, because the hotkey is taken from every app while Elabrava runs. To turn it on, set this in the config file and start Elabrava again:
+
+```toml
+[quick_terminal]
+enabled = true
+hotkey = "ctrl+`"   # modifiers (ctrl, alt or option, shift, cmd or command) and a key: "cmd+shift+t", "f12"
+height = 0.4        # a share of the screen's height, from 0.1 to 1.0
+hide_on_blur = true
+```
+
+The hotkey needs no Accessibility permission. Only a function key (`f1` to `f12`) may stand alone; every other key, Space and Return too, needs ctrl, alt or cmd. When another app already holds the same keys, macOS refuses them, and `Elabrava ctl quick` says `"registered": false`. With the quick terminal on, Elabrava keeps running after its last window closes, and a click on its Dock icon opens a new window.
 
 ## Font size
 
@@ -90,7 +106,7 @@ Hold ⌘ and point at a link: it gets an underline and the pointer becomes a han
 
 An agent such as Claude Code can open a terminal in Elabrava, type in it and read its screen, with no Accessibility permission and no screenshots.
 
-- **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait`, `search`, `close`, `links` (each link on the screen with its `url`, its `text` and its cells by `row` and `columns`), `zoom` (`step=in`, `out` or `reset`; it answers the new `font_size`) and `reload`, which reads the config file again and answers `bad_config` with the problem when the file has one. A key name has modifiers before it (`ctrl+c`, `alt+b`, `shift+f5`), and a key sends what the keyboard sends in that program. For example, `Elabrava ctl send tab=1 'text="ls\r"'`, `Elabrava ctl keys tab=1 keys=ctrl+c,up`, `Elabrava ctl wait tab=1 text=done timeout_ms=5000` and `Elabrava ctl search tab=1 text=error`. `search` gives each match's first and last cell as a row and a column, the newest first, and `history`, the rows above the screen: `row - history` is the line of `screen`. With `show=true` it also opens the tab's find bar with the text, without taking the keys. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
+- **`Elabrava ctl`** sends one request and prints the JSON answer: `list`, `open`, `send`, `keys`, `screen`, `wait`, `search`, `close`, `links` (each link on the screen with its `url`, its `text` and its cells by `row` and `columns`), `zoom` (`step=in`, `out` or `reset`; it answers the new `font_size`), `quick` (`action=show`, `hide`, `toggle` or `status`) and `reload`, which reads the config file again and answers `bad_config` with the problem when the file has one. A key name has modifiers before it (`ctrl+c`, `alt+b`, `shift+f5`), and a key sends what the keyboard sends in that program. For example, `Elabrava ctl send tab=1 'text="ls\r"'`, `Elabrava ctl keys tab=1 keys=ctrl+c,up`, `Elabrava ctl wait tab=1 text=done timeout_ms=5000` and `Elabrava ctl search tab=1 text=error`. `search` gives each match's first and last cell as a row and a column, the newest first, and `history`, the rows above the screen: `row - history` is the line of `screen`. With `show=true` it also opens the tab's find bar with the text, without taking the keys. The exit code is 0 for an answer, 1 for an error answer and 2 when no Elabrava runs.
 - **`Elabrava mcp`** is an MCP server over stdio with the tools `elabrava_open`, `elabrava_send`, `elabrava_keys`, `elabrava_screen`, `elabrava_wait`, `elabrava_search`, `elabrava_list`, `elabrava_close` and `elabrava_links`. It speaks MCP 2026-07-28 (`server/discover`) and the older versions with `initialize`. `elabrava_open` starts the app when it does not run.
 - **The control socket.** `open` adds a tab to the window in front without selecting it, `list` lists the tabs (with each shell's folder, when the shell reports it) and `close` closes one; a tab keeps its id while it is open. The running app listens on a Unix socket: `$ELABRAVA_SOCKET`, else `$XDG_STATE_HOME/elabrava/control.sock`, else `~/.local/state/elabrava/control.sock`. Its folder is `0700` and the socket is `0600`. Each shell in Elabrava gets `ELABRAVA_SOCKET` and `ELABRAVA_TAB`. `[agent] socket = false` in the config turns it off.
 

@@ -88,9 +88,12 @@ final class FolderGuard {
             else { return }
             NSWorkspace.shared.open(url)
         }
-        if let window {
+        // The window may have gone while macOS asked (the quick terminal
+        // hides when its dialog takes the keys): a sheet on it would not show.
+        if let window, window.isVisible {
             alert.beginSheetModal(for: window, completionHandler: open)
         } else {
+            NSApp.activate()
             open(alert.runModal())
         }
     }

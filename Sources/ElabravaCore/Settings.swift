@@ -88,6 +88,8 @@ public struct Settings: Sendable, Equatable {
     /// Drawn over the selected cells, under their text.
     public var selection: RGBA { theme.selection }
     public var palette: [RGB] { theme.palette }
+    /// The drop-down terminal of the global hotkey (`[quick_terminal]`).
+    public var quickTerminal = Settings.quickDefaults
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -132,6 +134,12 @@ public struct Settings: Sendable, Equatable {
             .overridden(by: config, section: "theme.dark", refused: &refused)
         lightTheme = fallback.lightTheme.overridden(by: config, section: "theme.light", refused: &refused)
         theme = themeMode.isDark(systemIsDark: true) ? darkTheme : lightTheme
+        let quick = fallback.quickTerminal
+        quickTerminal = QuickTerminal.Options(
+            enabled: take("quick_terminal.enabled", config.bool, else: quick.enabled),
+            hotkey: take("quick_terminal.hotkey", { config.string($0).flatMap { try? Hotkey($0) } }, else: quick.hotkey),
+            height: take("quick_terminal.height", config.double, { QuickTerminal.heights.contains($0) }, else: quick.height),
+            hideOnBlur: take("quick_terminal.hide_on_blur", config.bool, else: quick.hideOnBlur))
         self.refused = refused
     }
 
@@ -173,4 +181,8 @@ public struct Settings: Sendable, Equatable {
         agentSocket: true, askAgain: true, optionAsAlt: .left, links: true, themeMode: .system,
         searchMatch: RGBA(hex: "#f2c46d4d")!, searchCurrent: RGBA(hex: "#f2a65ab3")!
     )
+
+    /// `[quick_terminal]`'s defaults, as the template writes them.
+    static let quickDefaults = QuickTerminal.Options(
+        enabled: false, hotkey: try! Hotkey("ctrl+`"), height: 0.4, hideOnBlur: true)
 }

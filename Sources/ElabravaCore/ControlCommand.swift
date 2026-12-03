@@ -25,6 +25,7 @@ public enum ControlCommand {
           Elabrava ctl search tab=1 text=error show=true
           Elabrava ctl reload
           Elabrava ctl zoom tab=1 step=in
+          Elabrava ctl quick action=status
         """
 
     /// The request line for the arguments after `ctl`, or a message.
@@ -53,7 +54,7 @@ public enum ControlCommand {
                 params[key] = value
             }
         }
-        let tabless: Set = ["list", "open", "reload"]
+        let tabless: Set = ["list", "open", "reload", "quick"]
         if !tabless.contains(method), params["tab"] == nil, let tab = environment["ELABRAVA_TAB"].flatMap(Int.init) {
             params["tab"] = .int(tab)
         }
