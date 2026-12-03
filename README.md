@@ -13,7 +13,7 @@ Version 0.1.0 is a first working window: one shell, the Costa Brava colours, a c
 - **Tabs only.** Elabrava is for use with tmux, so it has tabs and no splits.
 - **Persian first.** An embedded monospaced font with Persian letters, Vazir Code, so the letters join at the width of the grid (done).
 - **Notifications.** OSC 9 and OSC 777 as macOS notifications (done), and a notification when a long command finishes in a tab that is not in front.
-- **Permissions that come back.** When a program in a tab cannot read a protected folder (`ls ~/Documents` gives "Operation not permitted"), Elabrava says so and asks macOS again, instead of failing without a word. A stable signing identity keeps a permission across updates.
+- **Permissions that come back.** When a program in a tab cannot read a protected folder (`ls ~/Documents` gives "Operation not permitted"), Elabrava asks macOS again, instead of failing without a word (done). A stable signing identity keeps a permission across updates.
 - **Agent friendly.** A local control socket and an MCP server, so an agent such as Claude can open a tab, type in it and read the screen.
 - **Fast and colourful.** A glyph cache and a Metal renderer, with a frame budget of 8.3 ms at 120 Hz.
 
@@ -29,6 +29,8 @@ build/Elabrava.app/Contents/MacOS/Elabrava --print-config > ~/.config/elabrava/c
 A key that is missing takes its default. A key with a value that is not valid also takes its default, and the app names it in an alert.
 
 The app carries its fonts and uses them for its own process only, so nothing needs to be installed. `font.family` is JetBrains Mono by default; an empty value, or a family that is not installed, is also JetBrains Mono. A character the family has no glyph for goes to Vazir Code (Persian and Arabic letters), then to Symbols Nerd Font Mono (the icons of shell prompts), then to macOS's own fallback.
+
+macOS asks once before a program in Elabrava reads Desktop, Documents or Downloads, and then remembers the answer. When the answer was "no" (or an update of the app made macOS forget a "yes"), a program says "Operation not permitted" and macOS does not ask again. Elabrava finds that text in the output, forgets its own answer for that folder with `tccutil reset`, and reads the folder, so the dialog comes back; run the command again after you allow it. A second "no" in the same launch gives one alert with a way to System Settings. **Elabrava › Ask for Folder Access Again** does the same at any time, and `folders.ask_again = false` turns it off.
 
 ## Agents
 

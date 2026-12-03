@@ -69,6 +69,12 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **`open -n` does not pass the caller's environment** to the app, so `MCPServer` passes `ELABRAVA_SOCKET` and the XDG folders with `--env` when it starts Elabrava.
 - **`wait` sees the typed command too**: wait for text that only the output has.
 
+## Folder access
+
+- **A program in a tab reads Desktop, Documents and Downloads with Elabrava's permission** (macOS makes the app the responsible process of its children), so the app's own read of a folder tells what the program gets.
+- **`DenialWatch`** (core) finds "Operation not permitted" (EPERM, which TCC gives; EACCES is a file mode and is left alone) in the output, also across two reads, once in ten seconds. **`FolderGuard`** (UI) then reads the three folders away from the main thread, runs `tccutil reset <service> <bundle id>` for each one it cannot read, and reads it again. That read waits until the person answers the dialog (seen in the `tccd` log on 2026-12-03). Each folder is asked again once per launch; the menu item clears that.
+- **Read its log** with `/usr/bin/log show --last 5m --info --predicate 'subsystem == "me.parham1995.elabrava"'`; without `--info` the info lines do not show.
+
 ## Toolchain traps
 
 - **No Xcode on this machine, only the command line tools.** The app targets macOS 26.
