@@ -95,7 +95,7 @@ Elabrava starts zsh with hooks of its own, and you change nothing in your own fi
 
 A program that reports its progress with OSC 9;4 (from ConEmu; systemd, winget and other tools write it) gets a thin bar along the top of its terminal and the percent in front of its tab's title, such as "42% make". The bar is in the accent colour, orange while the program pauses (⏸) and red after an error (⚠); with no percent a short piece goes back and forth (⋯), and it stays still with Reduce Motion. The Dock icon shows the same bar for the tab in front, or else for the tab that reported last. The progress goes when the program removes it, when the shell's command ends, and 15 seconds after the last report, as in Ghostty. `Elabrava ctl list` gives each tab's `progress` (its `state` and `percent`, or null).
 
-A program's bell (^G) flashes the terminal and plays the alert sound. When its tab is not in front, the Dock icon bounces once and the tab's title gets a 🔔 until you show the tab; `ctl list` gives it as `bell`. At most one bell in half a second acts. `[bell] visual`, `sound` and `attention` turn each part off; with Reduce Motion the flash is a frame that does not fade.
+A program's bell (^G) flashes the terminal and plays the alert sound. When its tab is not in front (the quick terminal with the keys counts as in front), the Dock icon bounces once and the tab's title gets a 🔔 until you show the tab; `ctl list` gives it as `bell`. At most one bell in half a second acts. `[bell] visual`, `sound` and `attention` turn each part off; with Reduce Motion the flash is a frame that does not fade.
 
 ## Scrolling and selection
 

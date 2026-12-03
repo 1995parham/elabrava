@@ -45,7 +45,7 @@ public struct BellWatch: Sendable, Equatable {
     public init() {}
 
     /// A ring at `now`; `inFront` when the tab is the one the person sees
-    /// (the app active, its window key). The mark and the bounce come once,
+    /// (`inFront(appActive:windowKey:miniaturized:takesKeysWithoutActivating:)`). The mark and the bounce come once,
     /// until the tab is shown; the flash only on a tab in front.
     public mutating func ring(at now: TimeInterval, inFront: Bool, options: BellOptions) -> Effects {
         if let lastRing, now - lastRing < Self.interval, now >= lastRing { return [] }
@@ -58,6 +58,16 @@ public struct BellWatch: Sendable, Equatable {
             effects.formUnion([.mark, .bounce])
         }
         return effects
+    }
+
+    /// Whether a terminal's window is the one the person sees: it has the
+    /// keys, is not in the Dock, and the app is active. A panel that takes the
+    /// keys without making the app active (the quick terminal) is in front
+    /// with the keys alone, since the app stays inactive while it is used.
+    public static func inFront(
+        appActive: Bool, windowKey: Bool, miniaturized: Bool, takesKeysWithoutActivating: Bool
+    ) -> Bool {
+        windowKey && !miniaturized && (appActive || takesKeysWithoutActivating)
     }
 
     /// The tab is shown: the mark goes. True when there was one.

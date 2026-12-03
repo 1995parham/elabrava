@@ -161,6 +161,17 @@ import Testing
         #expect(!step21.isEmpty)
     }
 
+    @Test func theQuickTerminalWithTheKeysIsInFrontThoughTheAppIsNot() {
+        // A window: in front only with the app active, the keys, and out of the Dock.
+        #expect(BellWatch.inFront(appActive: true, windowKey: true, miniaturized: false, takesKeysWithoutActivating: false))
+        #expect(!BellWatch.inFront(appActive: false, windowKey: true, miniaturized: false, takesKeysWithoutActivating: false))
+        #expect(!BellWatch.inFront(appActive: true, windowKey: false, miniaturized: false, takesKeysWithoutActivating: false))
+        #expect(!BellWatch.inFront(appActive: true, windowKey: true, miniaturized: true, takesKeysWithoutActivating: false))
+        // The quick terminal's panel takes the keys while another app stays active.
+        #expect(BellWatch.inFront(appActive: false, windowKey: true, miniaturized: false, takesKeysWithoutActivating: true))
+        #expect(!BellWatch.inFront(appActive: false, windowKey: false, miniaturized: false, takesKeysWithoutActivating: true))
+    }
+
     @Test func theConfigSetsTheBell() {
         #expect(Settings.standard.bell == BellOptions(visual: true, sound: true, attention: true))
         let settings = Settings(config: ConfigFile(text: "[bell]\nvisual = false\nsound = false\nattention = \"no\"\n"))

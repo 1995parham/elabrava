@@ -7,7 +7,12 @@ import ElabravaCore
 extension TerminalView {
     /// From the terminal's `onBell`.
     func rang() {
-        let inFront = window.map { NSApp.isActive && $0.isKeyWindow && !$0.isMiniaturized } ?? false
+        let inFront =
+            window.map {
+                BellWatch.inFront(
+                    appActive: NSApp.isActive, windowKey: $0.isKeyWindow, miniaturized: $0.isMiniaturized,
+                    takesKeysWithoutActivating: $0.styleMask.contains(.nonactivatingPanel))
+            } ?? false
         let effects = status.bell.ring(at: ProcessInfo.processInfo.systemUptime, inFront: inFront, options: settings.bell)
         if effects.contains(.sound) { NSSound.beep() }
         if effects.contains(.flash) { flash() }
