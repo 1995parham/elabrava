@@ -14,15 +14,17 @@ public final class TerminalView: NSView {
     /// A program printed that macOS refused it a folder (`[folders] ask_again`).
     var onDenial: (() -> Void)?
 
-    private let settings: Settings
+    let settings: Settings
     private let environment: [String: String]
     private let command: String?
     private let directory: String?
-    private let terminal: Terminal
-    private var pty: Pty?
+    let terminal: Terminal
+    var pty: Pty?
     private let fonts: TerminalFonts
-    private let cell: CGSize
+    let cell: CGSize
     private var denials = DenialWatch()
+    /// The wheel, the clicks and the drag (`TerminalView+Pointer`).
+    var pointer = PointerState()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -89,7 +91,7 @@ public final class TerminalView: NSView {
     }
 
     /// The window's content goes under its transparent title bar; the text starts below it.
-    private var titlebarHeight: CGFloat {
+    var titlebarHeight: CGFloat {
         guard let window else { return 0 }
         return window.frame.height - window.contentLayoutRect.height
     }
@@ -109,6 +111,7 @@ public final class TerminalView: NSView {
                 NSColor(background).setFill()
                 CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height).fill()
             }
+            if y < screen.selected.count, let columns = screen.selected[y] { fillSelection(columns, top: top, left: origin.x) }
             for run in Bidi.runs(row.map(\.text)) {
                 if run.rightToLeft {
                     // One line, so the letters join and the words read from
@@ -165,6 +168,7 @@ public final class TerminalView: NSView {
     public override func keyDown(with event: NSEvent) {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags.contains(.command) { return super.keyDown(with: event) }
+        if scrollKey(event) { return }
         if let special = Self.special[Int(event.keyCode)] {
             return send(special)
         }
@@ -181,8 +185,13 @@ public final class TerminalView: NSView {
         send(text.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r"))
     }
 
-    /// Text as typed: the program reads it as its input.
+    /// Text as typed: the program reads it as its input, and the viewport
+    /// goes back to the bottom, where the program writes.
     func send(_ text: String) {
+        if !terminal.isAtBottom {
+            terminal.scrollToBottom()
+            needsDisplay = true
+        }
         pty?.write(Data(text.utf8))
     }
 
