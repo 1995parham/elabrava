@@ -7,15 +7,19 @@ extension Terminal {
         let bytes = keys.encode(press, terminal: terminal, optionAsAlt: optionAsAlt)
         // The encoder follows fixterms and sends ⌃[, ⌃I and ⌃M as CSI u even
         // without the kitty protocol, which a shell does not read. Without
-        // the protocol they are ESC, Tab and Return, as in xterm.
-        if kittyFlags == 0, let legacy = Self.fixterms[bytes] { return legacy }
+        // the protocol they are ESC, Tab and Return, as in xterm. The key
+        // decides, not the text: a Persian input source gives "ج" for ⌃[.
+        if kittyFlags == 0, press.action != .release,
+            press.mods.intersection([.shift, .control, .option, .command]) == .control,
+            let legacy = Self.fixterms[press.keyCode], bytes.starts(with: [0x1b, 0x5b]), bytes.last == UInt8(ascii: "u")
+        {
+            return legacy
+        }
         return bytes
     }
 
-    private static let fixterms: [Data: Data] = [
-        Data("\u{1b}[91;5u".utf8): Data([0x1b]), Data("\u{1b}[105;5u".utf8): Data([0x09]),
-        Data("\u{1b}[109;5u".utf8): Data([0x0d]),
-    ]
+    /// The legacy bytes of ⌃[, ⌃I and ⌃M, by the macOS key code.
+    private static let fixterms: [UInt16: Data] = [0x21: Data([0x1b]), 0x22: Data([0x09]), 0x2E: Data([0x0d])]
 
     /// The kitty keyboard protocol's flags the program set (`CSI > n u`).
     var kittyFlags: UInt8 {

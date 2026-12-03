@@ -39,6 +39,23 @@ import Testing
                 == "\u{1b}[91;5u")
     }
 
+    @Test func controlBracketIAndMFollowTheKeyWithAPersianInputSource() {
+        // The Persian layout gives "ج", "ه" and "پ" on the keys of [, I and M.
+        #expect(encode(KeyPress(keyCode: 0x21, mods: .control, text: "ج", unshifted: "ج")) == "\u{1b}")
+        #expect(encode(KeyPress(keyCode: 0x22, mods: .control, text: "ه", unshifted: "ه")) == "\t")
+        #expect(encode(KeyPress(keyCode: 0x2E, mods: .control, text: "پ", unshifted: "پ")) == "\r")
+        // Caps Lock does not change them.
+        #expect(encode(KeyPress(keyCode: 0x22, mods: [.control, .capsLock], text: "ه", unshifted: "ه")) == "\t")
+        // With Shift or with the kitty protocol, the encoder's bytes stay.
+        #expect(encode(KeyPress(keyCode: 0x22, mods: [.control, .shift], text: "I", unshifted: "i")) != "\t")
+        #expect(
+            encode(KeyPress(keyCode: 0x2E, mods: .control, text: "پ", unshifted: "پ"), after: "\u{1b}[>1u") != "\r")
+        // modifyOtherKeys state 2 keeps its own form.
+        #expect(
+            encode(KeyPress(keyCode: 0x21, mods: .control, text: "[", unshifted: "["), after: "\u{1b}[>4;2m")
+                == "\u{1b}[27;5;91~")
+    }
+
     @Test func optionAsAltSendsEscape() {
         // Left Option as Alt: the app looks the key up without Option, so the text is "b".
         let left = KeyPress(keyCode: b, mods: .option, text: "b", unshifted: "b")
