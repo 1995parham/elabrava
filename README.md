@@ -1,3 +1,5 @@
+<p align="center"><img src="Support/Logo/mark.svg" width="160" alt="The Elabrava logo: a prompt and a cursor that rises like the sun out of the sea"></p>
+
 # Elabrava
 
 **Elabrava** is a terminal for macOS that shows Persian and other right-to-left text correctly. Its name joins *Ela*, from Elaheh, with *brava*, from the Costa Brava: in Spanish and Catalan, *brava* means wild and brave.
