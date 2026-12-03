@@ -32,6 +32,7 @@ Sources/Elabrava/      main.swift only
 Tests/ElabravaCoreTests/  swift-testing
 Tests/ElabravaUITests/    swift-testing: the fonts, through Bundle.module
 Support/               Info.plist, the pinned Ghostty commit, AppIcon.icns (made by `just icon`)
+Support/shell-integration/zsh/  the zsh integration; `just app` copies it to Contents/Resources/shell-integration
 Support/Logo/          the logo (elabrava.svg, the source of the app icon), the flat mark for the README, the concepts
 scripts/vt.sh          builds libghostty-vt and packs it as an xcframework
 scripts/zig.sh         CI only: Zig from ziglang.org, checked by a pinned SHA-256
@@ -99,6 +100,13 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **`open -n` does not pass the caller's environment** to the app, so `MCPServer` passes `ELABRAVA_SOCKET` and the XDG folders with `--env` when it starts Elabrava.
 - **`wait` sees the typed command too**: wait for text that only the output has.
 
+## Shell integration
+
+- **zsh gets the app's folder as its ZDOTDIR** (`ShellIntegration.environment`, core), and the person's own ZDOTDIR waits in `ELABRAVA_ZSH_ZDOTDIR`. The integration's `.zshenv` puts it back (or unsets ZDOTDIR) before anything else, so zsh then reads the person's `.zprofile`, `.zshrc` and `.zlogin` itself; the folder needs no copies of them. It is put back in `.zshenv`, not later, because `/etc/zshrc` reads `$ZDOTDIR` for HISTFILE. The hooks go in at the first prompt (`_elabrava_deferred_start`), after the person's theme, and the OSC 133 marks go into PS1 so that a redraw writes them again.
+- **libghostty-vt parses OSC 133 and OSC 7 itself:** `GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT` gives each step (C with the decoded `cmdline_url`, D with the exit status), `GHOSTTY_TERMINAL_DATA_PWD` the folder as sent (`file://host/path`, which `ShellIntegration.folder(fromReport:)` decodes; it drops a host that is not empty, `localhost` or `gethostname`, as Ghostty does, so the integration sends `$HOST` whole and percent-encoded), and `GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT` moves the viewport by prompts (`Terminal+Shell.swift`). The core parses nothing of its own.
+- **`CommandWatch`** (core) times a command from C to D on `systemUptime` and writes the notification's text; `ElabravaApp+ShellIntegration.swift` decides whether the tab is in front (the app active, the window not minimized, the tab the selected one of its group) and logs "a command ended behind" in the category `shell` before it calls the `Notifier`.
+- **`ZshIntegrationTests`** run `/bin/zsh` on a pseudo terminal with a synthetic home folder, with and without a ZDOTDIR, and check that the person's four files run in order and that the hooks report.
+
 ## Scrolling and selection
 
 - **The control socket reads `Terminal.activeScreen()`,** not the viewport: the library keeps a scrolled viewport where it is while output arrives, so `screen` and `wait` would see old rows. It scrolls to the bottom, renders and puts the viewport back by its scrollbar row.
@@ -140,7 +148,8 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 ## Not proven yet
 
-- Desktop notifications in the built app (the tests prove only that OSC 9 and OSC 777 reach `onNotification`).
+- Desktop notifications in the built app (the tests prove only that OSC 9 and OSC 777 reach `onNotification`). A real run on 2026-12-03 showed that a `sleep 12` in a tab that was not selected reaches `Notifier.show` (the log says "a command ended behind after 12.0 s" and "a program asks for a notification"), and macOS refused it with "Notifications are not allowed for this application".
+- ⌘T in the folder of the tab in front, and ⌘↑ and ⌘↓ with real keys: `TerminalViewShellTests` sends made `NSEvent`s for the arrows, and a real run showed the folder in `ctl list`, which is what ⌘T reads.
 - The macOS permission prompts that the usage descriptions in `Info.plist` allow.
 - The find bar's keys in the built app (⌘F, typing, Return, ⇧⌘G, Escape): `TerminalViewFindTests` calls the bar's methods, and sends made events for a click on the bar. A real run (2026-12-03) opened the bar through the control socket's `search` with `show` and showed the highlights of many matches, of a Persian word on its letters, of a match across a wrapped row, and the view scrolled to a match in the history. A second run (2026-12-03) dropped 8,834 rows of a full history while the bar was open, and the current match stayed highlighted on its text.
 - The block cursor in the built app: it is drawn only in the key window, and agents must not bring the window to the front, so `TerminalViewCursorTests` draws it into a bitmap with `drawsCursor` set.

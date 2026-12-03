@@ -238,7 +238,8 @@ public struct MCPServer {
             ], required: ["tab"]),
         Tool(
             name: "elabrava_list", method: "list",
-            description: "List the open tabs: id, title, columns, rows and the pid of the shell.",
+            description:
+                "List the open tabs: id, title, columns, rows, the pid of the shell and its folder (null until the shell reports one).",
             properties: [:], required: []),
         Tool(
             name: "elabrava_search", method: "search",

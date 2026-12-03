@@ -38,6 +38,10 @@ public final class TerminalView: NSView {
     var pointer = PointerState()
     /// The link under the pointer while ⌘ is held (`TerminalView+Links`).
     var links = LinkState()
+    /// The command the shell runs, from its reports (`TerminalView+ShellIntegration`).
+    var commands = CommandWatch()
+    /// A command the shell reported ended.
+    var onCommandFinished: ((CommandWatch.Finished) -> Void)?
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -54,6 +58,7 @@ public final class TerminalView: NSView {
         terminal.onTitle = { [weak self] in self?.onTitle?($0) }
         terminal.onNotification = { [weak self] in self?.onNotification?($0, $1) }
         terminal.onBell = { NSSound.beep() }
+        connectShell()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`). The visible rect follows the frame.
         addTrackingArea(
