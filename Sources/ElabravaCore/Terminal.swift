@@ -46,7 +46,8 @@ public final class Terminal {
     public private(set) var columns: Int
     public private(set) var rowCount: Int
 
-    private let terminal: GhosttyTerminal
+    let terminal: GhosttyTerminal
+    let keys = KeyEncoder()
     private let render: GhosttyRenderState
     private var rowIterator: GhosttyRenderStateRowIterator?
     private var cells: GhosttyRenderStateRowCells?
