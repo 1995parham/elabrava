@@ -182,7 +182,11 @@ import Testing
         // The person's ZDOTDIR is back, the integration's variable is gone,
         // and the person's prompt shows.
         pty.write(Data("cd /tmp; print -r -- \"z=${ZDOTDIR-unset} e=${ELABRAVA_ZSH_ZDOTDIR-gone}\"; false\r".utf8))
-        try await wait { steps().contains(.commandEnd(exitCode: 1)) }
+        // D comes from precmd and the next A from PS1, which zle draws after
+        // it, maybe in a later read: wait for both.
+        try await wait {
+            steps().contains(.commandEnd(exitCode: 1)) && steps().filter { $0 == .promptStart }.count >= 2
+        }
         #expect(terminal.folder == "/tmp")
         #expect(terminal.screen().lines.contains("z=\(own) e=gone"))
         #expect(terminal.screen().lines.contains { $0.hasPrefix("mine% ") })
