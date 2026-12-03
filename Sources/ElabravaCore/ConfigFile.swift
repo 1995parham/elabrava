@@ -237,8 +237,11 @@ public struct ConfigFile: Sendable, Equatable {
         # default, and the app says which keys it did not take.
 
         [font]
-        # A font family; empty is the system's monospaced font (SF Mono).
-        family = ""
+        # A font family. Empty, or a family that is not installed, is
+        # JetBrains Mono, which the app carries. Persian and Arabic letters
+        # come from Vazir Code and the icons of prompts from Symbols Nerd
+        # Font Mono, which the app also carries.
+        family = "JetBrains Mono"
         # The size of the text, in points.
         size = 14.0
 

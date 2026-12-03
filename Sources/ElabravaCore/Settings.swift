@@ -80,7 +80,7 @@ public struct Settings: Sendable, Equatable {
     /// The values a missing or broken key falls back to; the template says
     /// the same, and a test holds the two together.
     static let defaults = Settings(
-        fontFamily: "", fontSize: 14, padding: 12, desktopNotifications: true,
+        fontFamily: Typeface.defaultFamily, fontSize: 14, padding: 12, desktopNotifications: true,
         background: RGB(hex: "#0b1a24")!, foreground: RGB(hex: "#e8e1d3")!, cursor: RGB(hex: "#f2a65a")!,
         palette: [
             "#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5",
