@@ -30,6 +30,8 @@ public struct Settings: Sendable, Equatable {
     public var agentSocket: Bool
     /// Ask macOS again for a folder it says no to (`[folders] ask_again`).
     public var askAgain: Bool
+    /// Which Option key types as Alt (`[keyboard] option_as_alt`).
+    public var optionAsAlt: OptionAsAlt
     public var background: RGB
     public var foreground: RGB
     public var cursor: RGB
@@ -60,6 +62,8 @@ public struct Settings: Sendable, Equatable {
         desktopNotifications = take("notifications.desktop", config.bool, else: fallback.desktopNotifications)
         agentSocket = take("agent.socket", config.bool, else: fallback.agentSocket)
         askAgain = take("folders.ask_again", config.bool, else: fallback.askAgain)
+        optionAsAlt = take(
+            "keyboard.option_as_alt", { config.string($0).flatMap(OptionAsAlt.init(rawValue:)) }, else: fallback.optionAsAlt)
         background = color("theme.background", else: fallback.background)
         foreground = color("theme.foreground", else: fallback.foreground)
         cursor = color("theme.cursor", else: fallback.cursor)
@@ -70,7 +74,7 @@ public struct Settings: Sendable, Equatable {
 
     private init(
         fontFamily: String, fontSize: Double, padding: Int, desktopNotifications: Bool, agentSocket: Bool,
-        askAgain: Bool, background: RGB, foreground: RGB, cursor: RGB, palette: [RGB]
+        askAgain: Bool, optionAsAlt: OptionAsAlt, background: RGB, foreground: RGB, cursor: RGB, palette: [RGB]
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -79,6 +83,7 @@ public struct Settings: Sendable, Equatable {
         self.desktopNotifications = desktopNotifications
         self.agentSocket = agentSocket
         self.askAgain = askAgain
+        self.optionAsAlt = optionAsAlt
         self.background = background
         self.foreground = foreground
         self.cursor = cursor
@@ -89,7 +94,8 @@ public struct Settings: Sendable, Equatable {
     /// the same, and a test holds the two together.
     static let defaults = Settings(
         fontFamily: Typeface.defaultFamily, fontSize: 14, padding: 12, desktopNotifications: true, agentSocket: true,
-        askAgain: true, background: RGB(hex: "#0b1a24")!, foreground: RGB(hex: "#e8e1d3")!, cursor: RGB(hex: "#f2a65a")!,
+        askAgain: true, optionAsAlt: .left, background: RGB(hex: "#0b1a24")!, foreground: RGB(hex: "#e8e1d3")!,
+        cursor: RGB(hex: "#f2a65a")!,
         palette: [
             "#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5",
             "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee",

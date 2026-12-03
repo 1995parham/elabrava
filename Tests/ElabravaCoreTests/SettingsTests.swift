@@ -32,6 +32,7 @@ import Testing
         #expect(settings.padding == 4)
         #expect(!Settings(config: ConfigFile(text: "[agent]\nsocket = false\n")).agentSocket)
         #expect(!Settings(config: ConfigFile(text: "[folders]\nask_again = false\n")).askAgain)
+        #expect(Settings(config: ConfigFile(text: "[keyboard]\noption_as_alt = \"both\"\n")).optionAsAlt == .both)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))
         #expect(settings.refused.isEmpty)
     }
@@ -48,6 +49,8 @@ import Testing
                 desktop = "yes"
                 [agent]
                 socket = 1
+                [keyboard]
+                option_as_alt = "meta"
                 """)
         let settings = Settings(config: config)
         #expect(settings.fontSize == Settings.defaults.fontSize)
@@ -56,7 +59,11 @@ import Testing
         #expect(settings.desktopNotifications)
         #expect(settings.agentSocket)
         #expect(
-            settings.refused == ["font.size", "notifications.desktop", "agent.socket", "theme.cursor", "theme.palette"])
+            settings.refused == [
+                "font.size", "notifications.desktop", "agent.socket", "keyboard.option_as_alt", "theme.cursor",
+                "theme.palette",
+            ])
+        #expect(settings.optionAsAlt == .left)
     }
 
     @Test func theShellComesFromTheEnvironment() {
