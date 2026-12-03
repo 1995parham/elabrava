@@ -227,7 +227,7 @@ public struct MCPServer {
         Tool(
             name: "elabrava_wait", method: "wait",
             description:
-                "Wait until a tab's screen shows a text or matches a regex (lines joined with newlines; ^ and $ match at each line), then read the screen. Fails with timeout when it does not.",
+                "Wait until a tab's screen shows a text or matches a regex (lines joined with newlines; ^ and $ match at each line), then read the screen. Fails with timeout when it does not. The screen also shows the command you typed, so wait for text that only the output has (after `echo hola-$((6*7))`, wait for `hola-42`).",
             properties: [
                 "tab": tab, "text": ["type": "string", "description": "Text to wait for."],
                 "regex": ["type": "string", "description": "A regular expression to wait for, instead of text."],
