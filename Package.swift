@@ -51,5 +51,10 @@ let package = Package(
             dependencies: ["ElabravaCore"],
             swiftSettings: testSettings
         ),
+        .testTarget(
+            name: "ElabravaUITests",
+            dependencies: ["ElabravaUI"],
+            swiftSettings: testSettings
+        ),
     ]
 )
