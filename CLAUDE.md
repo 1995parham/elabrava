@@ -25,9 +25,11 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
 Sources/ElabravaCore/  no AppKit: the config file, the settings, the Terminal over libghostty-vt, the Pty, the right-to-left runs
-Sources/ElabravaUI/    AppKit: the app delegate, the window, the terminal view, the notifier
+Sources/ElabravaUI/    AppKit: the app delegate, the window, the terminal view, the fonts, the notifier
+Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
 Tests/ElabravaCoreTests/  swift-testing
+Tests/ElabravaUITests/    swift-testing: the fonts, through Bundle.module
 Support/               Info.plist, the pinned Ghostty commit
 scripts/vt.sh          builds libghostty-vt and packs it as an xcframework
 docs/specs/            the rules shared with the Linux app
@@ -48,6 +50,16 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 ## Right-to-left text
 
 `Bidi.runs` splits a row into left-to-right runs, drawn one grapheme per cell, and right-to-left runs, drawn as one line so that Persian letters join. A right-to-left run keeps its columns; the line is drawn right-aligned to the run's last column. Persian digits are neutral, so a number inside Persian text stays in the Persian run. The program's grid never changes: only the drawing does.
+
+## Fonts
+
+`Typeface` (core) holds the choice as data: the default family, the cascade, the files. `TerminalFonts` (UI) registers the files with `CTFontManagerRegisterFontURLs` in the `.process` scope at launch and makes the four faces, each with a `kCTFontCascadeListAttribute` of Vazir Code, Symbols Nerd Font Mono, then `CTFontCopyDefaultCascadeListForLanguages`. The cell size comes from the main family only.
+
+- **`Bundle.module` looks in `Bundle.main.resourceURL`,** so `just app` copies `Elabrava_ElabravaUI.bundle` into `Contents/Resources`. The accessor that SwiftPM's current build system writes has no fallback to the build folder: without the bundle the app stops with `fatalError`. Inside the bundle the fonts are in `Contents/Resources/Fonts` with the command line tools and in `Fonts` with Xcode, so look them up with `url(forResource:withExtension:subdirectory:)`, never by a path.
+- **The Persian family is named `Vazir Code WOL`** (the file without Latin glyphs), not `Vazir Code`.
+- **Vazir Code is 0.5 em wide and JetBrains Mono 0.6 em,** so Vazir Code gets a `kCTFontMatrixAttribute` in the cascade that makes a letter one cell wide. A `kCTFontSizeAttribute` in a cascade descriptor is ignored; the matrix is not.
+- **Vazir Code has no bold or italic face,** so bold and italic Persian look like regular Persian.
+- **Symbols Nerd Font Mono is 1 em wide** (about 1.5 cells), so an icon covers part of the next cell; prompts put a space after an icon.
 
 ## Toolchain traps
 

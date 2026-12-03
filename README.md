@@ -11,7 +11,7 @@ Version 0.1.0 is a first working window: one shell, the Costa Brava colours, a c
 ## The plan
 
 - **Tabs only.** Elabrava is for use with tmux, so it has tabs and no splits.
-- **Persian first.** An embedded monospaced font with Persian letters (for example Vazir Code, OFL), so the letters join at the width of the grid.
+- **Persian first.** An embedded monospaced font with Persian letters, Vazir Code, so the letters join at the width of the grid (done).
 - **Notifications.** OSC 9 and OSC 777 as macOS notifications (done), and a notification when a long command finishes in a tab that is not in front.
 - **Permissions that come back.** When a program in a tab cannot read a protected folder (`ls ~/Documents` gives "Operation not permitted"), Elabrava says so and asks macOS again, instead of failing without a word. A stable signing identity keeps a permission across updates.
 - **Agent friendly.** A local control socket and an MCP server, so an agent such as Claude can open a tab, type in it and read the screen.
@@ -28,6 +28,8 @@ build/Elabrava.app/Contents/MacOS/Elabrava --print-config > ~/.config/elabrava/c
 
 A key that is missing takes its default. A key with a value that is not valid also takes its default, and the app names it in an alert.
 
+The app carries its fonts and uses them for its own process only, so nothing needs to be installed. `font.family` is JetBrains Mono by default; an empty value, or a family that is not installed, is also JetBrains Mono. A character the family has no glyph for goes to Vazir Code (Persian and Arabic letters), then to Symbols Nerd Font Mono (the icons of shell prompts), then to macOS's own fallback.
+
 ## Building
 
 You need the Xcode command line tools, [just](https://github.com/casey/just) and Zig 0.17 (`brew install just zig`).
@@ -40,4 +42,4 @@ just try    # start a second copy with a test config in build/try
 
 ## License
 
-GPL-3.0. libghostty-vt is MIT.
+GPL-3.0. libghostty-vt is MIT. The fonts in [`Sources/ElabravaUI/Fonts`](Sources/ElabravaUI/Fonts/README.md) keep their own licenses: [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) is OFL-1.1, [Vazir Code](https://github.com/rastikerdar/vazir-code-font) is under the Bitstream Vera license with its changes in the public domain, and [Symbols Nerd Font](https://github.com/ryanoasis/nerd-fonts) is MIT.
