@@ -105,6 +105,14 @@ import Testing
         )
         #expect(Links.target("file://LOCALHOST/tmp") == .reveal(URL(filePath: "/tmp")))
         #expect(Links.target("file://server.example/share/x") == nil)
+        // GNU ls --hyperlink names this Mac's own host.
+        let here: Set<String> = ["localhost", "mac.local", "mac"]
+        #expect(Links.target("file://Mac.local/tmp/a", localHosts: here) == .reveal(URL(filePath: "/tmp/a")))
+        #expect(Links.target("file://mac/tmp/a", localHosts: here) == .reveal(URL(filePath: "/tmp/a")))
+        #expect(Links.target("file://other.local/tmp/a", localHosts: here) == nil)
+        #expect(Links.localHosts.contains("localhost"))
+        let name = try! #require(Links.localHosts.first { $0 != "localhost" })
+        #expect(Links.target("file://\(name)/tmp") == .reveal(URL(filePath: "/tmp")))
         #expect(Links.target("https://") == nil)
         #expect(Links.target("mailto:") == nil)
         for refused in ["ssh://host", "javascript:alert(1)", "x-man-page://ls", "vscode://file/x", "smb://server/x", "tel:123"] {

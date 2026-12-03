@@ -105,11 +105,27 @@ public enum Links {
         return links
     }
 
+    /// The host names of a `file://` link on this Mac: `localhost` and the
+    /// Mac's own name (`gethostname`), whole and without its domain, as GNU
+    /// `ls --hyperlink` writes it. Lowercased.
+    public static let localHosts: Set<String> = {
+        var hosts: Set<String> = ["localhost"]
+        var name = [CChar](repeating: 0, count: Int(MAXHOSTNAMELEN) + 1)
+        if gethostname(&name, name.count - 1) == 0 {
+            let host = String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self).lowercased()
+            if !host.isEmpty {
+                hosts.insert(host)
+                hosts.insert(String(host.prefix { $0 != "." }))
+            }
+        }
+        return hosts
+    }()
+
     /// What a click on a link with this target does; nil when it does
     /// nothing. Only http, https and mailto open, and a file on this Mac
-    /// (no host, or `localhost`) shows in the Finder: nothing runs, and no
-    /// other scheme opens.
-    public static func target(_ url: String) -> Target? {
+    /// (no host, or one of `localHosts`) shows in the Finder: nothing runs,
+    /// and no other scheme opens.
+    public static func target(_ url: String, localHosts: Set<String> = localHosts) -> Target? {
         guard let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased() else { return nil }
         switch scheme {
         case "http", "https":
@@ -119,7 +135,7 @@ public enum Links {
             return parsed.absoluteString.count > "mailto:".count ? .open(parsed) : nil
         case "file":
             let host = parsed.host() ?? ""
-            guard host.isEmpty || host.lowercased() == "localhost" else { return nil }
+            guard host.isEmpty || localHosts.contains(host.lowercased()) else { return nil }
             let path = parsed.path(percentEncoded: false)
             guard path.hasPrefix("/") else { return nil }
             return .reveal(URL(filePath: path))
