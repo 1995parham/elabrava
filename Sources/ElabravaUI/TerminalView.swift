@@ -46,6 +46,8 @@ public final class TerminalView: NSView {
     var commands = CommandWatch()
     /// A command the shell reported ended.
     var onCommandFinished: ((CommandWatch.Finished) -> Void)?
+    /// The program's progress and the bell (`TerminalView+Progress`, `+Bell`).
+    var status = TabStatus()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -60,10 +62,11 @@ public final class TerminalView: NSView {
         terminal = Terminal(columns: 80, rows: 24, settings: settings)
         super.init(frame: .zero)
         terminal.onReply = { [weak self] in self?.pty?.write($0) }
-        terminal.onTitle = { [weak self] in self?.onTitle?($0) }
+        terminal.onTitle = { [weak self] _ in self?.showTitle() }
         terminal.onNotification = { [weak self] in self?.onNotification?($0, $1) }
-        terminal.onBell = { NSSound.beep() }
+        terminal.onBell = { [weak self] in self?.rang() }
         connectShell()
+        connectProgress()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`). The visible rect follows the frame.
         addTrackingArea(
@@ -110,6 +113,7 @@ public final class TerminalView: NSView {
         terminal.resize(columns: columns, rows: rows, cellWidth: Int(cell.width), cellHeight: Int(cell.height))
         pty?.resize(columns: columns, rows: rows, width: columns * Int(cell.width), height: rows * Int(cell.height))
         placeFindBar()
+        placeProgress()
         findBar?.terminalChanged()
         needsDisplay = true
     }

@@ -25,8 +25,8 @@ just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
 
 ```text
 Sources/CPty/          C: forkpty and exec of the shell (Swift cannot promise async-signal safety after fork)
-Sources/ElabravaCore/  no AppKit: the config file, the settings, the themes, the config's reload and watch, the Terminal over libghostty-vt (its scrolling, selection, search and links in Terminal+*.swift), the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes, the hotkey parser and the quick terminal's frames
-Sources/ElabravaUI/    AppKit: the app delegate, the live config (LiveConfig), the terminal window (a native tab), the terminal view, the find bar, the link hover, the fonts, the notifier, the quick terminal's panel and its Carbon hotkey
+Sources/ElabravaCore/  no AppKit: the config file, the settings, the themes, the config's reload and watch, the Terminal over libghostty-vt (its scrolling, selection, search, links and progress reports in Terminal+*.swift), the progress and the bell's rules, the tabs' order, the Pty, the right-to-left runs, the box drawing and text line shapes, the hotkey parser and the quick terminal's frames
+Sources/ElabravaUI/    AppKit: the app delegate, the live config (LiveConfig), the terminal window (a native tab), the terminal view, the find bar, the link hover, the fonts, the notifier, the quick terminal's panel and its Carbon hotkey, the progress strip, the bell's flash and the Dock's progress
 Sources/ElabravaUI/Fonts/  the fonts the app carries, their licenses, and a README with each version and source
 Sources/Elabrava/      main.swift only
 Tests/ElabravaCoreTests/  swift-testing
@@ -47,7 +47,7 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 
 - **It is pinned to one Ghostty commit** in `Support/ghostty.commit`. It parses every byte a program writes, so an update is something to read first: read Ghostty's changes to `include/ghostty/vt/` and run the tests.
 - **Zig's own xcframework step runs `xcodebuild`,** which the command line tools do not have. `scripts/vt.sh` builds the static library with `zig build -Demit-lib-vt` and writes the xcframework's `Info.plist` and `module.modulemap` itself. It is arm64 only.
-- **The library is not thread safe.** Use a `Terminal` from the main thread only. Its callbacks (`onReply`, `onTitle`, `onNotification`, `onBell`) run inside `write`.
+- **The library is not thread safe.** Use a `Terminal` from the main thread only. Its callbacks (`onReply`, `onTitle`, `onNotification`, `onBell`, `onProgress`) run inside `write`.
 - **A sized struct needs its `size` set** before a `get` (`GhosttyRenderStateColors`, `GhosttyRenderStateCursor`). `GhosttyStyle` has no `size` field.
 - **The `GHOSTTY_STYLE_FLAG_*` macros do not reach Swift** (they are casts). `StyleFlag` in `Terminal.swift` names the bits of `style.h` (bold, italic, faint, blink, inverse, invisible, strikethrough, overline, then the underline style in bits 8 to 10); keep it equal to the header when the pin moves.
 - **The cell colours come as set, not swapped:** `FG_COLOR` and `BG_COLOR` ignore inverse, so `Cell.colors(on:)` swaps them, and a palette underline colour is looked up in `GhosttyRenderStateColors.palette`.
@@ -126,6 +126,13 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **`CommandWatch`** (core) times a command from C to D on `systemUptime` and writes the notification's text; `ElabravaApp+ShellIntegration.swift` decides whether the tab is in front (the app active, the window not minimized, the tab the selected one of its group) and logs "a command ended behind" in the category `shell` before it calls the `Notifier`.
 - **`ZshIntegrationTests`** run `/bin/zsh` on a pseudo terminal with a synthetic home folder, with and without a ZDOTDIR, and check that the person's four files run in order and that the hooks report.
 
+## Progress and the bell
+
+- **libghostty-vt parses OSC 9;4** and calls `GHOSTTY_TERMINAL_OPT_PROGRESS_REPORT` (`Terminal+Progress.swift`) with the state and a percent it clamps to 0...100, or -1 when none came; a full reset (RIS) calls it with a remove. Each report replaces the last, as in Ghostty: error and pause with no percent fill the bar, set with none is empty (`ProgressReport.fraction`). An OSC 9;4 does not reach `onNotification`.
+- **`ProgressWatch`** (core) keeps a tab's report and clears it on a remove, on OSC 133 D (`progressEnded`, from `TerminalView+ShellIntegration`) and 15 seconds after the last report, which a repeated report moves; `TerminalView+Progress.swift` runs the timer. `ProgressWatch.dock` picks the Dock's report: the front tab's, else the one reported last. `DockProgress` (UI) draws the app icon with a bar into `NSDockTile.contentView`, and looks again when a tab reports, a window becomes key or one closes.
+- **The tab shows its state in its title** (`Tabs.title(_:progress:bell:)`: the bell's mark, the badge, the program's title), because a native tab has no room for a bar, and in a `ProgressStrip` along the top of the view under the title bar. The strip is drawn in `draw(_:)`, not with layers, so the snapshot shows it; an indeterminate piece moves on a 30 Hz timer only while the view is in a window and Reduce Motion is off.
+- **`BellWatch`** (core) acts on at most one ring in half a second. In front (the app active and the window key) it flashes (`BellFlash`, a wash that fades; a frame with Reduce Motion); behind it marks the title and bounces the Dock once, until the window becomes key (`tabShown`). The sound plays in both cases, as before.
+
 ## Scrolling and selection
 
 - **The control socket reads `Terminal.activeScreen()`,** not the viewport: the library keeps a scrolled viewport where it is while output arrives, so `screen` and `wait` would see old rows. It scrolls to the bottom, renders and puts the viewport back by its scrollbar row.
@@ -176,4 +183,5 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - ⌘ over a link and ⌘-click with real events, the pointing hand and the tooltip: `TerminalViewLinksTests` sends made `NSEvent`s to the view and records the opener; a real run checks only the socket's `links` and the drawing.
 - The theme following a change of the macOS appearance while the app runs: the tests call `appearance(systemIsDark:)` and `TerminalView.apply`, and a real run switched light and dark through `[theme] mode` in the file, but agents must not change the person's appearance.
 - The quick terminal in the built app: the hotkey, the slide on a real screen, the panel on another Space and over a full-screen app, `hide_on_blur` (and that FolderGuard's alert sheet keeps the panel up), and the menu keys (⌘C, ⌘V) in a panel that does not activate the app. The tests cover the parser, the frames, the panel's properties and the off state; a real run checked only `ctl quick action=status` with `enabled = false`.
+- The Dock icon's progress bar and the bell's Dock bounce, flash and sound in the built app: the snapshot does not show the Dock, and a test copy that stays behind never has a key window. A real run (2026-12-03) showed the strip, the percent and the error mark in the tab titles, the moving indeterminate piece, the 🔔 on a tab behind, `ctl list` with both, and the progress cleared 15 seconds after the last report and at the end of the command. `TerminalViewProgressTests` draw the flash into a bitmap.
 - Input methods that compose more than one character (Japanese, Chinese, Korean) in the window; dead keys are tried (Option-E then E gives é), and the encoder's modes are tried with `cat -v` and vim.
