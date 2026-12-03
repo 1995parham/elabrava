@@ -59,16 +59,25 @@ import Testing
         var answers: [Data] = []
         var decide: ((Bool) -> Void)?
         view.clipboard.output = { answers.append($0) }
-        view.clipboard.ask = { _, answer in decide = answer }
+        var questions = 0
+        view.clipboard.ask = { _, answer in
+            questions += 1
+            decide = answer
+        }
         view.terminal.write("\u{1b}]52;c;?\u{07}")
         #expect(answers.isEmpty)
-        // A second read while the question is up gets the empty answer.
+        // A second and a third read while the question is up get the empty
+        // answer, and no second question.
         view.terminal.write("\u{1b}]52;c;?\u{1b}\\")
         #expect(answers == [Data("\u{1b}]52;c;\u{1b}\\".utf8)])
+        view.terminal.write("\u{1b}]52;c;?\u{07}")
+        #expect(answers.count == 2)
+        #expect(questions == 1)
         decide?(true)
         #expect(answers.last == Data("\u{1b}]52;c;aGk=\u{07}".utf8))
         // Next time the person says no: the empty answer.
         view.terminal.write("\u{1b}]52;c;?\u{07}")
+        #expect(questions == 2)
         decide?(false)
         #expect(answers.last == Data("\u{1b}]52;c;\u{07}".utf8))
     }

@@ -28,7 +28,7 @@ A read is `ESC ] 52 ; <letter> ; ? BEL` (or ST). The answer is `ESC ] 52 ; <lett
 
 - `deny`: the empty answer at once.
 - `allow`: the text at once; the empty answer when the clipboard has no text or more than 1 MiB.
-- `ask`: no answer until the person decides, in a prompt that names the tab and does not block the app or the other tabs. Allow sends the text, Don't Allow the empty answer. A second read while the prompt is up gets the empty answer at once.
+- `ask`: no answer until the person decides, in a prompt that names the tab and does not block the app or the other tabs. Allow sends the text, Don't Allow the empty answer. Every other read while the prompt is up gets the empty answer at once, and the prompt stays up until the person answers it: one prompt at a time.
 - A read of the selection or the primary selection gets the empty answer.
 
 ## How each app does it
@@ -41,7 +41,7 @@ A read is `ESC ] 52 ; <letter> ; ? BEL` (or ST). The answer is `ESC ] 52 ; <lett
 1. `ESC ] 52 ; c ; aG9sYSDYs9mE2KfZhQ== BEL` puts `hola سلام` on the clipboard; `ESC ] 52 ; ; dG11eA== BEL` puts `tmux`; `ESC ] 52 ; c ; ESC \` empties it; `ESC ] 52 ; p ; eA== BEL` changes nothing.
 2. With `write = "deny"`, no write changes the clipboard. A write of 1,048,576 bytes of `a` is taken; one of 1,048,577 is not. Bytes `ff fe` are not taken.
 3. With `read = "allow"` and `hi` on the clipboard, `ESC ] 52 ; c ; ? BEL` is answered `ESC ] 52 ; c ; aGk= BEL`. With `read = "deny"`, `ESC ] 52 ; c ; ? ESC \` is answered `ESC ] 52 ; c ; ESC \`.
-4. With `read = "ask"`, nothing is answered until the person decides; then `aGk=` for allow, the empty answer for don't allow. A second read while the prompt is up gets the empty answer at once.
+4. With `read = "ask"`, nothing is answered until the person decides; then `aGk=` for allow, the empty answer for don't allow. A second and a third read while the prompt is up each get the empty answer at once, and no second prompt opens.
 5. With `copy_on_select = true`, a drag over `hola` copies `hola` when the button goes up, and the notice (with `notice = true`) says "Copied 4 characters"; with `false`, the clipboard does not change.
 6. `write = "ask"` and `read = "maybe"` are refused and take their defaults.
 

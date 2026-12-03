@@ -55,19 +55,24 @@ extension TerminalView {
     /// program gets the text only after the person allows it. The sheet
     /// does not hold the app or the other tabs; one question at a time.
     private func askToRead(_ request: Clipboard.ReadRequest) {
-        let answer = { [weak self] (allowed: Bool) in
+        let reply = { [weak self] (allowed: Bool) in
             guard let self else { return }
-            clipboard.asking = false
             let text = allowed ? Clipboard.readable(clipboard.pasteboard.string(forType: .string)) : nil
             let data = request.answer(text)
             if let output = clipboard.output { output(data) } else { pty?.write(data) }
         }
-        guard !clipboard.asking else { return answer(false) }
+        // Only the answer to the question on screen ends it; a read refused
+        // while it is up leaves the question up.
+        let answer = { [weak self] (allowed: Bool) in
+            self?.clipboard.asking = false
+            reply(allowed)
+        }
+        guard !clipboard.asking else { return reply(false) }
         if let ask = clipboard.ask {
             clipboard.asking = true
             return ask(request, answer)
         }
-        guard let window else { return answer(false) }
+        guard let window else { return reply(false) }
         clipboard.asking = true
         let alert = NSAlert()
         alert.messageText = "A program asks to read the clipboard"
