@@ -46,6 +46,15 @@ extension Terminal {
         ghostty_terminal_scroll_viewport(terminal, behavior)
     }
 
+    /// Shift-Page Up and Shift-Page Down: the viewport moves `pages`
+    /// screens. False on the alternate screen, which has no history, so the
+    /// key goes to the program as Page Up or Page Down.
+    public func scrollPage(_ pages: Int) -> Bool {
+        guard !isAlternateScreen else { return false }
+        scroll(pages: pages)
+        return true
+    }
+
     /// The bottom of the screen, where the program writes, even when the
     /// viewport shows the history: an agent reads this through the control
     /// socket while the person reads the history. The viewport stays where

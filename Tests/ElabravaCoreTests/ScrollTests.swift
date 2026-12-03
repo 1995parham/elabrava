@@ -76,6 +76,16 @@ import Testing
         #expect(terminal.screen().lines == ["line 3", "line 4", "line 5"])
     }
 
+    @Test func shiftPageUpScrollsOnlyThePrimaryScreen() {
+        let terminal = terminal(lines: 10)
+        #expect(terminal.scrollPage(-1))
+        #expect(terminal.screen().lines == ["line 4", "line 5", "line 6"])
+        terminal.scrollToBottom()
+        // The alternate screen has no history: the key goes to the program.
+        terminal.write("\u{1b}[?1049h")
+        #expect(!terminal.scrollPage(-1))
+    }
+
     @Test func theScrollbackSettingLimitsTheHistory() {
         var settings = Settings.standard
         settings.scrollback = 0

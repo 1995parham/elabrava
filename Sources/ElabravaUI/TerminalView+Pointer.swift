@@ -33,15 +33,18 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     /// Shift-Page Up and Shift-Page Down move the viewport a screen; true
-    /// when the key was one of them.
+    /// when the key was one of them and the viewport moved. On the
+    /// alternate screen they go to the program as Page Up and Page Down.
     func scrollKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags.contains(.shift), !flags.contains(.control), !flags.contains(.option) else { return false }
+        let pages: Int
         switch Int(event.keyCode) {
-        case kVK_PageUp: terminal.scroll(pages: -1)
-        case kVK_PageDown: terminal.scroll(pages: 1)
+        case kVK_PageUp: pages = -1
+        case kVK_PageDown: pages = 1
         default: return false
         }
+        guard terminal.scrollPage(pages) else { return false }
         needsDisplay = true
         return true
     }
