@@ -404,6 +404,10 @@ private struct Layout {
         let base = pointsRight ? 0 : width
         let tip = pointsRight ? width : 0
         if solid { return .polygon([P(base, 0), P(tip, height / 2), P(base, height)]) }
-        return .stroke([.move(P(base, 0)), .line(P(tip, height / 2)), .line(P(base, height))], width: light)
+        // The arms go on past the top and the bottom, so that the clip to the
+        // cell, not their slanted flat ends, cuts them there.
+        let overX = (base - tip) * light / (height / 2)
+        return .stroke(
+            [.move(P(base + overX, -light)), .line(P(tip, height / 2)), .line(P(base + overX, height + light))], width: light)
     }
 }

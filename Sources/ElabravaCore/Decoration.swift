@@ -35,6 +35,7 @@ public enum Decoration {
     public typealias Piece = BoxDrawing.Piece
     typealias Rect = BoxDrawing.Rect
     typealias Point = BoxDrawing.Point
+    typealias Step = BoxDrawing.Step
 
     /// The pieces of an underline; empty for `.none`.
     public static func underline(_ style: Underline, _ metrics: Metrics) -> [Piece] {
@@ -76,15 +77,21 @@ public enum Decoration {
             }
         case .curly:
             // One period of a wave per cell: up over the left half, down over
-            // the right; the curves meet the next cell at the same slope.
+            // the right; the curves meet the next cell at the same slope. The
+            // path goes on for half a period on each side, so that the clip
+            // to the cell, not the flat ends of the stroke, cuts it at the
+            // edges: the ends are at a slant and would leave a notch.
             let middle = top + thick
             let lift = thick / 0.75
+            func half(from x: Double, up: Bool) -> Step {
+                let y = up ? middle - lift : middle + lift
+                return .curve(Point(x + width / 8, y), Point(x + width * 3 / 8, y), Point(x + width / 2, middle))
+            }
             return [
                 .stroke(
                     [
-                        .move(Point(0, middle)),
-                        .curve(Point(width / 8, middle - lift), Point(width * 3 / 8, middle - lift), Point(width / 2, middle)),
-                        .curve(Point(width * 5 / 8, middle + lift), Point(width * 7 / 8, middle + lift), Point(width, middle)),
+                        .move(Point(-width / 2, middle)), half(from: -width / 2, up: false), half(from: 0, up: true),
+                        half(from: width / 2, up: false), half(from: width, up: true),
                     ], width: thick)
             ]
         }

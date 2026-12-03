@@ -33,14 +33,22 @@ import Testing
         #expect(dashes[0].x > 0 && dashes[1].x + dashes[1].width < 16)
     }
 
-    @Test func aCurlyUnderlineEndsWhereTheNextCellStarts() {
+    @Test func aCurlyUnderlineGoesOnPastTheCellEdges() {
         guard case .stroke(let steps, let width) = Decoration.underline(.curly, metrics).first,
             case .move(let start) = steps.first, case .curve(_, _, let end) = steps.last
         else {
             Issue.record("a curly underline is one stroke")
             return
         }
-        #expect(start.x == 0 && end.x == 16 && start.y == end.y)
+        // Half a period on each side, so the clip cuts it at the cell edges.
+        #expect(start.x == -8 && end.x == 24 && start.y == end.y)
+        // It crosses the cell edges at the middle, where the next cell starts.
+        let ends = steps.compactMap { step -> BoxDrawing.Point? in
+            if case .curve(_, _, let end) = step { return end }
+            return nil
+        }
+        #expect(ends.map(\.x) == [0, 8, 16, 24])
+        #expect(ends.allSatisfy { $0.y == start.y })
         #expect(width == 2)
     }
 

@@ -127,8 +127,11 @@ import Testing
             Issue.record("a chevron is a stroke")
             return
         }
-        #expect(steps == [.move(.init(0, 0)), .line(.init(16, 17)), .line(.init(0, 34))])
-        #expect(width == BoxDrawing.lightWidth(cellWidth: 16))
+        // The arms run on along their slope past the top and the bottom.
+        let light = BoxDrawing.lightWidth(cellWidth: 16)
+        let overX = -16 * light / 17
+        #expect(steps == [.move(.init(overX, -light)), .line(.init(16, 17)), .line(.init(overX, 34 + light))])
+        #expect(width == light)
     }
 
     @Test func aRoundedCornerStartsAndEndsOnTheLightLines() {
