@@ -30,6 +30,7 @@ import Testing
         #expect(settings.fontFamily == "Vazir Code")
         #expect(settings.fontSize == 15.5)
         #expect(settings.padding == 4)
+        #expect(!Settings(config: ConfigFile(text: "[agent]\nsocket = false\n")).agentSocket)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))
         #expect(settings.refused.isEmpty)
     }
@@ -44,13 +45,17 @@ import Testing
                 palette = ["#000000"]
                 [notifications]
                 desktop = "yes"
+                [agent]
+                socket = 1
                 """)
         let settings = Settings(config: config)
         #expect(settings.fontSize == Settings.defaults.fontSize)
         #expect(settings.cursor == Settings.defaults.cursor)
         #expect(settings.palette == Settings.defaults.palette)
         #expect(settings.desktopNotifications)
-        #expect(settings.refused == ["font.size", "notifications.desktop", "theme.cursor", "theme.palette"])
+        #expect(settings.agentSocket)
+        #expect(
+            settings.refused == ["font.size", "notifications.desktop", "agent.socket", "theme.cursor", "theme.palette"])
     }
 
     @Test func theShellComesFromTheEnvironment() {
