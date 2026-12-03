@@ -47,15 +47,20 @@ extension TerminalView {
     }
 
     /// Draws the glyph of the cell under a block cursor again, in the cell's
-    /// background colour, so that it stays readable on the cursor. A cell in
-    /// a right-to-left run keeps its joined shape and is not drawn again.
+    /// background colour, so that it stays readable on the cursor. Only the
+    /// part on the cursor is drawn again: a wide character or an icon that
+    /// overflows its cell keeps the rest in its own colour. A cell in a
+    /// right-to-left run keeps its joined shape and is not drawn again.
     func drawUnderCursor(_ row: [ElabravaCore.Cell], column: Int, in rect: CGRect, on screen: RGB) {
         guard row.indices.contains(column), !row[column].text.isEmpty, !row[column].invisible else { return }
         let inRightToLeft = Bidi.runs(row.map(\.text)).contains { $0.rightToLeft && $0.columns.contains(column) }
-        guard !inRightToLeft else { return }
+        guard !inRightToLeft, let context = NSGraphicsContext.current?.cgContext else { return }
         let item = row[column]
         let color = NSColor(item.cursorText(on: screen))
         if drawBox(item, in: rect, color: color) { return }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: rect)
         NSAttributedString(
             string: item.text,
             attributes: [.font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: color]
