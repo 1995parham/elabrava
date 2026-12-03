@@ -9,6 +9,10 @@ extension TerminalWindow {
         // A translucent window keeps a clear background: the view paints it.
         backgroundColor = isOpaque ? NSColor(settings.background) : .clear
         appearance = NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua)
+        let hadAccent = tabBarColors.accent != nil
+        tabBarColors = (settings.titlebar, settings.tabAccent)
+        styleTabBarSoon()
+        if hadAccent, settings.tabAccent == nil { resetTabTitles() }
     }
 
     /// A short line at the top of the window, below the title bar, that

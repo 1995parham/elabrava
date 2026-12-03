@@ -21,7 +21,7 @@ Version 0.4.0 has native tabs, the Costa Brava colours in a dark and a light the
 
 ## Tabs
 
-Each terminal is a native macOS tab, and the tab shows the title that the program sets (OSC 0 or OSC 2). The tab bar shows when a window has two tabs or more; **Window › Show Tab Bar** shows it always. The title bar is black, the selected tab is orange, and the other tabs have orange titles; the track behind the tabs keeps the dark grey of macOS.
+Each terminal is a native macOS tab, and the tab shows the title that the program sets (OSC 0 or OSC 2). The tab bar shows when a window has two tabs or more; **Window › Show Tab Bar** shows it always. By default the title bar and the tab bar have the macOS look. `[window] titlebar` paints them in one colour, and `[window] tab_accent` colours the selected tab and the other tabs' titles: `titlebar = "#000000"` with `tab_accent = "#fd9720"` gives a black title bar with an orange tab. The track behind the tabs keeps the dark grey of macOS.
 
 | Key | What it does |
 | --- | --- |
