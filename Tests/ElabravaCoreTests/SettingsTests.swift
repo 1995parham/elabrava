@@ -23,13 +23,20 @@ import Testing
                 [window]
                 padding = 4
 
+                [terminal]
+                scrollback = 500
+
                 [theme]
                 background = "#FFFFFF"
+                selection = "#336699"
                 """)
         let settings = Settings(config: config)
         #expect(settings.fontFamily == "Vazir Code")
         #expect(settings.fontSize == 15.5)
         #expect(settings.padding == 4)
+        #expect(settings.scrollback == 500)
+        #expect(settings.selection == RGBA(color: RGB(red: 0x33, green: 0x66, blue: 0x99), alpha: 255))
+        #expect(Settings.defaults.selection == RGBA(color: RGB(red: 0xe8, green: 0xd5, blue: 0xa8), alpha: 0x59))
         #expect(!Settings(config: ConfigFile(text: "[agent]\nsocket = false\n")).agentSocket)
         #expect(!Settings(config: ConfigFile(text: "[folders]\nask_again = false\n")).askAgain)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))
@@ -48,6 +55,8 @@ import Testing
                 desktop = "yes"
                 [agent]
                 socket = 1
+                [terminal]
+                scrollback = -1
                 """)
         let settings = Settings(config: config)
         #expect(settings.fontSize == Settings.defaults.fontSize)
@@ -55,8 +64,13 @@ import Testing
         #expect(settings.palette == Settings.defaults.palette)
         #expect(settings.desktopNotifications)
         #expect(settings.agentSocket)
+        #expect(settings.scrollback == Settings.defaults.scrollback)
         #expect(
-            settings.refused == ["font.size", "notifications.desktop", "agent.socket", "theme.cursor", "theme.palette"])
+            settings.refused == [
+                "font.size", "terminal.scrollback", "notifications.desktop", "agent.socket", "theme.cursor", "theme.palette",
+            ])
+        #expect(RGBA(hex: "#11223344") == RGBA(color: RGB(red: 0x11, green: 0x22, blue: 0x33), alpha: 0x44))
+        #expect(RGBA(hex: "#1122334") == nil)
     }
 
     @Test func theShellComesFromTheEnvironment() {

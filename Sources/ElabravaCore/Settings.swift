@@ -17,6 +17,29 @@ public struct RGB: Sendable, Equatable {
     }
 }
 
+/// A colour with how much it covers, as the config writes it: `#rrggbbaa`,
+/// or `#rrggbb` for a colour that covers all.
+public struct RGBA: Sendable, Equatable {
+    public var color: RGB
+    public var alpha: UInt8
+
+    public init(color: RGB, alpha: UInt8) {
+        self.color = color
+        self.alpha = alpha
+    }
+
+    /// `#rrggbbaa` or `#rrggbb`, case ignored; nil for anything else.
+    public init?(hex: String) {
+        if let color = RGB(hex: hex) {
+            self.init(color: color, alpha: 255)
+            return
+        }
+        guard hex.count == 9, let color = RGB(hex: String(hex.prefix(7))), let alpha = UInt8(hex.suffix(2), radix: 16)
+        else { return nil }
+        self.init(color: color, alpha: alpha)
+    }
+}
+
 /// Every setting, resolved: the config file's value when it is valid, else
 /// the default from `ConfigFile.template`. `refused` names the keys the file
 /// sets to a value the app cannot take, so the app can say so.
@@ -24,6 +47,8 @@ public struct Settings: Sendable, Equatable {
     public var fontFamily: String
     public var fontSize: Double
     public var padding: Int
+    /// The lines of history a terminal keeps (`[terminal] scrollback`); 0 keeps none.
+    public var scrollback: Int
     public var shell: String
     public var desktopNotifications: Bool
     /// The control socket for agents (`[agent] socket`).
@@ -33,6 +58,8 @@ public struct Settings: Sendable, Equatable {
     public var background: RGB
     public var foreground: RGB
     public var cursor: RGB
+    /// Drawn over the selected cells, under their text.
+    public var selection: RGBA
     public var palette: [RGB]
     public private(set) var refused: [String] = []
 
@@ -55,6 +82,7 @@ public struct Settings: Sendable, Equatable {
         fontFamily = take("font.family", config.string, else: fallback.fontFamily)
         fontSize = take("font.size", config.double, { (6...72).contains($0) }, else: fallback.fontSize)
         padding = take("window.padding", config.int, { (0...200).contains($0) }, else: fallback.padding)
+        scrollback = take("terminal.scrollback", config.int, { (0...1_000_000).contains($0) }, else: fallback.scrollback)
         let command = take("shell.command", config.string, else: "")
         shell = command.isEmpty ? (environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh") : command
         desktopNotifications = take("notifications.desktop", config.bool, else: fallback.desktopNotifications)
@@ -63,18 +91,20 @@ public struct Settings: Sendable, Equatable {
         background = color("theme.background", else: fallback.background)
         foreground = color("theme.foreground", else: fallback.foreground)
         cursor = color("theme.cursor", else: fallback.cursor)
+        selection = take("theme.selection", { config.string($0).flatMap(RGBA.init(hex:)) }, else: fallback.selection)
         palette = take(
             "theme.palette", { config.strings($0)?.compactMap(RGB.init(hex:)) }, { $0.count == 16 }, else: fallback.palette)
         self.refused = refused
     }
 
     private init(
-        fontFamily: String, fontSize: Double, padding: Int, desktopNotifications: Bool, agentSocket: Bool,
-        askAgain: Bool, background: RGB, foreground: RGB, cursor: RGB, palette: [RGB]
+        fontFamily: String, fontSize: Double, padding: Int, scrollback: Int, desktopNotifications: Bool,
+        agentSocket: Bool, askAgain: Bool, background: RGB, foreground: RGB, cursor: RGB, selection: RGBA, palette: [RGB]
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
         self.padding = padding
+        self.scrollback = scrollback
         self.shell = "/bin/zsh"
         self.desktopNotifications = desktopNotifications
         self.agentSocket = agentSocket
@@ -82,14 +112,16 @@ public struct Settings: Sendable, Equatable {
         self.background = background
         self.foreground = foreground
         self.cursor = cursor
+        self.selection = selection
         self.palette = palette
     }
 
     /// The values a missing or broken key falls back to; the template says
     /// the same, and a test holds the two together.
     static let defaults = Settings(
-        fontFamily: Typeface.defaultFamily, fontSize: 14, padding: 12, desktopNotifications: true, agentSocket: true,
-        askAgain: true, background: RGB(hex: "#0b1a24")!, foreground: RGB(hex: "#e8e1d3")!, cursor: RGB(hex: "#f2a65a")!,
+        fontFamily: Typeface.defaultFamily, fontSize: 14, padding: 12, scrollback: 10_000, desktopNotifications: true,
+        agentSocket: true, askAgain: true, background: RGB(hex: "#0b1a24")!, foreground: RGB(hex: "#e8e1d3")!,
+        cursor: RGB(hex: "#f2a65a")!, selection: RGBA(hex: "#e8d5a859")!,
         palette: [
             "#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5",
             "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee",

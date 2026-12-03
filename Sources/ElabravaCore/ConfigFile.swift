@@ -249,6 +249,12 @@ public struct ConfigFile: Sendable, Equatable {
         # The space between the window's edge and the text, in points.
         padding = 12
 
+        [terminal]
+        # The lines of output a terminal keeps above the screen, for the
+        # mouse wheel, the trackpad and Shift-Page Up to scroll back to. 0
+        # keeps none.
+        scrollback = 10000
+
         [shell]
         # The program a new tab starts; empty is $SHELL, else /bin/zsh.
         command = ""
@@ -275,6 +281,9 @@ public struct ConfigFile: Sendable, Equatable {
         background = "#0b1a24"
         foreground = "#e8e1d3"
         cursor = "#f2a65a"
+        # Over the selected text: "#rrggbbaa", where "aa" is how much it
+        # covers (00 none, ff all).
+        selection = "#e8d5a859"
         # The 16 colours programs ask for by number: black, red, green,
         # yellow, blue, magenta, cyan, white, then the bright eight. The list
         # stays on one line.
