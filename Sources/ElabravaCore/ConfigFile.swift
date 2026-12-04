@@ -377,6 +377,11 @@ public struct ConfigFile: Sendable, Equatable {
         # A command that runs longer than this, in seconds, and ends while
         # its tab is not in front gives a notification. 0 turns it off.
         notify_after = 10
+        # A host you reach with ssh does not know Elabrava's terminfo entry
+        # (xterm-elabrava), so zsh's ssh gives it TERM=xterm-256color. true
+        # installs the entry in the host's ~/.terminfo with tic on the first
+        # connection, and then gives it xterm-elabrava.
+        ssh_terminfo = false
 
         [search]
         # The find bar (Command-F): the colour over each match, and over the

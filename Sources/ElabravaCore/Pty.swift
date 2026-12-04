@@ -19,15 +19,15 @@ public final class Pty: @unchecked Sendable {
     /// `columns` by `rows` and `width` by `height` pixels (0 when not
     /// known), so the program reads the pixels with `TIOCGWINSZ` from its
     /// start. With `login`, the program is a login shell (`-zsh` as its
-    /// `argv[0]`); without it, its `argv[0]` is its plain name.
+    /// `argv[0]`); without it, its `argv[0]` is its plain name. `TERM` and
+    /// `TERMINFO` name the compiled entry in `terminfo` (`Terminfo`).
     public init(
         command: String, arguments: [String] = [], environment: [String: String], directory: String? = nil, columns: Int,
-        rows: Int, width: Int = 0, height: Int = 0, login: Bool = true,
+        rows: Int, width: Int = 0, height: Int = 0, login: Bool = true, terminfo: URL? = Terminfo.bundled,
         onOutput: @escaping @MainActor (Data) -> Void, onExit: @escaping @MainActor () -> Void
     ) throws(Failure) {
         let name = (login ? "-" : "") + (command as NSString).lastPathComponent
-        var variables = environment
-        variables["TERM"] = Terminal.terminfoName
+        var variables = Terminfo.environment(environment, folder: terminfo)
         variables["COLORTERM"] = "truecolor"
         variables["TERM_PROGRAM"] = "Elabrava"
         if variables["LANG"] == nil { variables["LANG"] = "en_US.UTF-8" }

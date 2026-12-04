@@ -1,0 +1,69 @@
+# Elabrava's terminfo entry: xterm-256color, and what Elabrava does beyond
+# it. `just app` compiles it with `/usr/bin/tic -x` into the app's
+# Contents/Resources/terminfo, and a tab's program gets TERMINFO there.
+# Every capability below is one that libghostty-vt parses and the app
+# shows or answers; TerminfoTests writes each one to a terminal and checks
+# its effect. Ghostty's xterm-ghostty entry is the prior art.
+#
+# macOS's ncurses (6.0) reads no compiled entry over 4096 bytes, and
+# xterm-256color takes 3462 of them, so only what tmux and other programs
+# use is here: no Su, setrgbf, XM, BD or PS, which programs do without.
+# The capabilities that tmux reads are in its manual (TERMINFO
+# EXTENSIONS); the others are ncurses' user-defined capabilities
+# (user_caps(5)).
+xterm-elabrava|elabrava|Elabrava terminal emulator,
+# Direct colour (SGR 38;2 and 48;2), which tmux calls RGB.
+	Tc,
+# The window title (OSC 2).
+	tsl=\E]2;,
+	fsl=^G,
+# Backspace sends DEL, not ^H as macOS's xterm-256color says.
+	kbs=^?,
+# Underline styles (SGR 4:n: single, double, curly, dotted, dashed) and
+# their colour (SGR 58 and 59).
+	Smulx=\E[4:%p1%dm,
+	Setulc=\E[58:2::%p1%{65536}%/%d:%p1%{256}%/%{255}%&%d:%p1%{255}%&%dm,
+	Setulc1=\E[58:5:%p1%dm,
+	ol=\E[59m,
+# Overline (SGR 53 and 55) and strikethrough (SGR 9 and 29).
+	Smol=\E[53m,
+	Rmol=\E[55m,
+	smxx=\E[9m,
+	rmxx=\E[29m,
+# The cursor's shape (DECSCUSR; 0 gives back the shape of [cursor]) and
+# colour (OSC 12 and 112).
+	Ss=\E[%p1%d q,
+	Se=\E[0 q,
+	Cs=\E]12;%p1%s\007,
+	Cr=\E]112\007,
+# The clipboard (OSC 52), as far as [clipboard] write allows.
+	Ms=\E]52;%p1%s;%p2%s\007,
+# Synchronized output (mode 2026).
+	Sync=\E[?2026%?%p1%{1}%-%tl%eh%;,
+# Focus reports (mode 1004).
+	fe=\E[?1004h,
+	fd=\E[?1004l,
+# Extended keys (modifyOtherKeys 2).
+	Eneks=\E[>4;2m,
+	Dseks=\E[>4m,
+# OSC 8 hyperlinks, with an optional id.
+	Hls=\E]8;%?%p1%l%tid=%p1%s%;;%p2%s\E\\,
+# Left and right margins (DECSLRM, mode 69).
+	Enmg=\E[?69h,
+	Dsmg=\E[?69l,
+	Clmg=\E[s,
+	Cmg=\E[%i%p1%d;%p2%ds,
+# The progress bar (OSC 9;4) and the working directory (OSC 7, ended by
+# fsl).
+	Spb=\E]9;4;%p1%d;%p2%d\E\\,
+	Swd=\E]7;,
+# Clear the history (CSI 3 J).
+	E3=\E[3J,
+# No printer and no memory lock.
+	mc0@,
+	mc4@,
+	mc5@,
+	mc5i@,
+	meml@,
+	memu@,
+	use=xterm-256color,

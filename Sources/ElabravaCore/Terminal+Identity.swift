@@ -8,10 +8,10 @@ import GhosttyVt
 /// answers.
 extension Terminal {
     /// The terminfo entry a tab's program runs with: `Pty` sets `TERM` to it
-    /// and XTGETTCAP `TN` reports it, so the two always agree. macOS ships
-    /// it, also on a host that a program reaches with ssh, which an entry
-    /// of Elabrava's own would not be.
-    public static let terminfoName = "xterm-256color"
+    /// and XTGETTCAP `TN` reports it, so the two always agree.
+    /// `xterm-elabrava` with the app's compiled entry, else xterm-256color
+    /// (`Terminfo`).
+    public static let terminfoName = Terminfo.term(folder: Terminfo.bundled)
 
     /// Elabrava's version from the app's bundle, as XTVERSION reports it;
     /// "0.0.0" outside the app (the tests).

@@ -66,7 +66,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 environment["ELABRAVA_TAB"] = String(tab)
             }
             if settings.shellIntegration {
-                environment = ShellIntegration.environment(environment, shell: settings.shell, folder: Self.shellIntegration)
+                environment = ShellIntegration.environment(
+                    environment, shell: settings.shell, folder: Self.shellIntegration, sshTerminfo: settings.sshTerminfo)
             }
             let view = TerminalView(settings: settings, environment: environment, command: command, directory: directory)
             view.onNotification = { [notifier, live] title, body in
