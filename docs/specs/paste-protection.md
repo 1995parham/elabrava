@@ -52,4 +52,4 @@ A sheet on the tab's window (a dialog attached to the window on Linux) with the 
 
 ## Where it stands
 
-macOS has it (`PasteProtection.swift`, `Tmux.swift`, `Pty.terminalName`, `TerminalView+PasteProtection.swift`), with the tests in `PasteProtectionTests`, `TmuxTests` and `TerminalViewPasteProtectionTests`. Linux is not started.
+macOS has it (`PasteProtection.swift`, `TmuxClient.swift`, `Pty.terminalName`, `TerminalView+PasteProtection.swift`), with the tests in `PasteProtectionTests`, `TmuxClientTests` and `TerminalViewPasteProtectionTests`. Linux is not started.
