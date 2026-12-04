@@ -38,6 +38,7 @@ public final class TerminalView: NSView {
     /// A render hold that outlived its second is not obeyed (`renderHold`).
     var holdTimer: Timer?
     var holdExpired = false
+    var holdStarted: TimeInterval = 0
     var cell: CGSize
     /// The size of the text now: the config's, until ⌘+, ⌘− or `zoom`.
     var fontSize: Double

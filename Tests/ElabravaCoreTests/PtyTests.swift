@@ -66,7 +66,12 @@ import Testing
             columns: 40, rows: 5, onOutput: { output.append($0) }, onExit: {})
         defer { pty.terminate() }
         var watch = ForegroundWatch(shell: pty.pid)
-        try await Task.sleep(for: .milliseconds(100))
+        // Wait for `sleep` to be in the group: a slow CI runner started it
+        // more than 100 ms late (2026-12-04).
+        let start = Date.now + 5
+        while ProcessGroup.members(pty.foregroundGroup ?? 0).allSatisfy({ $0 == pty.pid }), Date.now < start {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         watch.reported(foreground: pty.foregroundGroup)
         let group = try #require(watch.reporter)
         #expect(ProcessGroup.members(group).contains { $0 != pty.pid })

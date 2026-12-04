@@ -109,11 +109,9 @@ import Testing
         view.setFrameSize(NSSize(width: 400, height: 200))
         view.terminal.write("\u{1b}[?2026h")
         #expect(view.holdsDrawing)
-        // The timer is on the main run loop, which a busy CI runner served
-        // late, and the runner overslept a check before the second too
-        // (2026-12-04): wait up to 5 s for the end.
-        let start = ContinuousClock.now
-        while view.holdsDrawing, ContinuousClock.now - start < .seconds(5) { try await Task.sleep(for: .milliseconds(50)) }
+        // The time ends the hold, also when the timer on the main run loop
+        // is late, as on a busy CI runner (2026-12-04).
+        try await Task.sleep(for: .milliseconds(1100))
         #expect(!view.holdsDrawing)
         #expect(view.terminal.isHeld)
     }

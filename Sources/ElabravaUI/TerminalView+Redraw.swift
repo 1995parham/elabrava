@@ -52,8 +52,14 @@ extension TerminalView {
     }
 
     /// Whether a program's render hold (synchronized output, mode 2026)
-    /// keeps the view from drawing what it writes now.
-    var holdsDrawing: Bool { terminal.isHeld && !holdExpired }
+    /// keeps the view from drawing what it writes now. The time decides,
+    /// not only the timer, which a busy main run loop fires late.
+    var holdsDrawing: Bool {
+        terminal.isHeld && !holdExpired && ProcessInfo.processInfo.systemUptime - holdStarted < Self.holdLimit
+    }
+
+    /// How long a render hold is obeyed, in seconds.
+    static let holdLimit: TimeInterval = 1
 
     /// A render hold began or ended. While it lasts, output draws nothing;
     /// at its end the view draws the whole screen once. A hold that lasts
@@ -63,11 +69,12 @@ extension TerminalView {
         holdTimer?.invalidate()
         holdTimer = nil
         holdExpired = false
+        holdStarted = ProcessInfo.processInfo.systemUptime
         guard held else {
             needsDisplay = true
             return
         }
-        holdTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+        holdTimer = Timer.scheduledTimer(withTimeInterval: Self.holdLimit, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.holdExpired = true
