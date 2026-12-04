@@ -44,6 +44,20 @@ extension Terminal {
         return ghostty_terminal_scroll_viewport(terminal, behavior) == GHOSTTY_SUCCESS
     }
 
+    /// After ssh ends, or its connection drops, the local shell reports a
+    /// folder of this Mac again. A title that names the server the folder
+    /// was on (`host:` at its start, as the script for a server writes it)
+    /// goes then, so a local tab does not keep a server's name. Behind tmux
+    /// a pane's own title comes before its folder, and it stays.
+    func folderChanged() {
+        guard let folder = shellFolder else { return }
+        if folder.host == nil, let host = serverHost, !titleLeft, programTitle.hasPrefix("\(host):") {
+            titleLeft = true
+            onTitle?(title)
+        }
+        serverHost = folder.host
+    }
+
     /// The library's callbacks for the shell's reports, from `connect`.
     func connectShell() {
         let prompt: GhosttyTerminalSemanticPromptFn = { _, userdata, event in
@@ -64,6 +78,7 @@ extension Terminal {
         let folder: GhosttyTerminalPwdChangedFn = { _, userdata in
             guard let userdata else { return }
             let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            terminal.folderChanged()
             terminal.onFolder?(terminal.folder)
         }
         ghostty_terminal_set(

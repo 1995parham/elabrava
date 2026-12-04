@@ -58,7 +58,8 @@ final class SessionKeeper {
                 return Session.Window(
                     frame: Session.Frame(tabs[selected].frame),
                     tabs: tabs.map {
-                        Session.Tab(folder: views[ObjectIdentifier($0)]?.folder, title: SecureInput.withoutLock($0.title))
+                        let view = views[ObjectIdentifier($0)]
+                        return Session.Tab(folder: view?.folder, title: Self.title(of: $0, view: view))
                     },
                     selected: selected)
             })
@@ -128,7 +129,14 @@ final class SessionKeeper {
         let left = index.flatMap { $0 > 0 ? tabs[$0 - 1] : nil }
         let place = Place(
             left: left.map(Place.Weak.init), others: tabs.filter { $0 !== window }.map(Place.Weak.init), frame: window.frame)
-        closed.push(.init(folder: view.folder, title: SecureInput.withoutLock(window.title), place: place))
+        closed.push(.init(folder: view.folder, title: Self.title(of: window, view: view), place: place))
+    }
+
+    /// The title a tab is kept with: none while its shell is on a server,
+    /// since it opens again as a local shell, and the title can name what
+    /// runs there.
+    static func title(of window: NSWindow, view: TerminalView?) -> String {
+        view?.shellFolder?.host == nil ? SecureInput.withoutLock(window.title) : ""
     }
 
     /// ⇧⌘T: the tab closed last, with a new shell in its folder, in its

@@ -191,6 +191,10 @@ public final class Terminal {
     var cursorOnAlternate = false
     /// Light or dark, for a program that asks (`Terminal+ColorScheme`).
     var scheme = ColorScheme.dark
+    /// The host of the last folder from a server, and whether the title is
+    /// one that the server's shell left (`Terminal+Shell`).
+    var serverHost: String?
+    var titleLeft = false
 
     public init(columns: Int, rows: Int, settings: Settings = .standard) {
         _ = Terminal.installDecoder
@@ -250,8 +254,16 @@ public final class Terminal {
         self.rowCount = rows
     }
 
-    /// The title a program set with OSC 0 or OSC 2; empty when none did.
+    /// The title a program set with OSC 0 or OSC 2; empty when none did,
+    /// and when a shell on a server set it and a folder of this Mac came
+    /// after it (`Terminal+Shell`).
     public var title: String {
+        guard !titleLeft else { return "" }
+        return programTitle
+    }
+
+    /// The title as the program set it.
+    var programTitle: String {
         var text = GhosttyString()
         guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_TITLE, &text) == GHOSTTY_SUCCESS,
             let pointer = text.ptr
@@ -429,6 +441,7 @@ public final class Terminal {
         let title: GhosttyTerminalTitleChangedFn = { _, userdata in
             guard let userdata else { return }
             let terminal = Terminal.from(userdata)
+            terminal.titleLeft = false
             terminal.onTitle?(terminal.title)
         }
         let bell: GhosttyTerminalBellFn = { _, userdata in

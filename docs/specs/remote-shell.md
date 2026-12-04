@@ -17,11 +17,11 @@ The folder **as shown** is the path on this computer, and `host:path` (scp's for
 ## What uses the folder
 
 - **A new tab** (macOS ⌘T) starts in the folder of the tab in front only when it is on this computer and is a folder there; otherwise in the home folder.
-- **The session and the closed tabs** (macOS ⇧⌘T) keep only a folder on this computer; a tab on a server is saved with no folder and opens in the home folder.
+- **The session and the closed tabs** (macOS ⇧⌘T) keep only a folder on this computer; a tab on a server is saved with no folder and no title (it opens as a local shell, and a title can name what runs on the server) and opens in the home folder.
 - **The control socket's `list`** gives `folder` as shown (`web1:/var/log`) and `host`: the other host's name, or null on this computer. `open` takes only an absolute local folder, so a shown folder of a server is refused.
 - **The commands** (`commands`, `output`, see [command output](command-output.md)) keep the folder as shown when the command starts.
 - **The command palette's** "Go to Tab" line shows the folder as shown, with `~` for the home folder only on this computer.
-- **The title** is the program's (OSC 0 or 2); the app adds no host. The script sets it.
+- **The title** is the program's (OSC 0 or 2); the app adds no host. The script sets it. When ssh ends or its connection drops, the local shell reports a folder on this computer at its next prompt: a title that starts with `host:` for the host of the folder before it (as the script writes it) is then dropped, so the local tab does not keep the server's name. A title that comes after that is shown again. Behind tmux a pane's title comes before its folder, so the title of a local pane that becomes active stays.
 
 ## The script for a server
 
@@ -30,17 +30,19 @@ The folder **as shown** is the path on this computer, and `host:path` (scp's for
 At each prompt it writes, to standard output:
 
 1. D with the exit status, when a command ran since the last prompt (not for an empty line).
-2. OSC 7: `file://` with the host and `$PWD`, every byte but `[A-Za-z0-9/._~-]` as `%XX`. The host is `ELABRAVA_HOST`, else the shell's own name (`$HOST`, `$HOSTNAME`, `uname -n`). A name that the app would take for itself (empty, `localhost`, `localhost.*`) is replaced by the server's address from `SSH_CONNECTION`, when there is one.
+2. OSC 7: `file://` with the host and `$PWD`, every byte but `[A-Za-z0-9/._~-]` as `%XX`. The host is `ELABRAVA_HOST`, else the shell's own name (`$HOST`, `$HOSTNAME`, `uname -n`). A name that the app would take for itself (empty, `localhost`, `localhost.*`) is replaced by the server's address from `SSH_CONNECTION`; with no `SSH_CONNECTION` (after `sudo -i` or `su -`, in a container) by the name with `.remote` after it (`localhost.remote`), which is never this computer's.
 3. OSC 2: `host:folder`, with `~` for the home folder, without control characters. `ELABRAVA_TITLE=0` turns the titles off.
 4. A at the start of the prompt and B at its end, in the prompt itself (zsh `%{…%}`, bash `\[…\]`), so a redraw writes them again; `P;k=s` after each line break of the prompt and at the start of PS2. A prompt that the person's own hooks set again at each prompt gets them again: the script's hook runs last.
 
-Before each command it writes C with `cmdline_url` (the command line's first 1024 bytes, encoded as in OSC 7) and OSC 2 `host: command`. zsh does it in `preexec`; bash from PS0, so only bash 4.4 and later reports commands. An older bash writes the prompt marks, OSC 7 and the title only: it cannot tell a command from an empty line, and a D for an empty line would make tmux end a command that is long over.
+Before each command it writes C with `cmdline_url` (the command line's first 1024 bytes, encoded as in OSC 7) and OSC 2 `host: program`, with only the program's name: no arguments and no variables set before it, which can hold a secret. zsh does it in `preexec`; bash from PS0, so only bash 4.4 and later reports commands. bash reads the line from its history: a command that did not go into the history (a leading space with `HISTCONTROL=ignorespace` or `ignoreboth`, a repeat with `ignoredups`, anything after `set +o history`) leaves `HISTCMD` as it was at the prompt, and then C goes without `cmdline_url`, never with the line before it. An older bash writes the prompt marks, OSC 7 and the title only: it cannot tell a command from an empty line, and a D for an empty line would make tmux end a command that is long over.
 
 The function `elabrava_notify TITLE [BODY]` writes OSC 777 `notify;TITLE;BODY` (no `;` in the title, no control characters in either). When `TMUX` is set or `TERM` starts with `tmux` or `screen`, it goes in tmux's passthrough, `ESC P tmux; ESC ESC ] 777 ; … BEL ESC \`.
 
 ## What reaches the app
 
 Straight over ssh, every sequence reaches the app as from a local shell: the marks, the commands and their output, the notification after a long command, the folder (with its host) and the title.
+
+The marks nest, though. The local shell marks `ssh server` as a command, and the server's first prompt (its A) ends that command's record: it gets no exit status and a duration of a few seconds, and a long ssh session never counts as a long command. When ssh ends, the local shell's D, with ssh's exit status, goes to the server's last command, so a session that ends with a dropped connection gives that command ssh's 255.
 
 Behind tmux, tmux reads the shell's sequences for its own panes. Measured with tmux 3.8:
 
@@ -66,14 +68,19 @@ A tmux on the server inside a tmux on this computer needs the passthrough twice;
 6. A terminal that hears `file://localhost/tmp`, then `file://web1/var/log`, then an empty OSC 7: local folder `/tmp`, then no local folder and host `web1`, then no folder.
 7. A command started after `file://web1/srv`: its folder is `web1:/srv`.
 8. `list` for a tab that heard `file://web1/tmp` gives `"folder": "web1:/tmp"` and `"host": "web1"`; the new tab beside it and the session have no folder for it. After `file://localhost/tmp`: `"/tmp"`, a null host, and the new tab starts in `/tmp`.
-9. The script in zsh and in bash 4.4 or later, on a pseudo terminal with `ELABRAVA_HOST=web1`: after `cd /tmp` the folder is `/tmp` on `web1` and the title `web1:/tmp`; `cd /tmp`, an empty line and `false` give two commands, ended with 0 and 1, and the person's prompt shows.
-10. The script in bash 3.2: the folder and the prompts, no command.
+9. A terminal that hears `file://web1/var/log` and the title `web1: tail`, then `file://localhost/tmp`: the title is empty; then the title `vim`: `vim`. After the title `web1:~` and `file://web1/root`, the title `mac : Main` and then `file:///tmp`: the title stays `mac : Main`.
+10. The session for a tab that heard `file://web1/tmp` keeps no title.
+11. The script in zsh and in bash 4.4 or later, on a pseudo terminal with `ELABRAVA_HOST=web1`: after `cd /tmp` the folder is `/tmp` on `web1` and the title `web1:/tmp`; `cd /tmp`, an empty line and `false` give two commands, ended with 0 and 1, and the person's prompt shows.
+12. The script in bash 4.4 or later with `HISTCONTROL=ignoreboth`: `false`, then ` PASS=secret true --password=secret`, then `set +o history` and `true x` give the command lines `false`, empty, `set +o history` and empty; a title `web1: false`, and no title with `secret`.
+13. The script in zsh, bash 3.2 and bash 4.4 or later with `LANG=en_US.UTF-8`, after `cd 'é b|c'`: the folder ends in `/é b|c`.
+14. The script in bash with `HOST=localhost` and no `ELABRAVA_HOST`: with `SSH_CONNECTION=10.0.0.1 50000 10.0.0.2 22` the host is `10.0.0.2`; without it, `localhost.remote`. Neither is a local folder.
+15. The script in bash 3.2: the folder and the prompts, no command.
 
 ## How each app does it
 
-- **macOS:** `ShellFolder` and `ShellIntegration.shellFolder(fromReport:)` in `Sources/ElabravaCore/ShellFolder.swift`, `Terminal.shellFolder` in `Terminal+Shell.swift`; `Terminals.info` gives `folder` and `host`. The script is `Support/shell-integration/remote/elabrava.sh`, in `Contents/Resources/shell-integration/remote/` of the app.
+- **macOS:** `ShellFolder` and `ShellIntegration.shellFolder(fromReport:)` in `Sources/ElabravaCore/ShellFolder.swift`, `Terminal.shellFolder` and `Terminal.folderChanged` (the title a server left) in `Terminal+Shell.swift`; `Terminals.info` gives `folder` and `host`, and `SessionKeeper.title(of:view:)` the title a tab is kept with. The script is `Support/shell-integration/remote/elabrava.sh`, in `Contents/Resources/shell-integration/remote/` of the app.
 - **Linux:** not started.
 
 ## Where it stands
 
-macOS has it, with tests 1 to 7, 9 and 10 in `Tests/ElabravaCoreTests/RemoteShellTests.swift` and test 8 in `Tests/ElabravaUITests/TerminalsRemoteFolderTests.swift`. The table above was measured on 2026-12-04 with a private tmux 3.8 inside a test copy, with local bash and zsh standing in for a server. Not yet run on a real server, and bash 4.4 to 5.0 (PS0 with a `PROMPT_COMMAND` string) was not tried. Linux: not started.
+macOS has it, with tests 1 to 7, 9 and 11 to 15 in `Tests/ElabravaCoreTests/RemoteShellTests.swift` and tests 8 and 10 in `Tests/ElabravaUITests/TerminalsRemoteFolderTests.swift`. The table above was measured on 2026-12-04 with a private tmux 3.8 inside a test copy, with local bash and zsh standing in for a server. Not yet run on a real server, and bash 4.4 to 5.0 (PS0 with a `PROMPT_COMMAND` string) was not tried. Linux: not started.

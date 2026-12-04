@@ -38,11 +38,13 @@ import Testing
         defer { window.close() }
         // /tmp is a folder on this Mac too: it must not be taken for one.
         view.terminal.write("\u{1b}]7;file://web1/tmp\u{07}")
+        window.title = "web1: mysql"
         let tab = try list(terminals)
         #expect(tab["folder"] == "web1:/tmp")
         #expect(tab["host"] == "web1")
         #expect(terminals.folder(of: window) == nil)
         #expect(keeper.capture().windows.first?.tabs.first?.folder == nil)
+        #expect(keeper.capture().windows.first?.tabs.first?.title == "")
 
         // Back on this Mac (ssh ended): the folder is local again.
         view.terminal.write("\u{1b}]7;file://localhost/tmp\u{07}")
