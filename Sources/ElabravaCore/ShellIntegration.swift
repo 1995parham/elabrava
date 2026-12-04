@@ -26,25 +26,13 @@ public enum ShellIntegration {
         return changed
     }
 
-    /// The folder in a report of the working directory, as libghostty-vt
-    /// keeps it: OSC 7's `file://host/path` (or Kitty's
-    /// `kitty-shell-cwd://host/path`) with the path percent-decoded, or a
-    /// bare path (OSC 9;9, OSC 1337 CurrentDir). Nil for an empty report,
-    /// anything that is not a path, and a host that is not this Mac
-    /// (`isLocal`): a shell on another machine over ssh reports a folder
-    /// there, which is no folder here.
+    /// The folder on this Mac in a report of the working directory
+    /// (`shellFolder(fromReport:)`). Nil for an empty report, anything that
+    /// is not a path, and a host that is not this Mac (`isLocal`): a shell on
+    /// another machine over ssh reports a folder there, which is no folder
+    /// here.
     public static func folder(fromReport report: String, hostName: String? = localHostName) -> String? {
-        if report.hasPrefix("/") { return report }
-        for scheme in ["file://", "kitty-shell-cwd://"] where report.hasPrefix(scheme) {
-            // The host runs to the first slash; the path is the rest.
-            let rest = report.dropFirst(scheme.count)
-            guard let slash = rest.firstIndex(of: "/") else { return nil }
-            let host = String(rest[..<slash])
-            guard isLocal(host.removingPercentEncoding ?? host, hostName: hostName) else { return nil }
-            let path = rest[slash...]
-            return scheme == "file://" ? path.removingPercentEncoding : String(path)
-        }
-        return nil
+        shellFolder(fromReport: report, hostName: hostName)?.local
     }
 
     /// Whether `host` in a report is this Mac: empty (`file:///path`),

@@ -19,12 +19,17 @@ extension Terminal {
         case commandEnd(exitCode: Int32?)
     }
 
-    /// The shell's folder, from its last OSC 7 (or OSC 9;9 or OSC 1337
-    /// CurrentDir); nil before it sent one.
-    public var folder: String? {
+    /// The shell's folder on this Mac, from its last OSC 7 (or OSC 9;9 or
+    /// OSC 1337 CurrentDir); nil before it sent one, and while the last
+    /// report is from another host.
+    public var folder: String? { shellFolder?.local }
+
+    /// The shell's folder and its host, from its last report; nil before
+    /// it sent one.
+    public var shellFolder: ShellFolder? {
         var text = GhosttyString()
         guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_PWD, &text) == GHOSTTY_SUCCESS else { return nil }
-        return ShellIntegration.folder(fromReport: String(text))
+        return ShellIntegration.shellFolder(fromReport: String(text))
     }
 
     /// Moves the viewport by `prompts` prompts from its top: -1 to the

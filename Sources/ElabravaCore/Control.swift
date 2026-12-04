@@ -287,8 +287,11 @@ public enum Control {
         public var rows: Int
         /// The shell's process id; nil when it could not start.
         public var pid: Int32?
-        /// The shell's folder (OSC 7); nil before the shell said it.
+        /// The shell's folder (OSC 7) as `ShellFolder.shown` gives it,
+        /// `host:path` on another host; nil before the shell said it.
         public var folder: String?
+        /// The host of the shell's folder when it is not this Mac, else nil.
+        public var host: String?
         /// The program's progress (OSC 9;4); nil when none shows.
         public var progress: ProgressReport?
         /// The tab rang its bell behind and has not been shown since.
@@ -301,7 +304,8 @@ public enum Control {
 
         public init(
             id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil,
-            progress: ProgressReport? = nil, bell: Bool = false, status: AgentStatusWatch = AgentStatusWatch(),
+            host: String? = nil, progress: ProgressReport? = nil, bell: Bool = false,
+            status: AgentStatusWatch = AgentStatusWatch(),
             secureInput: Bool = false
         ) {
             self.id = id
@@ -310,6 +314,7 @@ public enum Control {
             self.rows = rows
             self.pid = pid
             self.folder = folder
+            self.host = host
             self.progress = progress
             self.bell = bell
             self.status = status
@@ -320,6 +325,7 @@ public enum Control {
             [
                 "id": .int(id), "title": .string(title), "columns": .int(columns), "rows": .int(rows),
                 "pid": pid.map { .int(Int($0)) } ?? .null, "folder": folder.map(JSON.string) ?? .null,
+                "host": host.map(JSON.string) ?? .null,
                 "progress": progress?.json ?? .null, "bell": .bool(bell), "status": status.json,
                 "secure_input": .bool(secureInput),
             ]

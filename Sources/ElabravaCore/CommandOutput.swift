@@ -18,7 +18,8 @@ public struct CommandOutput: Sendable, Equatable {
     /// Nil when the shell did not send it.
     public var exitCode: Int32?
     public var seconds: Double
-    /// The shell's folder when it started (OSC 7); nil before the shell said one.
+    /// The shell's folder when it started (OSC 7), as `ShellFolder.shown`
+    /// gives it (`host:path` on another host); nil before the shell said one.
     public var folder: String?
 
     public init(

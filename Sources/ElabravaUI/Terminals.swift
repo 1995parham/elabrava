@@ -193,8 +193,10 @@ final class Terminals {
         let view = entries[tab]!.view
         view.checkPasswordPrompt()
         view.checkForeground()
+        let folder = view.shellFolder
         return Control.Tab(
-            id: tab, title: view.title, columns: view.columns, rows: view.rows, pid: view.pid, folder: view.folder,
+            id: tab, title: view.title, columns: view.columns, rows: view.rows, pid: view.pid, folder: folder?.shown,
+            host: folder?.host,
             progress: view.status.progress.report, bell: view.status.bell.marked, status: view.status.agent,
             secureInput: view.wantsSecureInput
         ).json

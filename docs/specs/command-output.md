@@ -14,7 +14,7 @@ Each tab keeps its last 100 finished commands, from the shell's OSC 133 marks. A
 
 - **its prompt row:** the row of the cursor at B (input starts), else at A (a primary prompt starts). A `P` with `k=s` (the other lines of a prompt, or PS2) and a right prompt are not prompts. A prompt drawn again before its command starts moves the row.
 - **its command line:** from C's `cmdline_url`, decoded; empty when the shell sent none.
-- **its folder:** the shell's folder (OSC 7) when C arrives.
+- **its folder:** the shell's folder (OSC 7) when C arrives, as `host:path` when it is on another host ([shell integration on a server](remote-shell.md)).
 - **where its output starts:** the cursor at C.
 - **where its output ends:** the cursor at D, and whether it waits to wrap.
 - **its exit status:** from D; none when D has none.
