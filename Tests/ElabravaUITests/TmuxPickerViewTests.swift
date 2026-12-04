@@ -50,3 +50,37 @@ import Testing
         #expect(without.tab(for: .layout(path: "/l/avee.yaml")) == nil)
     }
 }
+
+/// What `[tmux] tabs` opens at launch and which session a line shows.
+@MainActor @Suite struct TmuxTabsContextTests {
+    let main = TmuxLayouts.Layout(name: "main", path: "/l/main.yaml", session: "Main")
+    let me = TmuxLayouts.Layout(name: "me", path: "/l/me.yaml", session: nil)
+
+    func context(layout: String, tmuxp: String? = "/t/tmuxp") -> TmuxTabsContext {
+        TmuxTabsContext(
+            tmux: "/t/tmux", tmuxp: tmuxp, options: TmuxTabs.Options(enabled: true, session: "Main", layout: layout),
+            environment: [:], home: "/h", layouts: tmuxp == nil ? [] : [main, me])
+    }
+
+    @Test func theFirstTabIsTheLayoutWhenOneIsSet() {
+        let plain = (command: TmuxTabs.command(tmux: "/t/tmux", session: "Main"), title: "Main")
+        let none = context(layout: "").startTab()
+        #expect(none.tab == plain && none.problem == nil)
+        let layout = context(layout: "main").startTab()
+        #expect(layout.tab == (TmuxLayouts.command(tmux: "/t/tmux", tmuxp: "/t/tmuxp", layout: main), "Main"))
+        #expect(layout.problem == nil)
+        let missing = context(layout: "gone").startTab()
+        #expect(missing.tab == plain && missing.problem == "[tmux] layout is gone, but tmuxp has no such layout.")
+        let noTmuxp = context(layout: "main", tmuxp: nil).startTab()
+        #expect(noTmuxp.tab == plain && noTmuxp.problem == "[tmux] layout is main, but tmuxp was not found.")
+    }
+
+    @Test func aLineShowsItsSession() {
+        let context = context(layout: "")
+        #expect(context.session(of: .session("work")) == "work")
+        #expect(context.session(of: .layout(path: "/l/main.yaml")) == "Main")
+        #expect(context.session(of: .layout(path: "/l/me.yaml")) == nil)
+        #expect(context.session(of: .host("h")) == nil)
+        #expect(context.session(of: .shell) == nil)
+    }
+}

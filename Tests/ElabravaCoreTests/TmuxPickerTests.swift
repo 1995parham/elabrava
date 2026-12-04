@@ -172,6 +172,28 @@ import Testing
         #expect(lines.last == "tmux new-session -A -s it's Main")
     }
 
+    // MARK: The control socket
+
+    @Test func sessionNamesOneSessionLayoutOrHost() throws {
+        func call(_ params: String) -> Control.Call? {
+            try? Control.parse(#"{"id":1,"method":"session","params":\#(params)}"#).get().call
+        }
+        #expect(call(#"{"name":"Main"}"#) == .session(.name("Main")))
+        #expect(call(#"{"layout":"avee"}"#) == .session(.layout("avee")))
+        #expect(call(#"{"host":"death-star.home"}"#) == .session(.host("death-star.home")))
+        #expect(call(#"{}"#) == nil)
+        #expect(call(#"{"name":"Main","host":"h"}"#) == nil)
+        #expect(call(#"{"name":"  "}"#) == nil)
+        #expect(call(#"{"name":1}"#) == nil)
+        // It names no tab, so a shell in a tab does not give its own.
+        let line = try ControlCommand.request(["session", "name=Main"], environment: ["ELABRAVA_TAB": "3"]).get()
+        #expect(JSON(line: line)?["params"] == ["name": "Main"])
+    }
+
+    @Test func eachClientShowsASession() {
+        #expect(TmuxTabs.clients(["4242 Main", "77 Hatchup IO", "x Main", "9"]) == [4242: "Main", 77: "Hatchup IO"])
+    }
+
     // MARK: The list
 
     @Test func theListHasTheSessionsTheLayoutsTheHostsAndTheShell() {

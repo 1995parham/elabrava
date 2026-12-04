@@ -29,6 +29,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// The lines of ⌘T's tmux list that were opened, the latest first
     /// (`ElabravaApp+TmuxTabs.swift`).
     var tmuxPicks = PaletteHistory()
+    /// The host of each ssh tab that ⌘T or `ctl session` opened, by tab id:
+    /// tmux on the host cannot say which tab shows it.
+    var tmuxHostTabs: [Int: String] = [:]
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -133,6 +136,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         startQuickTerminal(settings, makeView: { makeView($0, nil, nil) })
         let session = startSession(environment: environment, terminals: terminals)
         self.session = session
+        terminals.onSession = { [weak self] in
+            self?.showTmuxSession($0) ?? .failure(Control.Failure(.badRequest, "Elabrava is quitting."))
+        }
         let sessions = openTmuxSessions()
         guard let window = sessions ?? (settings.restoreSession ? session.restore() : nil) ?? terminals.open()?.window
         else { return }

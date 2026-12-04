@@ -200,7 +200,8 @@ public struct Settings: Sendable, Equatable {
             enabled: take("tmux.tabs", config.bool, else: fallback.tmuxTabs.enabled),
             session: take(
                 "tmux.session", config.string, { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
-                else: fallback.tmuxTabs.session))
+                else: fallback.tmuxTabs.session),
+            layout: take("tmux.layout", config.string, else: fallback.tmuxTabs.layout).trimmingCharacters(in: .whitespaces))
         let pictures = fallback.images
         images = ImageOptions(
             enabled: take("images.enabled", config.bool, else: pictures.enabled),

@@ -437,6 +437,9 @@ public struct ConfigFile: Sendable, Equatable {
         # The session to make at launch when tmux has none, and the one an
         # ssh tab attaches to on its host (or makes there).
         session = "Main"
+        # A tmuxp layout (its file's name without .yaml) that makes the
+        # session at launch when no session runs; empty makes a plain one.
+        layout = ""
 
         [images]
         # Show the images a program sends with the kitty graphics protocol,

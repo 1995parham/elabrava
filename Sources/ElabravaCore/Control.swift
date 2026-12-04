@@ -43,16 +43,29 @@ public enum Control {
         /// tab's window; `show` true also opens the palette with the text,
         /// false closes it.
         case palette(tab: Int, text: String, show: Bool?)
+        /// `[tmux] tabs`: shows the tab of a tmux session, a tmuxp layout's
+        /// session or an ssh host, and opens one when there is none.
+        case session(SessionTarget)
 
         public var tab: Int? {
             switch self {
-            case .list, .open, .reload, .quick: nil
+            case .list, .open, .reload, .quick, .session: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
                 .palette(let tab, _, _):
                 tab
             }
         }
+    }
+
+    /// What `session` shows: exactly one of its `name`, `layout` and `host`.
+    public enum SessionTarget: Sendable, Equatable {
+        /// A session of tmux's default server, made when it does not run.
+        case name(String)
+        /// A tmuxp layout, by its file's name without the extension.
+        case layout(String)
+        /// A host of ssh's config, with tmux on it.
+        case host(String)
     }
 
     /// What `wait` waits for on the screen.
@@ -234,6 +247,21 @@ public enum Control {
             default: throw Failure(.badRequest, "`show` is true or false.")
             }
             return .palette(tab: try tab(), text: try string("text") ?? "", show: show)
+        case "session":
+            let given = try [
+                string("name").map(SessionTarget.name), string("layout").map(SessionTarget.layout),
+                string("host").map(SessionTarget.host),
+            ].compactMap(\.self)
+            guard given.count == 1, let target = given.first else {
+                throw Failure(.badRequest, "`session` needs one of `name`, `layout` and `host`.")
+            }
+            switch target {
+            case .name(let text), .layout(let text), .host(let text):
+                guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+                    throw Failure(.badRequest, "The name of `session` is not empty.")
+                }
+            }
+            return .session(target)
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
@@ -241,7 +269,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands", "palette",
+        "commands", "palette", "session",
     ]
 
     static var keyNames: String {

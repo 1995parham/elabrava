@@ -12,10 +12,14 @@ public enum TmuxTabs {
         /// The session to make at launch when the server has none, and the
         /// one an ssh tab attaches to on its host.
         public var session: String
+        /// A tmuxp layout, by its file's name without the extension, that
+        /// makes the session at launch when no session runs; empty for none.
+        public var layout: String
 
-        public init(enabled: Bool, session: String) {
+        public init(enabled: Bool, session: String, layout: String = "") {
             self.enabled = enabled
             self.session = session
+            self.layout = layout
         }
     }
 
@@ -34,14 +38,47 @@ public enum TmuxTabs {
     /// The names of the server's sessions, in tmux's order; empty when no
     /// server runs or it does not answer within `timeout`. `server` is a
     /// `-L` name; nil is the default server, which a tab's client also
-    /// finds, also when `environment` is in a tmux pane. Runs tmux, which answers in a few milliseconds.
+    /// finds, also when `environment` is in a tmux pane. Runs tmux, which
+    /// answers in a few milliseconds.
     public static func sessions(
         tmux: String, environment: [String: String], server: String? = nil, timeout: TimeInterval = 2
+    ) -> [String] {
+        lines(tmux: tmux, ["list-sessions", "-F", "#{session_name}"], environment: environment, server: server, timeout: timeout)
+    }
+
+    /// The session each client of the server shows, by the client's pid. A
+    /// tab's shell `exec`s its client, so the pid is the tab's. Empty as
+    /// for `sessions`.
+    public static func clients(
+        tmux: String, environment: [String: String], server: String? = nil, timeout: TimeInterval = 2
+    ) -> [Int32: String] {
+        clients(
+            lines(
+                tmux: tmux, ["list-clients", "-F", "#{client_pid} #{session_name}"], environment: environment,
+                server: server, timeout: timeout))
+    }
+
+    /// The lines of `list-clients -F '#{client_pid} #{session_name}'`; a
+    /// session's name may hold spaces.
+    static func clients(_ lines: [String]) -> [Int32: String] {
+        var clients: [Int32: String] = [:]
+        for line in lines {
+            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let pid = Int32(parts[0]) else { continue }
+            clients[pid] = parts[1]
+        }
+        return clients
+    }
+
+    /// The lines tmux writes for `arguments`; empty when it fails or does
+    /// not answer within `timeout`.
+    private static func lines(
+        tmux: String, _ arguments: [String], environment: [String: String], server: String?, timeout: TimeInterval
     ) -> [String] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tmux)
         process.environment = outside(environment)
-        process.arguments = (server.map { ["-L", $0] } ?? []) + ["list-sessions", "-F", "#{session_name}"]
+        process.arguments = (server.map { ["-L", $0] } ?? []) + arguments
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

@@ -3,53 +3,69 @@ import ElabravaCore
 
 /// `[tmux] tabs` (`TmuxTabs`): at launch a tab for each session of tmux's
 /// default server, and ⌘T lists the sessions, tmuxp's layouts and ssh's
-/// hosts to open one of them in a new tab (`TmuxPicker`).
+/// hosts to open one of them in a new tab (`TmuxPicker`). A session or a
+/// host that has a tab already is shown in that tab, for ⌘T and for the
+/// control socket's `session` alike.
 extension ElabravaApp {
     static let noTmux = "[tmux] tabs is on, but tmux was not found in PATH, /opt/homebrew/bin, /usr/local/bin or /usr/bin."
     static let tmuxPickerPlaceholder = "Open a session, a tmuxp layout or an ssh host"
 
-    /// tmux, when `[tmux] tabs` is on and tmux is there.
-    private var tmuxForTabs: String? {
-        guard live?.settings.tmuxTabs.enabled == true else { return nil }
-        return TmuxTabs.program(environment: ProcessInfo.processInfo.environment)
+    /// What the tmux tabs need, read again each time: nil when `[tmux]
+    /// tabs` is off or there is no tmux.
+    private var tmuxTabs: TmuxTabsContext? {
+        guard let options = live?.settings.tmuxTabs, options.enabled else { return nil }
+        let environment = ProcessInfo.processInfo.environment
+        guard let tmux = TmuxTabs.program(environment: environment) else { return nil }
+        let tmuxp = TmuxTabs.program("tmuxp", environment: environment)
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return TmuxTabsContext(
+            tmux: tmux, tmuxp: tmuxp, options: options, environment: environment, home: home,
+            layouts: tmuxp == nil ? [] : TmuxLayouts.find(environment: environment, home: home))
     }
 
-    /// A window with a tab for each running session, or for `[tmux]
-    /// session` when none runs; the tab of that session, else the first,
-    /// is the one to show. Nil when the tabs are off or there is no tmux.
+    /// A window with a tab for each running session. When none runs, one
+    /// tab for `[tmux] session`, which `[tmux] layout` makes when it is
+    /// set (a banner says so when the layout or tmuxp is not there). The
+    /// tab of that session, else the first, is the one to show. Nil when
+    /// the tabs are off or there is no tmux.
     func openTmuxSessions() -> NSWindow? {
-        guard let tmux = tmuxForTabs, let options = live?.settings.tmuxTabs else { return nil }
-        let running = TmuxTabs.sessions(tmux: tmux, environment: ProcessInfo.processInfo.environment)
+        guard let context = tmuxTabs else { return nil }
+        let running = TmuxTabs.sessions(tmux: context.tmux, environment: context.environment)
+        var tabs = running.map { (command: TmuxTabs.command(tmux: context.tmux, session: $0), title: $0) }
+        var problem: String?
+        if running.isEmpty {
+            let start = context.startTab()
+            tabs = [start.tab]
+            problem = start.problem
+        }
         var opened: [NSWindow] = []
-        for name in running.isEmpty ? [options.session] : running {
-            let command = TmuxTabs.command(tmux: tmux, session: name)
-            guard let (_, window, _) = terminals.open(command: command, beside: opened.last) else { continue }
-            window.title = name
+        for tab in tabs {
+            guard let (_, window, _) = terminals.open(command: tab.command, beside: opened.last) else { continue }
+            window.title = tab.title
             if opened.isEmpty, let frame = session?.lastFrame() { window.setFrame(frame, display: false) }
             opened.append(window)
         }
-        return opened.first { $0.title == options.session } ?? opened.first
+        let shown = opened.first { $0.title == context.options.session } ?? opened.first
+        if let problem { (shown as? TerminalWindow)?.showBanner(problem) }
+        return shown
     }
 
     /// ⌘T with `[tmux] tabs`: the command palette's view over the tab in
     /// front lists the running sessions, tmuxp's layouts (when tmuxp is
-    /// there), ssh's hosts and a plain shell; the line picked opens in a new
-    /// tab beside it. With no window, the session tabs open as at launch.
-    /// False, with nothing done, when the tabs are off or there is no tmux.
+    /// there), ssh's hosts and a plain shell; the line picked shows in its
+    /// tab, or a new tab beside the tab in front. With no window, the
+    /// session tabs open as at launch. False, with nothing done, when the
+    /// tabs are off or there is no tmux.
     func pickTmuxTab(beside front: NSWindow?) -> Bool {
-        guard let tmux = tmuxForTabs, let options = live?.settings.tmuxTabs else { return false }
+        guard let context = tmuxTabs else { return false }
         guard let front, let view = terminals.view(of: front) else {
             guard let window = openTmuxSessions() else { return false }
             window.makeKeyAndOrderFront(nil)
             return true
         }
-        let environment = ProcessInfo.processInfo.environment
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let tmuxp = TmuxTabs.program("tmuxp", environment: environment)
-        let layouts = tmuxp == nil ? [] : TmuxLayouts.find(environment: environment, home: home)
         let items = TmuxPicker.items(
-            sessions: TmuxTabs.sessions(tmux: tmux, environment: environment), layouts: layouts,
-            hosts: SSHHosts.read(home: home))
+            sessions: TmuxTabs.sessions(tmux: context.tmux, environment: context.environment), layouts: context.layouts,
+            hosts: SSHHosts.read(home: context.home))
         front.makeKeyAndOrderFront(nil)
         view.closePalette()
         view.showPalette(
@@ -58,13 +74,102 @@ extension ElabravaApp {
         ) { [weak self, weak front] item in
             guard let self, let target = TmuxPicker.target(item.id) else { return }
             tmuxPicks.use(item.id)
-            let opener = TmuxOpener(tmux: tmux, tmuxp: tmuxp, layouts: layouts, session: options.session)
-            guard let (command, title) = opener.tab(for: target) else { return openShellTab(beside: front) }
-            guard let (_, window, _) = terminals.open(command: command, beside: front) else { return }
-            window.title = title
-            window.makeKeyAndOrderFront(nil)
+            if showTmuxTab(target, context: context, beside: front) == nil { openShellTab(beside: front) }
         }
         return true
+    }
+
+    /// The control socket's `session`: the tab of a session, a layout's
+    /// session or a host, shown, or opened beside the tab in front.
+    func showTmuxSession(_ target: Control.SessionTarget) -> Result<(tab: Int, opened: Bool), Control.Failure> {
+        guard let context = tmuxTabs else {
+            return .failure(Control.Failure(.badRequest, "[tmux] tabs is off, or tmux was not found."))
+        }
+        let line: TmuxPicker.Target
+        switch target {
+        case .name(let name):
+            line = .session(name.trimmingCharacters(in: .whitespaces))
+        case .host(let host):
+            line = .host(host)
+        case .layout(let name):
+            guard context.tmuxp != nil else { return .failure(Control.Failure(.badRequest, "tmuxp was not found.")) }
+            guard let layout = context.layouts.first(where: { $0.name == name }) else {
+                return .failure(Control.Failure(.badRequest, "There is no tmuxp layout \(name)."))
+            }
+            line = .layout(path: layout.path)
+        }
+        guard let shown = showTmuxTab(line, context: context, beside: terminals.frontWindow) else {
+            return .failure(Control.Failure(.badRequest, "Elabrava cannot open that tab."))
+        }
+        return .success(shown)
+    }
+
+    /// Shows the tab of `target`: the tab whose tmux client shows its
+    /// session, or the ssh tab of its host; else opens a new tab beside
+    /// `front`. Nil for the shell and for a layout that is gone.
+    private func showTmuxTab(_ target: TmuxPicker.Target, context: TmuxTabsContext, beside front: NSWindow?) -> (
+        tab: Int, opened: Bool
+    )? {
+        let tabs = terminals.tabs
+        let open: Int?
+        switch target {
+        case .host(let host):
+            tmuxHostTabs = tmuxHostTabs.filter { id, _ in tabs.contains { $0.id == id } }
+            open = tmuxHostTabs.first { $0.value == host }?.key
+        default:
+            let session = context.session(of: target)
+            let clients = TmuxTabs.clients(tmux: context.tmux, environment: context.environment)
+            open = session.flatMap { session in tabs.first { $0.view.pid.flatMap { clients[$0] } == session }?.id }
+        }
+        if let open, let window = tabs.first(where: { $0.id == open })?.window {
+            window.makeKeyAndOrderFront(nil)
+            return (open, false)
+        }
+        guard let (command, title) = context.opener.tab(for: target),
+            let (id, window, _) = terminals.open(command: command, beside: front)
+        else { return nil }
+        window.title = title
+        window.makeKeyAndOrderFront(nil)
+        if case .host(let host) = target { tmuxHostTabs[id] = host }
+        return (id, true)
+    }
+}
+
+/// `[tmux] tabs` at one moment: tmux and tmuxp, the settings, and where to
+/// find the layouts.
+struct TmuxTabsContext {
+    let tmux: String
+    let tmuxp: String?
+    let options: TmuxTabs.Options
+    let environment: [String: String]
+    let home: String
+    /// tmuxp's layouts; none without tmuxp.
+    let layouts: [TmuxLayouts.Layout]
+
+    var opener: TmuxOpener {
+        TmuxOpener(tmux: tmux, tmuxp: tmuxp, layouts: layouts, session: options.session)
+    }
+
+    /// The tmux session a line shows; nil for a host, the shell, and a
+    /// layout whose name tmuxp expands.
+    func session(of target: TmuxPicker.Target) -> String? {
+        switch target {
+        case .session(let name): name
+        case .layout(let path): layouts.first { $0.path == path }?.session
+        case .host, .shell: nil
+        }
+    }
+
+    /// The tab at launch when no session runs: `[tmux] layout` when it is
+    /// set and there, else a plain `[tmux] session`, with what was wrong.
+    func startTab() -> (tab: (command: String, title: String), problem: String?) {
+        let plain = (command: TmuxTabs.command(tmux: tmux, session: options.session), title: options.session)
+        guard !options.layout.isEmpty else { return (plain, nil) }
+        guard tmuxp != nil else { return (plain, "[tmux] layout is \(options.layout), but tmuxp was not found.") }
+        guard let layout = layouts.first(where: { $0.name == options.layout }),
+            let tab = opener.tab(for: .layout(path: layout.path))
+        else { return (plain, "[tmux] layout is \(options.layout), but tmuxp has no such layout.") }
+        return (tab, nil)
     }
 }
 

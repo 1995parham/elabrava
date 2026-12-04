@@ -30,6 +30,9 @@ public enum ControlCommand {
           Elabrava ctl commands tab=1
           Elabrava ctl output tab=1 index=0 lines=100
           Elabrava ctl palette tab=1 text=zoom show=true
+          Elabrava ctl session name=Main
+          Elabrava ctl session layout=avee
+          Elabrava ctl session host=death-star.home.1995parham.me
         """
 
     /// The request line for the arguments after `ctl`, or a message.
@@ -58,7 +61,7 @@ public enum ControlCommand {
                 params[key] = value
             }
         }
-        let tabless: Set = ["list", "open", "reload", "quick"]
+        let tabless: Set = ["list", "open", "reload", "quick", "session"]
         if !tabless.contains(method), params["tab"] == nil, let tab = environment["ELABRAVA_TAB"].flatMap(Int.init) {
             params["tab"] = .int(tab)
         }

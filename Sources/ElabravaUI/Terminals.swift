@@ -36,6 +36,8 @@ final class Terminals {
     var reload: (() -> ConfigState.Change)?
     /// The control socket's `quick`; the app delegate sets it.
     var onQuick: ((QuickTerminal.Action) -> Result<JSON, Control.Failure>)?
+    /// `session`: the tab of a tmux session, layout or host (`ElabravaApp+TmuxTabs`).
+    var onSession: ((Control.SessionTarget) -> Result<(tab: Int, opened: Bool), Control.Failure>)?
     /// A tab is closing, while its window is still in its tab group; the
     /// app delegate keeps it for ⇧⌘T.
     var onClosing: ((NSWindow, TerminalView) -> Void)?
@@ -184,6 +186,12 @@ final class Terminals {
             case .success(let result): answer(result)
             case .failure(let failure): reply(Control.Response(id: id, error: failure))
             case nil: fail(.badRequest, "Elabrava has no quick terminal now.")
+            }
+        case .session(let target):
+            switch onSession?(target) {
+            case .success(let shown): answer(["tab": info(shown.tab), "opened": .bool(shown.opened)])
+            case .failure(let failure): reply(Control.Response(id: id, error: failure))
+            case nil: fail(.badRequest, "[tmux] tabs is off, or tmux was not found.")
             }
         case .output(let tab, let index, let lines):
             switch entries[tab]!.view.commandOutput(index, tab: tab) {

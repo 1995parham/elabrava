@@ -342,6 +342,15 @@ public struct MCPServer {
                     "description": "What to do; status by default.",
                 ]
             ], required: []),
+        Tool(
+            name: "elabrava_session", method: "session",
+            description:
+                "With [tmux] tabs on: show the tab of a tmux session (name), of a tmuxp layout's session (layout, the file's name without .yaml) or of an ssh host (host), and open one when there is none. Give exactly one. Gives the tab and `opened`.",
+            properties: [
+                "name": ["type": "string", "description": "A session of tmux's default server; made when it does not run."],
+                "layout": ["type": "string", "description": "A tmuxp layout; loaded when its session does not run."],
+                "host": ["type": "string", "description": "A host of ssh's config; ssh, then tmux on the host."],
+            ], required: []),
     ]
 
     // MARK: The process
