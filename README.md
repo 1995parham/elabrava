@@ -43,6 +43,15 @@ When Elabrava quits (⌘Q, a logout, a restart for an update, or `kill`), it sav
 
 The session is a JSON file, `session.json`, in Elabrava's state folder: `$ELABRAVA_STATE`, else `$XDG_STATE_HOME/elabrava`, else `~/.local/state/elabrava`. Only you can read it: the file is `0600`, and a state folder that Elabrava makes is `0700`. A copy started with `-ApplePersistenceIgnoreState YES` on its command line (as `just try` does) reads and writes no session unless `ELABRAVA_STATE` names a folder for it, so a test copy never changes your own; the same key set in the global defaults (`defaults write -g`) does not count.
 
+## tmux control mode
+
+Run `tmux -CC` (for example `tmux -CC new -A -s Main`, also over ssh) in a tab, and each tmux window opens as a native tab beside it, as in iTerm2. The tab where tmux started stays as the gateway: it says which session is attached, and Escape or `q` there, or closing it, detaches. Quitting Elabrava detaches too: the session goes on in tmux, and the next `tmux -CC attach` brings its tabs back.
+
+- **Panes.** A window with several panes shows them all, each where tmux puts it, with a thin line between them. A click on a pane gives it the keys and makes it tmux's active pane. Each pane is a terminal of its own, so find (⌘F), selection, copy and the scrollback (the history comes from tmux when it attaches) work on it.
+- **Size.** A tmux tab's size is the size Elabrava asks tmux for; tmux decides the panes' sizes.
+- **Closing.** ⌘W on a tmux tab asks, then kills that tmux window. ⇧⌘W closes the tabs and leaves the windows in tmux. Windows made, closed or renamed from another tmux client follow in Elabrava.
+- **Not yet.** ⌘T in a tmux tab opens a shell tab, not a tmux window; ⌘+ and ⌘− change one pane's letters, not the window's; Secure Keyboard Entry does not see a password prompt in a tmux pane; a tab's ⇧⌘T does not bring a tmux window back.
+
 ## Quick terminal
 
 A global hotkey slides a terminal down from the top of the screen that has the pointer, above every other window and on the Space you are on; the same hotkey slides it up again. Its shell keeps running while it is hidden, so the next press brings back the same session. It hides by itself when you click another window (`hide_on_blur`), and ⌘W in it ends its shell. With Reduce Motion on in System Settings › Accessibility › Display, it shows and hides without the slide.

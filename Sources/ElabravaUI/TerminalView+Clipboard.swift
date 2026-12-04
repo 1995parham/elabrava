@@ -59,7 +59,7 @@ extension TerminalView {
             guard let self else { return }
             let text = allowed ? Clipboard.readable(clipboard.pasteboard.string(forType: .string)) : nil
             let data = request.answer(text)
-            if let output = clipboard.output { output(data) } else { pty?.write(data) }
+            if let output = clipboard.output { output(data) } else { toProgram(data) }
         }
         // Only the answer to the question on screen ends it; a read refused
         // while it is up leaves the question up.

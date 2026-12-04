@@ -15,7 +15,10 @@ struct CursorBlinkState {
 extension TerminalView {
     /// Whether the cursor is drawn as in the key window; nil draws none (a
     /// view with no window, as in most tests).
-    var cursorFocused: Bool? { drawsCursor ?? window.map(\.isKeyWindow) }
+    var cursorFocused: Bool? {
+        // Of a tmux window's panes, only the one with the keys.
+        drawsCursor ?? window.map { $0.isKeyWindow && (tmux.pane == nil || $0.firstResponder === self) }
+    }
 
     /// Draws the cursor of `screen` at its place (`Screen.cursorPlace`,
     /// mirrored in a right-to-left run), in the colour a program set (OSC

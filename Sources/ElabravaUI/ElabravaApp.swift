@@ -24,6 +24,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     var session: SessionKeeper?
     /// Secure keyboard entry (`ElabravaApp+SecureInput.swift`).
     var secureKeyboard: SecureKeyboard?
+    /// tmux control mode's tabs (`TmuxController.swift`).
+    var tmux: TmuxHost?
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -80,8 +82,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             view.secureManual = { [weak secure] in secure?.manual ?? false }
             view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }
             view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
+            view.tmux.start = { [weak self] gateway in self?.tmux?.start(gateway) }
             return view
         }
+        tmux = TmuxHost(terminals: terminals, settings: { live.settings }, makeView: { makeView(0, nil, nil) })
         terminals.makeWindow = { [live, notifier] tab, command, directory in
             let settings = live.settings
             let view = makeView(tab, command, directory)
@@ -118,6 +122,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 view.apply(settings)
             }
             self?.secureKeyboard?.apply(settings.security)
+            self?.tmux?.apply(settings)
         }
         live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
         live.start()

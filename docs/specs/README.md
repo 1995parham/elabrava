@@ -25,3 +25,4 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | [Pointer shapes](pointer-shapes.md) (OSC 22 names to each platform's pointer, the I-beam, the link hand, `[mouse] hide_while_typing`) | written; macOS has it, Linux not started |
 | [Font options](font-options.md) (`[font] style`, `line_height` and `features`, the cell's height and inset, ligatures that keep the grid, the cursor's cell) | written; macOS has it, Linux not started |
 | [Grapheme clusters and synchronized output](graphemes-and-sync.md) (mode 2027 on by default, mode 2026 and its 1-second limit) | written; macOS has it, Linux not started |
+| [tmux control mode](tmux-control-mode.md) (`tmux -CC`: the start and the end, the replies and notifications, the layouts, a pane from its capture, keys as `send-keys -H`, the client's size, detach and kill) | written; macOS has it, Linux not started |

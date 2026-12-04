@@ -80,6 +80,9 @@ public final class TerminalView: NSView {
     /// The output started or ended a password prompt: the owner of secure
     /// input acts now, before the first key of the password, not at its next poll.
     var onPasswordPrompt: (() -> Void)?
+    /// tmux control mode (`TerminalView+Tmux`): the session this tab
+    /// attached to, or the tmux pane this view shows.
+    var tmux = TmuxLink()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -122,7 +125,7 @@ public final class TerminalView: NSView {
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateBlink()
-        guard window != nil, pty == nil else { return }
+        guard window != nil, pty == nil, tmux.pane == nil else { return }
         let (columns, rows) = grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
         do {
@@ -130,33 +133,38 @@ public final class TerminalView: NSView {
                 command: settings.shell, arguments: command.map { ["-c", $0] } ?? [], environment: environment,
                 directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
                 width: columns * terminal.cellWidth, height: rows * terminal.cellHeight,
-                onOutput: { [weak self] data in
-                    guard let self else { return }
-                    terminal.write(data)
-                    if !holdsDrawing {
-                        redraw(terminal.changedRows())
-                        updateBlink()
-                    }
-                    findBar?.terminalChanged()
-                    // The output may have moved the link under the pointer.
-                    if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
-                    // A program may have asked for another pointer (OSC 22).
-                    updatePointer()
-                    onChange?()
-                    if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
-                    if checkPasswordPrompt() { onPasswordPrompt?() }
-                    checkForeground()
-                },
-                onExit: { [weak self] in self?.onExit?() })
+                onOutput: { [weak self] data in self?.output(data) }, onExit: { [weak self] in self?.onExit?() })
         } catch {
             terminal.write("Elabrava could not start \(settings.shell): \(error)\r\n")
             needsDisplay = true
         }
     }
 
+    /// What the program wrote (for a tmux pane, what tmux said it wrote):
+    /// the screen, the redraw and what watches the output. A tmux in
+    /// control mode takes its part of it first (`takeTmux`).
+    func output(_ data: Data) {
+        guard let data = takeTmux(data) else { return }
+        terminal.write(data)
+        if !holdsDrawing {
+            redraw(terminal.changedRows())
+            updateBlink()
+        }
+        findBar?.terminalChanged()
+        // The output may have moved the link under the pointer.
+        if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
+        // A program may have asked for another pointer (OSC 22).
+        updatePointer()
+        onChange?()
+        if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
+        if checkPasswordPrompt() { onPasswordPrompt?() }
+        checkForeground()
+    }
+
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        let (columns, rows) = grid()
+        // A tmux pane's size is tmux's.
+        let (columns, rows) = tmux.pane.map { ($0.columns, $0.rows) } ?? grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
         pty?.resize(
             columns: columns, rows: rows, width: columns * terminal.cellWidth, height: rows * terminal.cellHeight)
@@ -168,7 +176,7 @@ public final class TerminalView: NSView {
 
     /// The columns and rows that fit inside the padding.
     private func grid() -> (Int, Int) {
-        let padding = CGFloat(settings.padding)
+        let padding = gridPadding
         let columns = Int((bounds.width - 2 * padding) / cell.width)
         let rows = Int((bounds.height - 2 * padding - titlebarHeight) / cell.height)
         return (max(columns, 2), max(rows, 1))
@@ -176,7 +184,7 @@ public final class TerminalView: NSView {
 
     /// The window's content goes under its transparent title bar; the text starts below it.
     var titlebarHeight: CGFloat {
-        guard let window else { return 0 }
+        guard let window, tmux.pane == nil else { return 0 }
         return window.frame.height - window.contentLayoutRect.height
     }
 
@@ -253,7 +261,7 @@ public final class TerminalView: NSView {
     }
 
     /// The top left of the grid: the padding, below the title bar.
-    var gridOrigin: CGPoint { CGPoint(x: CGFloat(settings.padding), y: CGFloat(settings.padding) + titlebarHeight) }
+    var gridOrigin: CGPoint { CGPoint(x: gridPadding, y: gridPadding + titlebarHeight) }
 
     /// A right-to-left run laid out as one line, so the letters join and the
     /// words read from the right: the text, the place it is drawn at, and
@@ -297,6 +305,7 @@ public final class TerminalView: NSView {
 
     public override func becomeFirstResponder() -> Bool {
         needsDisplay = true
+        tmuxFocused()
         if window?.isKeyWindow == true { reportFocus(true) }
         return true
     }
@@ -332,7 +341,7 @@ public final class TerminalView: NSView {
             terminal.scrollToBottom()
             needsDisplay = true
         }
-        pty?.write(input)
+        toProgram(input)
         inputSent(input)
     }
 
@@ -347,6 +356,7 @@ public final class TerminalView: NSView {
 
     /// Hangs up on the program, as when the window closes.
     func hangUp() {
+        tmuxHangUp()
         pty?.terminate()
     }
 }

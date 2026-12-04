@@ -8,7 +8,8 @@ import ElabravaCore
 final class Terminals {
     private struct Entry {
         let window: NSWindow
-        let view: TerminalView
+        /// A tmux tab's is its active pane, which changes (`show`).
+        var view: TerminalView
         let observer: NSObjectProtocol
         /// The tab bar comes and goes, and the text starts below it.
         let layout: NSKeyValueObservation
@@ -72,6 +73,14 @@ final class Terminals {
         // After the observers: the tab bar may come inside this call.
         if let front { front.addTabbedWindow(window, ordered: .above) }
         return (id, window, view)
+    }
+
+    /// The control socket reads and types into `view` in `window`'s tab
+    /// from now on: a tmux tab's active pane changed.
+    func show(_ view: TerminalView, in window: NSWindow) {
+        guard let id = entries.first(where: { $0.value.window === window })?.key else { return }
+        entries[id]?.view = view
+        view.onChange = { [weak self] in self?.check(id) }
     }
 
     /// Every open terminal and its window.
@@ -149,7 +158,9 @@ final class Terminals {
             waiters[tab, default: []].append(waiter)
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(milliseconds), execute: timeout)
         case .close(let tab):
-            entries[tab]!.window.close()
+            let window = entries[tab]!.window
+            // A tmux tab closes when tmux has killed its window.
+            if let tmux = window as? TmuxTabWindow { tmux.killWithoutAsking() } else { window.close() }
             answer([:])
         case .search(let tab, let text, let show):
             let view = entries[tab]!.view

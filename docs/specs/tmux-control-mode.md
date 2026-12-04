@@ -1,0 +1,51 @@
+# tmux control mode
+
+## Who shares it and why
+
+Elabrava is for use with tmux, often over ssh. With `tmux -CC` (control mode, as iTerm2 has it) the tmux windows become native tabs of the app, so the app's own tabs, find, selection, copy and scrollback work on them, and closing the app detaches instead of killing anything. Both apps read the same protocol from tmux, so they must split it from the screen at the same bytes, answer the same messages the same way and send the same commands.
+
+## The data
+
+tmux(1), CONTROL MODE, for tmux 3.8; older servers send the same lines.
+
+- **The start and the end.** `tmux -CC` writes `ESC P 1000 p` (a DCS) and then the protocol; it leaves with a line `%exit` (with a reason or none) and `ESC \`. The bytes before the start and after the end are the screen's. A start split between two reads still counts.
+- **Lines.** Each line ends with `\n`, which the pty makes `\r\n`; one `\r` at the end is dropped. Outside a reply every line starts with `%`; a line that does not (the shell's prompt after the client was killed or ssh dropped) ends control mode at once, and that line is the screen's.
+- **Replies.** Each command gets one block: `%begin time number flags`, its lines, then `%end` or `%error` with the same number. A line inside a block that looks like `%end` with another number is a line of the block. No notification comes inside a block. The first block answers the command that started control mode (`attach`, `new`); every other block answers the commands in the order they were sent.
+- **Notifications** (the ids are `@` window, `%` pane, `$` session): `%output %p value` and `%extended-output %p age … : value` (the value follows the first lone `:`), where `\ooo` (three octal digits) is one byte and every other byte is itself, so a UTF-8 letter or an escape may be split between two notifications; `%window-add`, `%window-close`, `%window-renamed @w name`, `%window-pane-changed @w %p`, `%unlinked-window-add`, `-close`, `-renamed`, `%layout-change @w layout visible-layout flags`, `%session-changed $s name`, `%session-renamed name`, `%sessions-changed`, `%session-window-changed $s @w`, `%client-session-changed`, `%client-detached`, `%pane-mode-changed`, `%pause %p`, `%continue %p`, `%message`, `%config-error`, `%exit [reason]`. Others are kept as unknown and ignored.
+- **Layouts** come in two forms, and both are read: `csum,WxH,X,Y` then `,pane` (a pane), `{…}` (cells side by side) or `[…]` (cells one above the other), cells joined by commas; and tmux 3.8's JSON (`{"V":2,"L":{"t":"p"|"h"|"v","w","h","x","y","I":"%p","c":[…]}}`), which a client gets with the `new-layouts` flag. Neighbouring cells leave one column or row between them for the border.
+
+## What each app does
+
+1. **Splitting the output.** Every tab's output goes through the splitter. While control mode runs, nothing of it reaches the tab's screen but the app's own lines (that the session is attached, how to detach, errors, that it detached).
+2. **Attaching.** At the start the app sends the tab's size, `refresh-client -C WxH`. At `%session-changed` it closes the tabs of an earlier session and sends `list-windows -F "#{window_id} #{window_index} #{window_active} #{pane_id} #{window_layout} #{window_name}"` (the name last, so it may hold spaces; `pane_id` is the window's active pane).
+3. **Windows.** The reply to `list-windows` opens a tab for each window not known, after the tab of the window before it by index (the first right after the gateway tab, the tab that ran tmux), closes the tabs of windows no longer listed, and updates the others' names and layouts. `%window-add` lists the windows again (the new window's layout comes only then). `%window-close` closes its tab; `%window-renamed` names it; `%layout-change` of a known window places its panes again; a layout for a window not listed yet waits for the list. tmux's current window (`window_active`, `%session-window-changed` of this session) is selected when the selected tab is the gateway or another tab of this session; a tab the person picks becomes tmux's current window (`select-window -t @w`).
+4. **Panes.** A pane new to the app gets `display-message -p -t %p` with `#{pane_id} #{cursor_x} #{cursor_y} #{alternate_on} #{cursor_flag} #{keypad_cursor_flag} #{keypad_flag} #{bracket_paste_flag} #{mouse_standard_flag} #{mouse_button_flag} #{mouse_all_flag} #{mouse_sgr_flag} #{pane_height} #{history_size}`; at its reply, the history (`capture-pane -p -e -J -t %p -S - -E -1`, only when `history_size` is not 0 and the pane is not on the alternate screen, because with no history tmux gives the screen's first line) and the screen (`capture-pane -p -e -N -t %p -S 0`, one line per row, so the cursor's row is right). Its output is dropped until the screen's reply: it is in the capture. The pane's terminal then gets the history's lines and the screen's rows joined by `\r\n` (on the alternate screen: `CSI ? 1049 h` and the rows only), `CSI 0 m`, the cursor (`CSI y+1 ; x+1 H`) and the modes the flags name (`CSI ? 25 l`, `CSI ? 1 h`, `ESC =`, `CSI ? 2004 h`, `CSI ? 1000 h`, `1002`, `1003`, `1006`), then each `%output`. A failed capture draws the cursor on an empty screen. `%pause` sends `refresh-client -A '%p:continue'` and draws the pane again from a new capture, cleared first.
+5. **Input.** A pane's keys go through the key encoder with that pane's modes, as `send-keys -H -t %p` and the bytes in lower-case hex, at most 256 bytes a command. A pane's own answers to queries are dropped: tmux answers them. A pane that gets the keys becomes tmux's active pane (`select-pane -t %p`); `%window-pane-changed` gives the keys to that pane.
+6. **Size.** The client's size is the grid that fits a tmux tab's content inside the padding and below the title bar, sent with `refresh-client -C WxH` only when it changes. Each pane's terminal has the pane's size from the layout, never its own.
+7. **Detaching and closing.** Escape or `q` typed in the gateway sends `detach-client`. Closing the gateway sends `detach-client` and hangs up on its pty; quitting the app hangs up on it too. Either way the session goes on in tmux. When control mode ends, every tmux tab closes. The person's close of a tmux tab asks first and then sends `kill-window -t @w`; the tab closes at tmux's `%window-close`. An agent's close (the control socket) kills the window without asking. Any other close (closing the whole window) leaves the window in tmux; it comes back at the next attach. Tmux tabs are not saved with the session and not kept for reopening.
+8. **Order.** A command is queued for its reply when it is made, so the app writes the commands in the order it made them, also when one (a new tab's size) is made while the effects of another run.
+
+## How it is shown on each platform
+
+- **macOS.** A tmux tab is a `TmuxTabWindow` (a `TerminalWindow`) with the tabbing identifier of the others; its content (`TmuxWindowView`) holds a `TerminalView` per pane, with no pty, clipped to its frame, at its cells in the layout, and a one-point line in the middle of each border column or row. Only the pane with the keys draws a solid cursor. The tab's title is the window's name; the gateway's is `tmux: <session>`. The control socket's tab of a tmux tab is its active pane.
+- **Linux.** A tmux tab is an `AdwTabPage` with a fixed-position container of one terminal widget per pane and the same dividers; the rest is the same.
+
+## The tests every app must have
+
+From real tmux output recorded on a pty (`TmuxRecordings.swift` holds them, from panes that run `/bin/sh` with the prompt `$ `):
+
+- An attach is: started, the first reply (empty, number of the attach), `%session-changed $0 t`, the layouts, `%output`, …, `%exit`, ended cleanly. The same bytes fed one at a time give the same messages.
+- Text before the start and after the end reaches the screen; a start split as `ESC P 10` + `00p` is found; an `ESC` at the end of a read reaches the screen with the next read.
+- `ESC P 1000 p %begin…%end` and then `$ ` ends uncleanly, and `$ ` is the screen's.
+- A `%error` reply keeps its lines (`can't find session: nosuch`). A line `%end 1 6 1` inside block 7 is a line.
+- The octal escapes: `a\134b\033[0m\0` is `a\b ESC [0m \0`; output split across notifications joins into `سلام ESC[31mred ESC[0m`.
+- `%window-renamed @3 my window` keeps the space; `%extended-output %2 120 future : a : b` gives `a : b`; `%exit detached (from session t)` keeps the reason.
+- The layouts `a87d,100x30,0,0,0`, `408c,100x30,0,0[100x15,0,0,0,100x14,0,16,4]` and the recorded JSON of a split in a split give the same trees as the classic form, the panes in order and the dividers (`(vertical, x 50, y 0, 15 rows)`, `(row 15, 100 columns)`); `a87d,100x30,0,0{50x30,0,0,1` and `{"V":2}` are not layouts.
+- `send-keys -H -t %3 6c 73 0d` for `ls\r`; 257 bytes make two commands; `refresh-client -C 1x1` for a size of 0.
+- The recorded 40 by 10 pane (history of 7 lines, the cursor at 2, 9) drawn on a new terminal shows `7` on its first row, the wrapped `printf` on two rows, `سلام red` with red, the prompt, the cursor at 2, 9, and 7 rows of history.
+- The session: an attach opens the windows in index order with the first after nothing and the next after it, asks for each pane's info; a pane with history asks for its history then its screen, with none only its screen; output before the screen's reply is dropped and after it passes; a window from elsewhere opens between the two it sits between; a split asks for the new pane; a closed window's output is dropped; another session closes every tab and lists again; the size is sent only when it changes.
+- The view: a split window's two panes sit one cell apart at the same top, each with its capture; a pane's keys go as `send-keys -H` of that pane; the close asks and then kills, and the tab closes at `%window-close`; a no keeps the tab; Escape in the gateway detaches and the end closes the tabs; a new split gives the pane its rows from the layout.
+
+## Where it stands
+
+macOS has it (`TmuxStream.swift`, `TmuxLayout.swift`, `TmuxCommand.swift`, `TmuxSession.swift`, `TmuxController.swift`, `TmuxWindowView.swift`, `TerminalView+Tmux.swift`), checked with a real tmux 3.8; ⌘T in a tmux tab still opens a shell tab, not a tmux window. Linux is not started.

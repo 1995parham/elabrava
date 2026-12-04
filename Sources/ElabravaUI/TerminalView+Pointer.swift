@@ -198,7 +198,7 @@ extension TerminalView: NSMenuItemValidation {
 
     private func report(_ data: Data) {
         guard !data.isEmpty else { return }
-        if let output = pointer.output { output(data) } else { pty?.write(data) }
+        if let output = pointer.output { output(data) } else { toProgram(data) }
     }
 
     /// The event's place on the grid, in cells from the grid's top left.
@@ -207,7 +207,7 @@ extension TerminalView: NSMenuItemValidation {
     /// A point of the window as a place on the grid.
     func gridLocation(inWindow point: NSPoint) -> GridLocation {
         let point = convert(point, from: nil)
-        let padding = CGFloat(settings.padding)
+        let padding = gridPadding
         return GridGeometry(cellWidth: Double(cell.width), cellHeight: Double(cell.height))
             .location(x: Double(point.x - padding), y: Double(point.y - padding - titlebarHeight))
     }
