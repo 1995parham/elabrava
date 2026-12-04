@@ -58,6 +58,7 @@ import Testing
         let replies = Replies()
         // "TN" in hex; the answer is the name in hex.
         let name = Terminal.terminfoName.utf8.map { String(format: "%02X", $0) }.joined()
+        // The tests run without the app's compiled entry (`TerminfoTests`).
         #expect(Terminal.terminfoName == "xterm-256color")
         #expect(replies.ask("\u{1b}P+q544E\u{1b}\\") == "\u{1b}P1+r544E=\(name)\u{1b}\\")
         // A full reset keeps it.

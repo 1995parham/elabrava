@@ -35,6 +35,31 @@ import Testing
         pty.terminate()
     }
 
+    /// A pipe of the app's, open without close-on-exec, is not left open in
+    /// the program: its reader sees the end when the app closes its write
+    /// end, while the program still runs.
+    @Test func theProgramKeepsNoDescriptorOfTheApps() async throws {
+        var ends: [Int32] = [-1, -1]
+        try #require(pipe(&ends) == 0)
+        defer { close(ends[0]) }
+        var output = Data()
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "printf ready; read line"], environment: [:], columns: 40,
+            rows: 5, login: false, onOutput: { output.append($0) }, onExit: {})
+        defer { pty.terminate() }
+        let deadline = Date.now + 30
+        while !String(decoding: output, as: UTF8.self).contains("ready"), Date.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(String(decoding: output, as: UTF8.self).contains("ready"), "no ready in 30 s")
+        close(ends[1])
+        var poll = pollfd(fd: ends[0], events: Int16(POLLIN), revents: 0)
+        // With the write end open in the program, a read would wait.
+        try #require(Darwin.poll(&poll, 1, 5000) == 1, "the program keeps the pipe open")
+        var byte: UInt8 = 0
+        #expect(read(ends[0], &byte, 1) == 0)
+    }
+
     /// A program that reads the pixels with `TIOCGWINSZ` at once (chafa,
     /// timg) gets them before the first resize.
     @Test func thePixelSizeIsSetFromTheStart() throws {

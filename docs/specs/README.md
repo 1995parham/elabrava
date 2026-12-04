@@ -21,7 +21,8 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | [Light and dark reports](color-scheme.md) (DSR 996, mode 2031, the scheme from the theme's background, OSC 10 and 11 after a change) | written; macOS has it with the scheme from `[theme] mode`, the background rule is in progress; Linux not started |
 | [Size reports](size-reports.md) (`CSI 14 t`, `16 t`, `18 t`, mode 2048, device pixels, the pty's pixels from the start) | written; macOS has it, Linux not started |
 | [Program status](program-status.md) (OSC 7501, the records, the title's mark, the notices and their 3-second limit, the badge, `ctl list` and `ctl wait status=`) | written; macOS has it, Linux not started |
-| [Identity queries](identity.md) (DA1, DA2, DA3, XTVERSION, XTGETTCAP `TN`, `TERM=xterm-256color`) | written; macOS has it, Linux not started |
+| [Identity queries](identity.md) (DA1, DA2, DA3, XTVERSION, XTGETTCAP `TN`, `TERM=xterm-elabrava`) | written; macOS has it, Linux not started |
+| [Terminfo](terminfo.md) (the `xterm-elabrava` entry and its capabilities, `TERMINFO`, the 4096-byte limit, ssh's `TERM` and `[shell_integration] ssh_terminfo`) | written; macOS has it, Linux not started |
 | [Pointer shapes](pointer-shapes.md) (OSC 22 names to each platform's pointer, the I-beam, the link hand, `[mouse] hide_while_typing`) | written; macOS has it, Linux not started |
 | [Font options](font-options.md) (`[font] style`, `line_height` and `features`, the cell's height and inset, ligatures that keep the grid, the cursor's cell) | written; macOS has it, Linux not started |
 | [Grapheme clusters and synchronized output](graphemes-and-sync.md) (mode 2027 on by default, mode 2026 and its 1-second limit) | written; macOS has it, Linux not started |

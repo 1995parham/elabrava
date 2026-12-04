@@ -47,6 +47,9 @@ app: vt
     cp Support/AppIcon.icns {{ APP }}/Contents/Resources/
     # The shell integration: a zsh the app starts reads shell-integration/zsh as its ZDOTDIR.
     cp -R Support/shell-integration {{ APP }}/Contents/Resources/
+    # The terminfo entry, which a tab's TERMINFO names. macOS's own tic, so that macOS's ncurses (6.0) reads it too.
+    /usr/bin/tic -x -o {{ APP }}/Contents/Resources/terminfo Support/xterm-elabrava.terminfo
+    TERMINFO={{ APP }}/Contents/Resources/terminfo /usr/bin/infocmp -x xterm-elabrava > /dev/null
     sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
     # A stable identity keeps the macOS folder grants from build to build; an ad-hoc signature is a new app to macOS each time.
     identity="$(security find-identity -p codesigning | awk '/"Elabrava Signing"/ { print $2; exit }')"; \

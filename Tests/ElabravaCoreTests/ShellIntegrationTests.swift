@@ -43,6 +43,9 @@ import Testing
         let own = ShellIntegration.environment(["ZDOTDIR": "/h/.config/zsh"], shell: "/opt/homebrew/bin/zsh", folder: Self.folder)
         #expect(own["ZDOTDIR"] == zsh)
         #expect(own[ShellIntegration.zdotdirVariable] == "/h/.config/zsh")
+        #expect(own[ShellIntegration.sshTerminfoVariable] == nil)
+        let ssh = ShellIntegration.environment([:], shell: "/bin/zsh", folder: Self.folder, sshTerminfo: true)
+        #expect(ssh[ShellIntegration.sshTerminfoVariable] == "1")
         // Another shell, or no integration in the app, is left alone.
         #expect(ShellIntegration.environment(["A": "1"], shell: "/bin/bash", folder: Self.folder) == ["A": "1"])
         #expect(ShellIntegration.environment(["A": "1"], shell: "/bin/zsh", folder: nil) == ["A": "1"])
@@ -90,6 +93,8 @@ import Testing
         let broken = Settings(config: ConfigFile(text: "[shell_integration]\nnotify_after = -1\n"))
         #expect(broken.notifyAfter == 10)
         #expect(broken.refused == ["shell_integration.notify_after"])
+        #expect(!Settings.defaults.sshTerminfo)
+        #expect(Settings(config: ConfigFile(text: "[shell_integration]\nssh_terminfo = true\n")).sshTerminfo)
     }
 }
 
@@ -233,5 +238,110 @@ extension ZshIntegrationTests {
         #expect(log.command(1, in: terminal)?.output == "one\ntwo")
         #expect(log.command(0, in: terminal)?.output == "سلام")
         #expect(log.command(0, in: terminal)?.exitCode == 1)
+    }
+}
+
+extension ZshIntegrationTests {
+    /// An ssh that says what it was given: `-G` prints a host's settings,
+    /// the install (`-T`) keeps the entry it reads, and a session writes
+    /// its TERM and arguments to `log`. On notic.test the install fails
+    /// on the host (1); down.test cannot be reached (255).
+    static func fakeSSH(in home: URL) throws {
+        let bin = home.appending(path: "bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let script = """
+            #!/bin/sh
+            host=example.test
+            case "$*" in *notic.test*) host=notic.test rc=1 ;; *down.test*) host=down.test rc=255 ;; esac
+            if [ "$1" = -G ]; then printf 'user tester\\nhostname %s\\nport 22\\nsessiontype default\\nrequesttty auto\\n' $host; exit 0; fi
+            for a in "$@"; do [ "$a" = -T ] && { cat > "$HOME/sent"; echo "install $host" >> "$HOME/log"; exit ${rc:-0}; }; done
+            echo "TERM=$TERM $*" >> "$HOME/log"
+
+            """
+        try script.write(to: bin.appending(path: "ssh"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.appending(path: "ssh").path)
+    }
+
+    /// zsh with TERM=xterm-elabrava and the fake ssh first in its path (set
+    /// at the prompt: a login shell's path_helper puts /usr/bin first); the
+    /// log after `commands` and a last line with TERM.
+    func ssh(_ commands: [String], sshTerminfo: Bool) async throws -> (log: [String], home: URL) {
+        let home = try Self.home(zdotdir: nil)
+        try Self.fakeSSH(in: home)
+        let folder = try #require(CompiledTerminfo.folder)
+        var environment = [
+            "HOME": home.path, "PATH": "/usr/bin:/bin", "USER": "test",
+            "ELABRAVA_STATE": home.appending(path: "state").path,
+        ]
+        environment = ShellIntegration.environment(
+            environment, shell: "/bin/zsh", folder: ShellIntegrationTests.folder, sshTerminfo: sshTerminfo)
+        let terminal = Terminal(columns: 200, rows: 10)
+        let pty = try Pty(
+            command: "/bin/zsh", environment: environment, directory: home.path, columns: 200, rows: 10, terminfo: folder,
+            onOutput: { terminal.write($0) }, onExit: {})
+        defer { pty.terminate() }
+        try await wait { terminal.folder != nil }
+        let last = "print -r -- \"TERM=$TERM var=${ELABRAVA_SSH_TERMINFO-gone}\" >> log"
+        pty.write(Data((["path=(~/bin $path)"] + commands + [last]).map { $0 + "\r" }.joined().utf8))
+        let log = home.appending(path: "log")
+        func lines() -> [String] {
+            ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        }
+        try await wait { lines().last?.hasPrefix("TERM=xterm-elabrava var=") == true }
+        return (lines(), home)
+    }
+
+    @Test func sshGivesTheHostXterm256colorByDefault() async throws {
+        let (log, home) = try await ssh(["ssh example.test", "ssh -p 2222 example.test uname"], sshTerminfo: false)
+        defer { try? FileManager.default.removeItem(at: home) }
+        #expect(
+            log == [
+                "TERM=xterm-256color example.test", "TERM=xterm-256color -p 2222 example.test uname",
+                "TERM=xterm-elabrava var=gone",
+            ])
+    }
+
+    @Test func sshInstallsTheEntryOnceWhenTheSettingAsks() async throws {
+        let commands = ["ssh example.test", "ssh example.test", "ssh example.test uname", "ssh -N example.test"]
+        let (log, home) = try await ssh(commands, sshTerminfo: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        // Once per host; a command or -N opens no terminal, so no install
+        // and xterm-256color.
+        #expect(
+            log == [
+                "install example.test", "TERM=xterm-elabrava example.test", "TERM=xterm-elabrava example.test",
+                "TERM=xterm-256color example.test uname", "TERM=xterm-256color -N example.test",
+                "TERM=xterm-elabrava var=gone",
+            ])
+        let sent = try String(contentsOf: home.appending(path: "sent"), encoding: .utf8)
+        #expect(sent.contains("xterm-elabrava|elabrava|Elabrava terminal emulator,"))
+        let cache = try String(contentsOf: home.appending(path: "state/ssh-terminfo"), encoding: .utf8)
+        #expect(cache == "tester@example.test:22\n")
+    }
+
+    @Test func sshTriesAFailedInstallOnlyWhenTheHostWasNotReached() async throws {
+        let commands = ["ssh notic.test", "ssh notic.test", "ssh down.test", "ssh down.test"]
+        let (log, home) = try await ssh(commands, sshTerminfo: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        #expect(
+            log == [
+                "install notic.test", "TERM=xterm-256color notic.test", "TERM=xterm-256color notic.test",
+                "install down.test", "TERM=xterm-256color down.test", "install down.test", "TERM=xterm-256color down.test",
+                "TERM=xterm-elabrava var=gone",
+            ])
+        let cache = try String(contentsOf: home.appending(path: "state/ssh-terminfo"), encoding: .utf8)
+        #expect(cache == "tester@notic.test:22 no\n")
+    }
+
+    @Test func sshWithATerminalOnlyUsesAnEntryAlreadyThere() async throws {
+        let commands = ["ssh -t example.test", "ssh example.test", "ssh -t example.test top", "ssh -tt example.test"]
+        let (log, home) = try await ssh(commands, sshTerminfo: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        #expect(
+            log == [
+                "TERM=xterm-256color -t example.test", "install example.test", "TERM=xterm-elabrava example.test",
+                "TERM=xterm-elabrava -t example.test top", "TERM=xterm-elabrava -tt example.test",
+                "TERM=xterm-elabrava var=gone",
+            ])
     }
 }

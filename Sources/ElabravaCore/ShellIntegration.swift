@@ -10,19 +10,27 @@ import Foundation
 public enum ShellIntegration {
     /// Where the integration's `.zshenv` finds the person's own ZDOTDIR.
     public static let zdotdirVariable = "ELABRAVA_ZSH_ZDOTDIR"
+    /// Set to 1 when ssh installs the terminfo entry on a host
+    /// (`[shell_integration] ssh_terminfo`); the integration reads it and
+    /// takes it out of the environment.
+    public static let sshTerminfoVariable = "ELABRAVA_SSH_TERMINFO"
 
     /// The environment of `shell` with the integration in `folder` (the
     /// app's `shell-integration`): for zsh, ZDOTDIR is `folder/zsh` and the
     /// person's own ZDOTDIR, when they have one, goes in
-    /// `ELABRAVA_ZSH_ZDOTDIR`. Another shell, or a folder without the zsh
+    /// `ELABRAVA_ZSH_ZDOTDIR`, and `sshTerminfo` sets
+    /// `ELABRAVA_SSH_TERMINFO`. Another shell, or a folder without the zsh
     /// files, keeps `environment` as it is.
-    public static func environment(_ environment: [String: String], shell: String, folder: URL?) -> [String: String] {
+    public static func environment(
+        _ environment: [String: String], shell: String, folder: URL?, sshTerminfo: Bool = false
+    ) -> [String: String] {
         guard (shell as NSString).lastPathComponent == "zsh", let folder else { return environment }
         let zsh = folder.appending(path: "zsh")
         guard FileManager.default.isReadableFile(atPath: zsh.appending(path: ".zshenv").path) else { return environment }
         var changed = environment
         changed[zdotdirVariable] = environment["ZDOTDIR"]
         changed["ZDOTDIR"] = zsh.path
+        if sshTerminfo { changed[sshTerminfoVariable] = "1" }
         return changed
     }
 

@@ -131,5 +131,117 @@ _elabrava_deferred_start() {
     builtin unfunction _elabrava_deferred_start
 }
 
+# ssh: a host does not know Elabrava's terminfo entry, xterm-elabrava, and
+# a program there with that TERM says "unknown terminal type". So ssh gives
+# the host TERM=xterm-256color, unless [shell_integration] ssh_terminfo
+# (ELABRAVA_SSH_TERMINFO=1) asks to install the entry there: then the first
+# connection to a host that opens a terminal sends the entry to tic in the
+# host's ~/.terminfo, notes the host in the state folder, and the host gets
+# xterm-elabrava. Ghostty's ssh-env and ssh-terminfo are the model.
+builtin typeset -gi _elabrava_ssh_terminfo=0
+[[ ${ELABRAVA_SSH_TERMINFO-} != 1 ]] || _elabrava_ssh_terminfo=1
+builtin unset ELABRAVA_SSH_TERMINFO
+
+# `function`, so that an alias named ssh does not change the name.
+function ssh {
+    builtin emulate -L zsh -o no_aliases
+    # Another TERM (a tmux pane, one the person set) goes on as it is.
+    if [[ $TERM != xterm-elabrava ]]; then
+        builtin command ssh "$@"
+        builtin return
+    fi
+    builtin local term=xterm-256color
+    (( _elabrava_ssh_terminfo )) && _elabrava_ssh_install "$@" && term=xterm-elabrava
+    TERM=$term builtin command ssh "$@"
+}
+
+# Installs the entry on the host that ssh's arguments name, once per user,
+# host and port; true when the host has it. False, with nothing sent, when
+# ssh would open no terminal there (a command, -N, -W, -G, -T, RequestTTY
+# no, a RemoteCommand), since only a terminal uses TERM. With -t, true only
+# when the host already has the entry: the install then would get a
+# terminal, where tic never sees the end of its input.
+_elabrava_ssh_install() {
+    builtin emulate -L zsh -o no_aliases -o extended_glob
+    [[ -t 0 && -t 1 ]] || builtin return 1
+    # ssh's options that take a value, and those that open no session,
+    # as OpenSSH's getopt string has them.
+    builtin local with_value=BbcDEeFIiJLlmOoPpQRSWw no_session=GNOQTVWf arg
+    builtin local -i skip=0 destination=0 ends=0 tty=0 i
+    for arg in "$@"; do
+        if (( skip )); then
+            skip=0
+        elif (( ends )) || [[ $arg != -?* ]]; then
+            # The destination, then a command: a terminal only with -t.
+            if (( destination )); then
+                (( tty )) || builtin return 1
+                builtin break
+            fi
+            destination=1
+        elif [[ $arg == -- ]]; then
+            ends=1
+        else
+            for (( i = 2; i <= $#arg; i++ )); do
+                [[ $no_session == *${arg[i]}* ]] && builtin return 1
+                [[ ${arg[i]} == t ]] && tty=1
+                if [[ $with_value == *${arg[i]}* ]]; then
+                    (( i == $#arg )) && skip=1
+                    builtin break
+                fi
+            done
+        fi
+    done
+    (( destination )) || builtin return 1
+
+    builtin local line user= host= port=22
+    builtin local -A config
+    for line in ${(f)"$(builtin command ssh -G "$@" 2>/dev/null)"}; do
+        config[${line%% *}]=${line#* }
+    done
+    user=${config[user]} host=${config[hostname]} port=${config[port]:-22}
+    [[ -n $user && -n $host ]] || builtin return 1
+    [[ ${config[sessiontype]:-default} == default && ${config[requesttty]:-auto} != (no|false) ]] || builtin return 1
+    [[ ${config[stdinnull]} != yes && ${config[forkafterauthentication]} != yes ]] || builtin return 1
+    (( ! ${+config[remotecommand]} )) || builtin return 1
+
+    builtin local key=$user@$host:$port
+    builtin local state=${ELABRAVA_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/elabrava}
+    builtin local cache=$state/ssh-terminfo
+    # A line "key" for a host that has the entry, "key no" for one where
+    # tic failed: neither is tried again.
+    if [[ -r $cache ]]; then
+        builtin local -a known
+        known=(${(f)"$(<$cache)"})
+        (( ${known[(Ie)$key]} )) && builtin return 0
+        (( ${known[(Ie)$key no]} )) && builtin return 1
+    fi
+    (( ! tty )) || builtin return 1
+
+    # A connection of its own, closed after it (ControlPersist=no), with
+    # no forwardings and no terminal (-T, so tic sees the end of its input).
+    # infocmp's first line, a comment, names the folder here: left out.
+    builtin local control=${${TMPDIR:-/tmp}%/}/elabrava-ssh-$$-$RANDOM
+    builtin command infocmp -0 -x xterm-elabrava 2>/dev/null | builtin command grep -v '^#' |
+        builtin command ssh -o ControlMaster=yes -o ControlPersist=no -o "ControlPath=$control" \
+            -o ClearAllForwardings=yes -T "$@" \
+            "sh -c 'tic -x -o ~/.terminfo - 2>/dev/null && infocmp -x xterm-elabrava >/dev/null 2>&1'" >/dev/null
+    builtin local -i result=${pipestatus[-1]}
+    if (( result == 0 )); then
+        builtin command mkdir -p -- $state 2>/dev/null && builtin print -r -- $key >> $cache
+        builtin return 0
+    fi
+    # 255 is ssh's own failure (no connection, no login), above 128 a
+    # signal (^C at the password prompt): the next connection tries again.
+    # Anything else came from the host.
+    if (( result == 255 || result > 128 )); then
+        builtin print -ru2 -- "elabrava: xterm-elabrava not installed on $key this time; it gets TERM=xterm-256color"
+    else
+        builtin command mkdir -p -- $state 2>/dev/null && builtin print -r -- "$key no" >> $cache
+        builtin print -ru2 -- "elabrava: could not install xterm-elabrava on $key (no tic there?); it gets" \
+            "TERM=xterm-256color from now on (remove its line in $cache to try again)"
+    fi
+    builtin return 1
+}
+
 _elabrava_start
 builtin unfunction _elabrava_start
