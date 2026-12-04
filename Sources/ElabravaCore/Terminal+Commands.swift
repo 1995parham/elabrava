@@ -86,7 +86,7 @@ public final class CommandLog {
             }
             let entry = current ?? Entry()
             entry.command = command
-            entry.folder = terminal.folder
+            entry.folder = terminal.shellFolder?.shown
             entry.started = time
             terminal.trackCursor(&entry.outputStart, rowStart: false)
             current = entry

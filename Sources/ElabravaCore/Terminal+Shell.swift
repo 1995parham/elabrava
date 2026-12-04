@@ -19,12 +19,17 @@ extension Terminal {
         case commandEnd(exitCode: Int32?)
     }
 
-    /// The shell's folder, from its last OSC 7 (or OSC 9;9 or OSC 1337
-    /// CurrentDir); nil before it sent one.
-    public var folder: String? {
+    /// The shell's folder on this Mac, from its last OSC 7 (or OSC 9;9 or
+    /// OSC 1337 CurrentDir); nil before it sent one, and while the last
+    /// report is from another host.
+    public var folder: String? { shellFolder?.local }
+
+    /// The shell's folder and its host, from its last report; nil before
+    /// it sent one.
+    public var shellFolder: ShellFolder? {
         var text = GhosttyString()
         guard ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_PWD, &text) == GHOSTTY_SUCCESS else { return nil }
-        return ShellIntegration.folder(fromReport: String(text))
+        return ShellIntegration.shellFolder(fromReport: String(text))
     }
 
     /// Moves the viewport by `prompts` prompts from its top: -1 to the
@@ -37,6 +42,20 @@ extension Terminal {
         behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA_PROMPT
         behavior.value.delta_prompt = prompts
         return ghostty_terminal_scroll_viewport(terminal, behavior) == GHOSTTY_SUCCESS
+    }
+
+    /// After ssh ends, or its connection drops, the local shell reports a
+    /// folder of this Mac again. A title that names the server the folder
+    /// was on (`host:` at its start, as the script for a server writes it)
+    /// goes then, so a local tab does not keep a server's name. Behind tmux
+    /// a pane's own title comes before its folder, and it stays.
+    func folderChanged() {
+        guard let folder = shellFolder else { return }
+        if folder.host == nil, let host = serverHost, !titleLeft, programTitle.hasPrefix("\(host):") {
+            titleLeft = true
+            onTitle?(title)
+        }
+        serverHost = folder.host
     }
 
     /// The library's callbacks for the shell's reports, from `connect`.
@@ -59,6 +78,7 @@ extension Terminal {
         let folder: GhosttyTerminalPwdChangedFn = { _, userdata in
             guard let userdata else { return }
             let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            terminal.folderChanged()
             terminal.onFolder?(terminal.folder)
         }
         ghostty_terminal_set(

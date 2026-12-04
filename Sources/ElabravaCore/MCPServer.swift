@@ -271,7 +271,7 @@ public struct MCPServer {
         Tool(
             name: "elabrava_list", method: "list",
             description:
-                "List the open tabs: id, title, columns, rows, the pid of the shell, its folder (null until the shell reports one), the progress a program reports (OSC 9;4: state and percent, or null), whether the tab rang its bell behind, and `status`, what a program such as a coding agent says it is doing (OSC 7501), or null: its most urgent record's state (idle, working, done, blocked, error), kind when blocked (permission, question, auth), percent, app, title and message, and every record in `records`.",
+                "List the open tabs: id, title, columns, rows, the pid of the shell, its folder (null until the shell reports one; `host:path` with `host` set when the shell is on another machine, such as a server over ssh), the progress a program reports (OSC 9;4: state and percent, or null), whether the tab rang its bell behind, and `status`, what a program such as a coding agent says it is doing (OSC 7501), or null: its most urgent record's state (idle, working, done, blocked, error), kind when blocked (permission, question, auth), percent, app, title and message, and every record in `records`.",
             properties: [:], required: []),
         Tool(
             name: "elabrava_search", method: "search",

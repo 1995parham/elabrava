@@ -7,8 +7,12 @@ import ElabravaCore
 /// folder, for a new tab and the control socket, and its prompts, for ⌘↑
 /// and ⌘↓.
 extension TerminalView {
-    /// The shell's folder (OSC 7); nil before it said one.
+    /// The shell's folder on this Mac (OSC 7); nil before it said one, and
+    /// while it is on another host.
     var folder: String? { terminal.folder }
+
+    /// The shell's folder and its host; nil before it said one.
+    var shellFolder: ShellFolder? { terminal.shellFolder }
 
     /// From `init`: the terminal's reports of the shell's steps.
     func connectShell() {

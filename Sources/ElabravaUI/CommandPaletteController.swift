@@ -163,7 +163,7 @@ final class CommandPaletteController {
         return terminals.tabs.filter { $0.window is TerminalWindow }.map { tab in
             let item = PaletteItem(
                 id: "tab:\(tab.id)", title: "Go to Tab: \(Tabs.title(tab.view.title))",
-                detail: tab.view.folder.map { Palette.abbreviate($0, home: home) } ?? "",
+                detail: tab.view.shellFolder.map { $0.host == nil ? Palette.abbreviate($0.path, home: home) : $0.shown } ?? "",
                 keywords: ["Switch Tab", "Select Tab"])
             return (item, { [weak window = tab.window] in window?.makeKeyAndOrderFront(nil) })
         }

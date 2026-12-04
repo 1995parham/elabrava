@@ -57,7 +57,7 @@ import Testing
         let tab = Control.Tab(id: 1, title: "zsh", columns: 80, rows: 24, pid: 42).json
         #expect(
             tab.line
-                == #"{"bell":false,"columns":80,"folder":null,"id":1,"pid":42,"progress":null,"rows":24,"#
+                == #"{"bell":false,"columns":80,"folder":null,"host":null,"id":1,"pid":42,"progress":null,"rows":24,"#
                 + #""secure_input":false,"status":null,"title":"zsh"}"#
         )
         let busy = Control.Tab(
@@ -67,6 +67,9 @@ import Testing
         #expect(busy["bell"] == .bool(true))
         let locked = Control.Tab(id: 3, title: "sudo", columns: 80, rows: 24, pid: 7, secureInput: true).json
         #expect(locked["secure_input"] == .bool(true))
+        let remote = Control.Tab(id: 4, title: "ssh", columns: 80, rows: 24, pid: 8, folder: "web1:/var/log", host: "web1")
+        #expect(remote.json["folder"] == "web1:/var/log")
+        #expect(remote.json["host"] == "web1")
     }
 
     @Test func aPatternMatchesTheScreen() {
