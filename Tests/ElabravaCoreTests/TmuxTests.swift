@@ -20,7 +20,7 @@ import Testing
         #expect(events.first == .started)
         #expect(events.last == .ended(cleanly: true))
         let messages = messages(events)
-        #expect(messages.first == .reply(TmuxReply(number: 322, succeeded: true, lines: [])))
+        #expect(messages.first == .reply(TmuxReply(number: 322, client: false, succeeded: true, lines: [])))
         #expect(messages[1] == .sessionChanged(id: 0, name: "t"))
         #expect(messages.last == .exit(reason: nil))
         let layout = TmuxLayout("eb8f,100x30,0,0{50x30,0,0,1,49x30,51,0,2}")
@@ -42,6 +42,7 @@ import Testing
     @Test func theRepliesCarryTheirLinesAndErrors() {
         let replies = messages(events(TmuxRecordings.attach)).compactMap { if case .reply(let reply) = $0 { reply } else { nil } }
         let windows = replies.first { $0.number == 325 }
+        #expect(windows?.client == true)
         #expect(
             windows?.text == [
                 "@0 0 0 a87d,100x30,0,0,0 bash", "@1 1 1 eb8f,100x30,0,0{50x30,0,0,1,49x30,51,0,2} bash",
@@ -62,7 +63,7 @@ import Testing
         #expect(events[1] == .started)
         #expect(
             messages(events) == [
-                .reply(TmuxReply(number: 360, succeeded: false, lines: [Data("can't find session: nosuch".utf8)])),
+                .reply(TmuxReply(number: 360, client: false, succeeded: false, lines: [Data("can't find session: nosuch".utf8)])),
                 .exit(reason: nil),
             ])
         #expect(events.suffix(2) == [.ended(cleanly: true), .terminal(Data("\r\n$ ".utf8))])
@@ -96,7 +97,8 @@ import Testing
 
     @Test func aReplyLineLikeAnEndOfAnotherCommandStaysALine() {
         let events = events("\u{1b}P1000p%begin 1 7 1\r\n%end 1 6 1\r\n%end 1 7 1\r\n")
-        #expect(messages(events) == [.reply(TmuxReply(number: 7, succeeded: true, lines: [Data("%end 1 6 1".utf8)]))])
+        #expect(
+            messages(events) == [.reply(TmuxReply(number: 7, client: true, succeeded: true, lines: [Data("%end 1 6 1".utf8)]))])
     }
 
     @Test func outputDecodesTheOctalEscapes() {

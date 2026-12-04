@@ -37,16 +37,20 @@ public enum TmuxMessage: Equatable, Sendable {
     case unknown(String)
 }
 
-/// The reply to one command: its number, whether it ended with `%end`
-/// (true) or `%error`, and its lines, as bytes (a `capture-pane -e` line
-/// carries escape sequences).
+/// The reply to one command: its number, whether it answers a command
+/// this client wrote (flags 1) or one tmux ran itself (flags 0: the
+/// command that started control mode, the rest of its command list, a
+/// hook), whether it ended with `%end` (true) or `%error`, and its lines,
+/// as bytes (a `capture-pane -e` line carries escape sequences).
 public struct TmuxReply: Equatable, Sendable {
     public var number: Int
+    public var client: Bool
     public var succeeded: Bool
     public var lines: [Data]
 
-    public init(number: Int, succeeded: Bool, lines: [Data]) {
+    public init(number: Int, client: Bool, succeeded: Bool, lines: [Data]) {
         self.number = number
+        self.client = client
         self.succeeded = succeeded
         self.lines = lines
     }
@@ -84,8 +88,8 @@ public struct TmuxStream: Sendable {
     /// Outside: the end of the last chunk that may begin `start`. Inside:
     /// the line that has not ended yet.
     private var held: [UInt8] = []
-    /// The reply being read: its number and its lines so far.
-    private var block: (number: Int, lines: [Data])?
+    /// The reply being read: its number, its flags and its lines so far.
+    private var block: (number: Int, client: Bool, lines: [Data])?
     /// `%exit` came: the next bytes are the string terminator.
     private var exited = false
 
@@ -160,7 +164,9 @@ public struct TmuxStream: Sendable {
             let words = Self.words(line, count: 4)
             if words.count >= 3, words[0] == "%end" || words[0] == "%error", Int(words[2]) == reply.number {
                 block = nil
-                return .reply(TmuxReply(number: reply.number, succeeded: words[0] == "%end", lines: reply.lines))
+                return .reply(
+                    TmuxReply(
+                        number: reply.number, client: reply.client, succeeded: words[0] == "%end", lines: reply.lines))
             }
             reply.lines.append(Data(line))
             block = reply
@@ -169,7 +175,7 @@ public struct TmuxStream: Sendable {
         guard !line.isEmpty else { return nil }
         let words = Self.words(line, count: 4)
         if words.first == "%begin", words.count >= 3, let number = Int(words[2]) {
-            block = (number, [])
+            block = (number, words.count > 3 && words[3] == "1", [])
             return nil
         }
         return Self.notification(line)

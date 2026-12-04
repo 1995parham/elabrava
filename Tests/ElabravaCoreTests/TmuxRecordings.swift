@@ -20,6 +20,13 @@
 ///   from outside.
 /// - `nosuch`: `attach -t nosuch`.
 /// - `newsess`: `new-session -s fresh`, then `kill-session` from inside.
+/// - `cmdlist`: `attach -t t ';' set -g @z 1` to a session of two windows,
+///   then `refresh-client -C 80x24` and `detach-client`: the second command
+///   of the list gets a block with flags 0 too.
+/// - `hook`: `attach -t t`, then `set-hook -g after-select-window 'set -g
+///   @x 1'`, `select-window -t @0` (its block, then the hook's with flags
+///   0), `list-windows -F '#{window_id}'`, `set-hook -gu
+///   after-select-window` and `detach-client`.
 enum TmuxRecordings {
     /// `attach`
     static let attach = [
@@ -194,6 +201,48 @@ enum TmuxRecordings {
         "%window-renamed @5 bash",
         "%begin 1796385608 364 1",
         "%end 1796385608 364 1",
+        "%exit",
+        "\u{1b}\\",
+    ].joined(separator: "\r\n")
+
+    /// `cmdlist`
+    static let cmdlist = [
+        "\u{1b}P1000p%begin 1796387402 328 0",
+        "%end 1796387402 328 0",
+        "%session-changed $0 t",
+        "%begin 1796387402 329 0",
+        "%end 1796387402 329 0",
+        "%output %1 $ ",
+        "%window-renamed @1 bash",
+        "%begin 1796387403 331 1",
+        "%end 1796387403 331 1",
+        "%layout-change @0 b25d,80x24,0,0,0 b25d,80x24,0,0,0 -",
+        "%layout-change @1 b25e,80x24,0,0,1 b25e,80x24,0,0,1 *",
+        "%begin 1796387404 332 1",
+        "%end 1796387404 332 1",
+        "%exit",
+        "\u{1b}\\",
+    ].joined(separator: "\r\n")
+
+    /// `hook`
+    static let hook = [
+        "\u{1b}P1000p%begin 1796387395 318 0",
+        "%end 1796387395 318 0",
+        "%session-changed $0 t",
+        "%window-renamed @0 bash",
+        "%begin 1796387396 320 1",
+        "%end 1796387396 320 1",
+        "%begin 1796387397 321 1",
+        "%end 1796387397 321 1",
+        "%begin 1796387397 322 0",
+        "%end 1796387397 322 0",
+        "%begin 1796387398 323 1",
+        "@0",
+        "%end 1796387398 323 1",
+        "%begin 1796387399 324 1",
+        "%end 1796387399 324 1",
+        "%begin 1796387400 325 1",
+        "%end 1796387400 325 1",
         "%exit",
         "\u{1b}\\",
     ].joined(separator: "\r\n")

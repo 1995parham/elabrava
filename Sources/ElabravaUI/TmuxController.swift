@@ -15,6 +15,10 @@ final class TmuxHost {
     var ask: @MainActor (NSWindow, String, @escaping (Bool) -> Void) -> Void = TmuxHost.alert
     /// Orders in a tmux tab that has no tab beside it; a test never shows one.
     var orderFront: @MainActor (NSWindow) -> Void = { $0.orderFront(nil) }
+    /// How long a killed window's tab waits for tmux's `%window-close`
+    /// before it closes anyway, so a tmux that stopped answering (a stalled
+    /// ssh) cannot keep a tab open.
+    var killWait: TimeInterval = 5
     private let controllers = NSHashTable<TmuxController>.weakObjects()
 
     init(terminals: Terminals, settings: @escaping () -> Settings, makeView: @escaping () -> TerminalView) {
@@ -94,9 +98,15 @@ final class TmuxController {
     }
 
     /// Control mode is over: the tabs close, and the windows go on in tmux.
+    /// The pty is the shell's again, so nothing is sent from now on.
     func ended(cleanly: Bool) {
+        session.end()
         closeAll()
-        say(cleanly ? "tmux detached." : "tmux stopped with no word: its windows' tabs are closed.")
+        if !session.attached {
+            say("tmux did not attach.")
+        } else {
+            say(cleanly ? "tmux detached." : "tmux stopped with no word: its windows' tabs are closed.")
+        }
     }
 
     /// Keys typed in the gateway while tmux runs there: Escape or q detaches.
@@ -105,7 +115,7 @@ final class TmuxController {
     }
 
     func detach() {
-        run { $0.command(TmuxCommand.detach) }
+        run { $0.detach() }
     }
 
     /// The gateway's tab closes: tmux detaches (the pty's hang-up ends the
@@ -137,9 +147,19 @@ final class TmuxController {
         }
     }
 
-    /// tmux kills the window; its `%window-close` closes the tab.
+    /// tmux kills the window; its `%window-close` closes the tab, or the
+    /// tab closes by itself when tmux does not answer in `killWait`.
     func kill(_ window: Int) {
         run { $0.command(TmuxCommand.killWindow(window)) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + host.killWait) { [weak self] in
+            MainActor.assumeIsolated { self?.killTimedOut(window) }
+        }
+    }
+
+    private func killTimedOut(_ window: Int) {
+        guard let tab = tabs[window] else { return }
+        say("tmux did not close the window “\(session.windows[window]?.name ?? "")” in time: its tab is closed.")
+        tab.window.close()
     }
 
     func apply(_ settings: Settings) {
@@ -253,7 +273,10 @@ final class TmuxController {
         tabs[window]?.window.close()
     }
 
+    /// Every tab closes. A tab that is left changes its size as the tab
+    /// bar goes, and must not send it.
     private func closeAll() {
+        for tab in tabs.values { tab.content.onGrid = nil }
         for id in tabs.keys.sorted() { close(id) }
     }
 

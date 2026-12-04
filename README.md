@@ -49,7 +49,7 @@ Run `tmux -CC` (for example `tmux -CC new -A -s Main`, also over ssh) in a tab, 
 
 - **Panes.** A window with several panes shows them all, each where tmux puts it, with a thin line between them. A click on a pane gives it the keys and makes it tmux's active pane. Each pane is a terminal of its own, so find (⌘F), selection, copy and the scrollback (the history comes from tmux when it attaches) work on it.
 - **Size.** A tmux tab's size is the size Elabrava asks tmux for; tmux decides the panes' sizes.
-- **Closing.** ⌘W on a tmux tab asks, then kills that tmux window. ⇧⌘W closes the tabs and leaves the windows in tmux. Windows made, closed or renamed from another tmux client follow in Elabrava.
+- **Closing.** ⌘W on a tmux tab asks, then kills that tmux window; when tmux does not answer in 5 seconds (a stalled ssh), the tab closes anyway. ⇧⌘W closes the tabs and leaves the windows in tmux. Windows made, closed or renamed from another tmux client follow in Elabrava.
 - **Not yet.** ⌘T in a tmux tab opens a shell tab, not a tmux window; ⌘+ and ⌘− change one pane's letters, not the window's; Secure Keyboard Entry does not see a password prompt in a tmux pane; a tab's ⇧⌘T does not bring a tmux window back.
 
 ## Quick terminal

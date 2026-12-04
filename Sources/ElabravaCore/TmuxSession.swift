@@ -6,9 +6,17 @@ import Foundation
 /// carries out the effects it gives back (sends a command, opens or closes
 /// a tab, draws a pane).
 ///
-/// Every command gets exactly one reply, in the order sent, so the replies
-/// are matched to a queue of what each command was for. The first reply is
-/// the one to the command that started control mode (`attach`, `new`).
+/// Every command this client writes gets exactly one reply with flags 1,
+/// in the order written, so those replies are matched to a queue of what
+/// each command was for. A reply with flags 0 answers a command tmux ran
+/// itself (the one that started control mode, the rest of its command
+/// list, a hook); only its error is said.
+///
+/// Commands go to tmux only while the client is attached: from
+/// `%session-changed` until the detach is asked for or control mode ends.
+/// Before, a failed attach would leave them to the shell that ran tmux;
+/// after, the shell has the pty again. The size asked for before is sent
+/// at the attach.
 ///
 /// A pane's terminal starts from its cursor and modes, then a capture of
 /// its history and its screen. Its output before the screen's capture is in
@@ -63,7 +71,11 @@ public struct TmuxSession: Sendable {
     public private(set) var sessionName: String?
     /// The size this client asked for last.
     public private(set) var size: (columns: Int, rows: Int)?
-    var pending: [Pending] = [.ignored]
+    var pending: [Pending] = []
+    /// From `%session-changed` until the detach or the end: commands go to tmux.
+    public private(set) var attached = false
+    /// The detach was asked for, or control mode ended: no command goes out again.
+    public private(set) var leaving = false
     var panes: [Int: Sync] = [:]
 
     public init() {}
@@ -87,6 +99,21 @@ public struct TmuxSession: Sendable {
         return send(TmuxCommand.size(columns: columns, rows: rows))
     }
 
+    /// The client detaches; nothing is sent after it. Before the attach
+    /// there is nothing to detach.
+    public mutating func detach() -> [Effect] {
+        guard attached else { return [] }
+        let effects = send(TmuxCommand.detach)
+        leaving = true
+        return effects
+    }
+
+    /// Control mode ended (`%exit`, or the stream stopped): the pty is the
+    /// shell's again.
+    public mutating func end() {
+        leaving = true
+    }
+
     /// Bytes typed into a pane.
     public mutating func input(_ bytes: Data, pane: Int) -> [Effect] {
         TmuxCommand.sendKeys(bytes, pane: pane).flatMap { send($0) }
@@ -100,7 +127,7 @@ public struct TmuxSession: Sendable {
     public mutating func receive(_ message: TmuxMessage) -> [Effect] {
         switch message {
         case .reply(let reply):
-            let what = pending.isEmpty ? .ignored : pending.removeFirst()
+            let what = reply.client && !pending.isEmpty ? pending.removeFirst() : .ignored
             return answer(reply, for: what)
         case .output(let pane, let data):
             return output(data, pane: pane)
@@ -114,7 +141,10 @@ public struct TmuxSession: Sendable {
             panes = [:]
             sessionID = id
             sessionName = name
-            return closed + [.session(name: name)] + send(TmuxCommand.listWindows, for: .windows)
+            let first = !attached
+            attached = true
+            let size = first ? self.size.map { send(TmuxCommand.size(columns: $0.columns, rows: $0.rows)) } ?? [] : []
+            return closed + [.session(name: name)] + size + send(TmuxCommand.listWindows, for: .windows)
         case .sessionRenamed(let name):
             sessionName = name
             return [.session(name: name)]
@@ -134,6 +164,7 @@ public struct TmuxSession: Sendable {
         case .sessionWindowChanged(let session, let window):
             return session == sessionID && windows[window] != nil ? [.activeWindow(window)] : []
         case .exit(let reason):
+            leaving = true
             return [.exit(reason: reason)]
         default:
             return []
@@ -213,6 +244,7 @@ public struct TmuxSession: Sendable {
     }
 
     private mutating func send(_ line: String, for what: Pending = .ignored) -> [Effect] {
+        guard attached, !leaving else { return [] }
         pending.append(what)
         return [.send(line)]
     }
