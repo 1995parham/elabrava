@@ -5,6 +5,8 @@ import Testing
 
 @MainActor
 @Suite struct PtyTests {
+    /// The one test outside the zsh integration with a login shell: it
+    /// checks the login name.
     @Test func argumentsFollowTheProgramsName() async throws {
         var output = Data()
         var ended = false
@@ -19,8 +21,7 @@ import Testing
         pty.terminate()
     }
 
-    /// Without `login`, the program has its plain name and reads no
-    /// `/etc/profile`.
+    /// Without `login`, the program has its plain name.
     @Test func aProgramThatIsNoLoginShellHasItsPlainName() async throws {
         var output = Data()
         var ended = false
@@ -29,6 +30,7 @@ import Testing
             login: false, onOutput: { output.append($0) }, onExit: { ended = true })
         let deadline = Date.now + 30
         while !ended, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(ended)
         #expect(String(decoding: output, as: UTF8.self) == "sh")
         pty.terminate()
     }
@@ -37,7 +39,7 @@ import Testing
     /// timg) gets them before the first resize.
     @Test func thePixelSizeIsSetFromTheStart() throws {
         let pty = try Pty(
-            command: "/bin/sh", arguments: ["-c", "sleep 5"], environment: [:], columns: 40, rows: 5, width: 720,
+            command: "/bin/sh", arguments: ["-c", "read line"], environment: [:], columns: 40, rows: 5, width: 720,
             height: 190, login: false, onOutput: { _ in }, onExit: {})
         defer { pty.terminate() }
         let size = pty.size()
@@ -88,6 +90,7 @@ import Testing
         while !String(decoding: output, as: UTF8.self).contains("start"), Date.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
+        try #require(String(decoding: output, as: UTF8.self).contains("start"), "no start mark in 30 s")
         while ProcessGroup.members(pty.foregroundGroup ?? 0).allSatisfy({ $0 == pty.pid }), Date.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -101,6 +104,7 @@ import Testing
         while !String(decoding: output, as: UTF8.self).contains("back"), Date.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
+        try #require(String(decoding: output, as: UTF8.self).contains("back"), "no back mark in 30 s")
         #expect(ProcessGroup.members(group) == [pty.pid], "\(Self.processes(pty, group))")
         ended = watch.update(members: ProcessGroup.members(group))
         #expect(ended)
@@ -135,6 +139,7 @@ import Testing
             while !String(decoding: output, as: UTF8.self).contains(text), Date.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
             }
+            try #require(String(decoding: output, as: UTF8.self).contains(text), "no \(text) mark in 30 s")
         }
         try await waitFor("off")
         let off = try #require(pty.localModes)

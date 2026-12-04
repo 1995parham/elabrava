@@ -38,19 +38,18 @@ import Testing
         return view
     }
 
-    /// The fastest of `runs` runs of `body`, in milliseconds: slower code
-    /// makes every run slower, while another process on the machine (a
-    /// shared CI runner) makes only some runs slower.
+    /// The median of `runs` runs of `body`, in milliseconds: slower code
+    /// makes most runs slower, while another process on the machine (a
+    /// shared CI runner) makes only some runs slower, which the mean took in.
     private func milliseconds(_ runs: Int, _ body: () -> Void) -> Double {
         body()  // the first frame fills the caches
-        var fastest = Double.infinity
-        for _ in 0..<runs {
+        let times = (0..<runs).map { _ in
             let start = ContinuousClock.now
             body()
             let elapsed = ContinuousClock.now - start
-            fastest = min(fastest, Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15)
+            return Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
         }
-        return fastest
+        return times.sorted()[runs / 2]
     }
 
     @Test func aFullScreenFrameFitsTheBudget() {
@@ -69,11 +68,11 @@ import Testing
         }
         if ProcessInfo.processInfo.environment["ELABRAVA_SPEED"] != nil {
             print(
-                "speed: screen \(String(format: "%.2f", screen)) ms, frame \(String(format: "%.2f", frame)) ms,"
+                "speed (median): screen \(String(format: "%.2f", screen)) ms, frame \(String(format: "%.2f", frame)) ms,"
                     + " row \(String(format: "%.2f", row)) ms")
         }
         // The CI runner is about twice as slow as a Mac at a desk (a frame
-        // took 65 ms there, 2026-12-03).
+        // took 65 ms there on average, 2026-12-03).
         let slack = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 2.0
         #expect(screen < 20 * slack, "the screen read took \(screen) ms")
         #expect(frame < 60 * slack, "a frame took \(frame) ms")

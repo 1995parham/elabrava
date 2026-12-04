@@ -178,9 +178,10 @@ import Testing
 
     /// Waits up to 30 s: zsh is a login shell here, and a busy CI runner
     /// took seconds to start one (2026-12-04).
-    func wait(_ done: () -> Bool) async throws {
+    func wait(_ done: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let deadline = Date.now + 30
         while !done(), Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(done(), "the wait ended after 30 s", sourceLocation: sourceLocation)
     }
 
     @Test(arguments: [nil, ".config/zsh"])

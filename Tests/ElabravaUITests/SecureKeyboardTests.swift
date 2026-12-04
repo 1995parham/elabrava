@@ -36,6 +36,7 @@ import Testing
             onExit: {})
         let deadline = Date.now + 30
         while !output.contains("ready"), Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(output.contains("ready"), "no ready mark in 30 s")
         return view
     }
 
@@ -85,7 +86,7 @@ import Testing
     @Test func theReturnAfterAPasswordEndsThePrompt() async throws {
         let view = TerminalView(settings: .standard, environment: [:])
         view.pty = try Pty(
-            command: "/bin/zsh", arguments: ["-f", "-c", "read -s line; sleep 60"], environment: [:], columns: 40,
+            command: "/bin/zsh", arguments: ["-f", "-c", "read -s line; read line"], environment: [:], columns: 40,
             rows: 5, login: false, onOutput: { _ in }, onExit: {})
         var told = 0
         view.onPasswordPrompt = { told += 1 }
@@ -100,6 +101,8 @@ import Testing
         deadline = Date.now + 30
         while view.passwordPrompt, Date.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!view.passwordPrompt)
+        // The Return ended the prompt, not the program's end: it waits in its second read.
+        #expect(view.pty?.localModes != nil)
         #expect(told == 1)
         view.hangUp()
     }
