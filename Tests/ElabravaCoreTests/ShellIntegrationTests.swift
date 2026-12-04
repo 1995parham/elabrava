@@ -244,14 +244,17 @@ extension ZshIntegrationTests {
 extension ZshIntegrationTests {
     /// An ssh that says what it was given: `-G` prints a host's settings,
     /// the install (`-T`) keeps the entry it reads, and a session writes
-    /// its TERM and arguments to `log`.
+    /// its TERM and arguments to `log`. On notic.test the install fails
+    /// on the host (1); down.test cannot be reached (255).
     static func fakeSSH(in home: URL) throws {
         let bin = home.appending(path: "bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let script = """
             #!/bin/sh
-            if [ "$1" = -G ]; then printf 'user tester\\nhostname example.test\\nport 22\\nsessiontype default\\nrequesttty auto\\n'; exit 0; fi
-            for a in "$@"; do [ "$a" = -T ] && { cat > "$HOME/sent"; echo install >> "$HOME/log"; exit 0; }; done
+            host=example.test
+            case "$*" in *notic.test*) host=notic.test rc=1 ;; *down.test*) host=down.test rc=255 ;; esac
+            if [ "$1" = -G ]; then printf 'user tester\\nhostname %s\\nport 22\\nsessiontype default\\nrequesttty auto\\n' $host; exit 0; fi
+            for a in "$@"; do [ "$a" = -T ] && { cat > "$HOME/sent"; echo "install $host" >> "$HOME/log"; exit ${rc:-0}; }; done
             echo "TERM=$TERM $*" >> "$HOME/log"
 
             """
@@ -306,7 +309,7 @@ extension ZshIntegrationTests {
         // and xterm-256color.
         #expect(
             log == [
-                "install", "TERM=xterm-elabrava example.test", "TERM=xterm-elabrava example.test",
+                "install example.test", "TERM=xterm-elabrava example.test", "TERM=xterm-elabrava example.test",
                 "TERM=xterm-256color example.test uname", "TERM=xterm-256color -N example.test",
                 "TERM=xterm-elabrava var=gone",
             ])
@@ -314,5 +317,31 @@ extension ZshIntegrationTests {
         #expect(sent.contains("xterm-elabrava|elabrava|Elabrava terminal emulator,"))
         let cache = try String(contentsOf: home.appending(path: "state/ssh-terminfo"), encoding: .utf8)
         #expect(cache == "tester@example.test:22\n")
+    }
+
+    @Test func sshTriesAFailedInstallOnlyWhenTheHostWasNotReached() async throws {
+        let commands = ["ssh notic.test", "ssh notic.test", "ssh down.test", "ssh down.test"]
+        let (log, home) = try await ssh(commands, sshTerminfo: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        #expect(
+            log == [
+                "install notic.test", "TERM=xterm-256color notic.test", "TERM=xterm-256color notic.test",
+                "install down.test", "TERM=xterm-256color down.test", "install down.test", "TERM=xterm-256color down.test",
+                "TERM=xterm-elabrava var=gone",
+            ])
+        let cache = try String(contentsOf: home.appending(path: "state/ssh-terminfo"), encoding: .utf8)
+        #expect(cache == "tester@notic.test:22 no\n")
+    }
+
+    @Test func sshWithATerminalOnlyUsesAnEntryAlreadyThere() async throws {
+        let commands = ["ssh -t example.test", "ssh example.test", "ssh -t example.test top", "ssh -tt example.test"]
+        let (log, home) = try await ssh(commands, sshTerminfo: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        #expect(
+            log == [
+                "TERM=xterm-256color -t example.test", "install example.test", "TERM=xterm-elabrava example.test",
+                "TERM=xterm-elabrava -t example.test top", "TERM=xterm-elabrava -tt example.test",
+                "TERM=xterm-elabrava var=gone",
+            ])
     }
 }

@@ -5,7 +5,8 @@
 
 /// Starts `path` with `argv` and `envp` on a new pseudo terminal of `columns`
 /// by `rows` and `width` by `height` pixels, in `directory` when it is not NULL, as the leader of a new
-/// session with the terminal as its controlling terminal. Gives the parent's
+/// session with the terminal as its controlling terminal, and with no
+/// descriptor of the app's open but the terminal's three. Gives the parent's
 /// end of the terminal in `parent_fd`, non-blocking and closed on exec.
 /// Returns the child's process id, or -1 with errno set.
 ///

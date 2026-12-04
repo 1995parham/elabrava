@@ -21,6 +21,10 @@ enum CompiledTerminfo {
 
     /// What `tool` writes to its standard output, with `TERMINFO` set to
     /// the compiled folder; nil when it fails.
+    ///
+    /// The output goes to a file, not a pipe: a shell another test starts
+    /// on a pty at the same moment could inherit the pipe's write end, and
+    /// a read to its end would then wait for that shell.
     @discardableResult
     static func run(_ tool: String, _ arguments: [String], terminfo: URL? = nil) -> String? {
         let process = Process()
@@ -29,13 +33,19 @@ enum CompiledTerminfo {
         var environment = ["PATH": "/usr/bin:/bin"]
         if let terminfo { environment["TERMINFO"] = terminfo.path }
         process.environment = environment
-        let output = Pipe()
+        let file = FileManager.default.temporaryDirectory.appending(path: "elabrava-terminfo-\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: file.path, contents: nil),
+            let output = try? FileHandle(forWritingTo: file)
+        else { return nil }
+        defer { try? FileManager.default.removeItem(at: file) }
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
+        let started = (try? process.run()) != nil
+        try? output.close()
+        guard started else { return nil }
         process.waitUntilExit()
-        return process.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+        guard process.terminationStatus == 0, let data = try? Data(contentsOf: file) else { return nil }
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// The bytes of `capability` with `parameters`, as `tput` gives them.
