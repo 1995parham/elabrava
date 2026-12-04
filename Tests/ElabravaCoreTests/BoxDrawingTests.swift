@@ -7,7 +7,7 @@ import Testing
     /// Retina screen, and an odd one on a plain screen.
     static let sizes: [(Double, Double)] = [(16, 34), (18, 36), (9, 17)]
 
-    static let drawn: [Unicode.Scalar] = (Array(0x2500...0x259F) + Array(0xE0B0...0xE0B3)).compactMap(Unicode.Scalar.init)
+    static let drawn: [Unicode.Scalar] = (Array(0x2500...0x259F) + Array(0xE0B0...0xE0B7)).compactMap(Unicode.Scalar.init)
 
     private func rects(_ scalar: Unicode.Scalar, _ width: Double, _ height: Double) -> [BoxDrawing.Rect] {
         BoxDrawing.pieces(String(scalar), width: width, height: height).compactMap {
@@ -116,6 +116,41 @@ import Testing
         #expect(dashes.allSatisfy { $0.width > 0 && $0.x >= 0 && $0.x + $0.width <= 16 })
         #expect(Set(dashes.map(\.y)) == [rects("─", 16, 34)[0].y])
         #expect(rects("╏", 16, 34).count == 2)
+    }
+
+    @Test func powerlineHalfCirclesFillTheCellHeight() {
+        // A solid cap runs from the top to the bottom of the flat edge and
+        // reaches the other edge in the middle, at any line height.
+        for height in [34.0, 38.0] {
+            guard case .path(let steps) = BoxDrawing.pieces("\u{E0B4}", width: 16, height: height).first,
+                case .move(let start) = steps.first, case .curve(_, _, let middle) = steps[1],
+                case .curve(_, _, let end) = steps[2]
+            else {
+                Issue.record("a solid half circle is a filled path")
+                return
+            }
+            #expect(start == .init(0, 0))
+            #expect(middle == .init(16, height / 2))
+            #expect(end == .init(0, height))
+        }
+        guard case .path(let left) = BoxDrawing.pieces("\u{E0B6}", width: 16, height: 34).first,
+            case .curve(_, _, let tip) = left[1]
+        else {
+            Issue.record("a solid half circle is a filled path")
+            return
+        }
+        #expect(tip == .init(0, 17))
+        // The thin arc lies inside by half its width.
+        let light = BoxDrawing.lightWidth(cellWidth: 16)
+        guard case .stroke(let arc, let width) = BoxDrawing.pieces("\u{E0B5}", width: 16, height: 34).first,
+            case .move(let top) = arc.first, case .curve(_, _, let edge) = arc[1]
+        else {
+            Issue.record("a thin half circle is a stroke")
+            return
+        }
+        #expect(top == .init(0, light / 2))
+        #expect(edge == .init(16 - light / 2, 17))
+        #expect(width == light)
     }
 
     @Test func powerlineTrianglesFillTheCellHeight() {

@@ -1,7 +1,8 @@
 /// Box drawing (U+2500 to U+257F), block elements (U+2580 to U+259F) and
-/// the Powerline triangles (U+E0B0 to U+E0B3), drawn by the app instead of
-/// the font, so that each one fills its cell exactly and tmux borders and
-/// htop meters join between rows and columns.
+/// the Powerline triangles and half circles (U+E0B0 to U+E0B7), drawn by
+/// the app instead of the font, so that each one fills its cell exactly and
+/// tmux borders, htop meters and status bar caps join between rows and
+/// columns, at any line height.
 ///
 /// The shapes are data here; `pieces` lays one out in a cell of whole device
 /// pixels, and the view only fills and strokes what it gives.
@@ -44,6 +45,10 @@ public enum BoxDrawing {
         /// A Powerline triangle that points right or left, solid or as a
         /// thin chevron.
         case triangle(pointsRight: Bool, solid: Bool)
+        /// A Powerline half circle, round on the right or on the left, solid
+        /// or as a thin arc: half an ellipse as tall as the cell, so the
+        /// caps of a tmux status bar fill a cell of any line height.
+        case halfCircle(roundRight: Bool, solid: Bool)
     }
 
     /// A rectangle in eighths of a cell, from the top left corner.
@@ -98,6 +103,8 @@ public enum BoxDrawing {
     public enum Piece: Sendable, Equatable {
         case fill(Rect, opacity: Double)
         case polygon([Point])
+        /// A closed path, filled.
+        case path([Step])
         /// A path stroked at `width` with flat ends, clipped to the cell.
         case stroke([Step], width: Double)
     }
@@ -127,6 +134,10 @@ public enum BoxDrawing {
         case 0xE0B1: return .triangle(pointsRight: true, solid: false)
         case 0xE0B2: return .triangle(pointsRight: false, solid: true)
         case 0xE0B3: return .triangle(pointsRight: false, solid: false)
+        case 0xE0B4: return .halfCircle(roundRight: true, solid: true)
+        case 0xE0B5: return .halfCircle(roundRight: true, solid: false)
+        case 0xE0B6: return .halfCircle(roundRight: false, solid: true)
+        case 0xE0B7: return .halfCircle(roundRight: false, solid: false)
         default: return nil
         }
     }
@@ -151,6 +162,7 @@ public enum BoxDrawing {
         case .diagonal(let rising, let falling): return layout.diagonal(rising: rising, falling: falling)
         case .blocks(let rects, let opacity): return rects.map { .fill(layout.rect($0), opacity: opacity) }
         case .triangle(let right, let solid): return [layout.triangle(pointsRight: right, solid: solid)]
+        case .halfCircle(let right, let solid): return [layout.halfCircle(roundRight: right, solid: solid)]
         }
     }
 
@@ -409,5 +421,31 @@ private struct Layout {
         let overX = (base - tip) * light / (height / 2)
         return .stroke(
             [.move(P(base + overX, -light)), .line(P(tip, height / 2)), .line(P(base + overX, height + light))], width: light)
+    }
+
+    /// Half an ellipse from the flat edge of the cell to the other edge:
+    /// the whole cell's height and width when solid; a thin arc lies inside
+    /// by half its width, so the clip to the cell does not thin its ends.
+    func halfCircle(roundRight: Bool, solid: Bool) -> BoxDrawing.Piece {
+        typealias P = BoxDrawing.Point
+        let inside = solid ? 0 : light / 2
+        let flat = roundRight ? 0 : width
+        let direction: Double = roundRight ? 1 : -1
+        let radiusX = width - inside
+        let radiusY = height / 2 - inside
+        let middle = height / 2
+        // Each quarter of the ellipse as a cubic curve.
+        let handleX = radiusX * 0.552
+        let handleY = radiusY * 0.552
+        let steps: [BoxDrawing.Step] = [
+            .move(P(flat, middle - radiusY)),
+            .curve(
+                P(flat + direction * handleX, middle - radiusY), P(flat + direction * radiusX, middle - handleY),
+                P(flat + direction * radiusX, middle)),
+            .curve(
+                P(flat + direction * radiusX, middle + handleY), P(flat + direction * handleX, middle + radiusY),
+                P(flat, middle + radiusY)),
+        ]
+        return solid ? .path(steps) : .stroke(steps, width: light)
     }
 }

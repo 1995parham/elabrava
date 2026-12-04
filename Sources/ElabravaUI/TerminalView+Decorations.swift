@@ -126,20 +126,29 @@ extension TerminalView {
                 for point in points.dropFirst() { context.addLine(to: CGPoint(point)) }
                 context.closePath()
                 context.fillPath()
+            case .path(let steps):
+                context.setFillColor(color.cgColor)
+                add(steps, to: context)
+                context.closePath()
+                context.fillPath()
             case .stroke(let steps, let width):
                 context.setStrokeColor(color.cgColor)
                 context.setLineWidth(width)
                 context.setLineCap(.butt)
                 context.setLineJoin(.miter)
-                for step in steps {
-                    switch step {
-                    case .move(let point): context.move(to: CGPoint(point))
-                    case .line(let point): context.addLine(to: CGPoint(point))
-                    case .curve(let first, let second, let end):
-                        context.addCurve(to: CGPoint(end), control1: CGPoint(first), control2: CGPoint(second))
-                    }
-                }
+                add(steps, to: context)
                 context.strokePath()
+            }
+        }
+    }
+
+    private func add(_ steps: [BoxDrawing.Step], to context: CGContext) {
+        for step in steps {
+            switch step {
+            case .move(let point): context.move(to: CGPoint(point))
+            case .line(let point): context.addLine(to: CGPoint(point))
+            case .curve(let first, let second, let end):
+                context.addCurve(to: CGPoint(end), control1: CGPoint(first), control2: CGPoint(second))
             }
         }
     }
