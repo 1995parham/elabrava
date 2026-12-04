@@ -62,14 +62,18 @@ import Testing
     @Test func theProgramsGroupEmptiesWhenItEnds() async throws {
         var output = Data()
         let pty = try Pty(
-            command: "/bin/sh", arguments: ["-c", "sleep 0.5; printf back; read line"], environment: [:],
+            command: "/bin/sh", arguments: ["-c", "printf start; sleep 1; printf back; read line"], environment: [:],
             columns: 40, rows: 5, onOutput: { output.append($0) }, onExit: {})
         defer { pty.terminate() }
         var watch = ForegroundWatch(shell: pty.pid)
-        // Wait for `sleep` to be in the group: a slow CI runner started it
-        // more than 100 ms late (2026-12-04).
-        let start = Date.now + 5
-        while ProcessGroup.members(pty.foregroundGroup ?? 0).allSatisfy({ $0 == pty.pid }), Date.now < start {
+        // The shell is a login shell and reads /etc/profile first, which
+        // took seconds on a busy CI runner (2026-12-04): wait for its mark,
+        // then for `sleep` to be in the group.
+        let started = Date.now + 30
+        while !String(decoding: output, as: UTF8.self).contains("start"), Date.now < started {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        while ProcessGroup.members(pty.foregroundGroup ?? 0).allSatisfy({ $0 == pty.pid }), Date.now < started {
             try await Task.sleep(for: .milliseconds(10))
         }
         watch.reported(foreground: pty.foregroundGroup)
@@ -77,8 +81,7 @@ import Testing
         #expect(ProcessGroup.members(group).contains { $0 != pty.pid }, "\(Self.processes(pty, group))")
         var ended = watch.update(members: ProcessGroup.members(group))
         #expect(!ended)
-        let deadline = Date.now + 5
-        while !String(decoding: output, as: UTF8.self).contains("back"), Date.now < deadline {
+        while !String(decoding: output, as: UTF8.self).contains("back"), Date.now < started {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(ProcessGroup.members(group) == [pty.pid])
