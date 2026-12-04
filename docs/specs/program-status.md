@@ -40,7 +40,7 @@ Each tab keeps its own records, as the protocol says:
 4. At most 256 records; a new one past that removes the one updated longest ago.
 5. The text (`app`, `title`, `message`) loses control characters (each becomes a space), the Unicode format characters (direction overrides and isolates, zero-width characters) except the zero-width non-joiner (U+200C) that Persian needs, and white space at its ends.
 6. **The tab's status** is its most urgent record: blocked, then error, then working, then done, then idle; the one updated last among equals.
-7. **When records go:** the shell's prompt start (OSC 133 A) removes the idle, working and blocked records. When the pty's foreground process group comes back to the shell's own group after another group held it (the program ended, also without a shell integration prompt, as after `ssh` or in a shell without OSC 133), the working and blocked records go. The tab being shown (its window becomes focused) removes the done and error records, also when the tab was in front as they came. `[agent_status] enabled = false` removes all.
+7. **When records go:** the shell's prompt start (OSC 133 A) removes the idle, working and blocked records. A working or blocked report notes the pty's foreground process group at that moment; when that group holds no process but the shell (the program ended, also without a shell integration prompt, as after `ssh`, in a nested shell, in a shell without job control or without OSC 133, or before its report was read), the working and blocked records go. A stopped program (⌃Z) is still in its group and keeps them. The tab being shown (its window becomes focused) removes the done and error records, also when the tab was in front as they came. `[agent_status] enabled = false` removes all.
 
 ## What each app does
 
@@ -54,7 +54,7 @@ Each tab keeps its own records, as the protocol says:
 ## How it is shown on each platform
 
 - **macOS.** The notice goes through `UNUserNotificationCenter`; the badge is `NSDockTile.badgeLabel`.
-- **Linux.** The notice goes through `GNotification` (or `org.freedesktop.Notifications`); the badge is the `count` of the `com.canonical.Unity.LauncherEntry` D-Bus signal, which docks and panels that support it show; on a desktop without one there is no badge. The foreground process group is `tcgetpgrp` on the pty's master on both platforms.
+- **Linux.** The notice goes through `GNotification` (or `org.freedesktop.Notifications`); the badge is the `count` of the `com.canonical.Unity.LauncherEntry` D-Bus signal, which docks and panels that support it show; on a desktop without one there is no badge. The foreground process group is `tcgetpgrp` on the pty's master on both platforms; its members come from `proc_listpids` with `PROC_PGRP_ONLY` on macOS and from `/proc/*/stat` (field 5) on Linux.
 
 ## The tests every app must have
 
@@ -65,7 +65,7 @@ Each tab keeps its own records, as the protocol says:
 - `clear`: records `""`, `build`, `build/test`, `builder`, `deploy`; clear `build` leaves `""`, `builder`, `deploy`; again changes nothing; a clear with no id leaves none and `list` gives null.
 - The app from the ancestor: root `deploy`, `us-east/db`, `eu-west` with `terraform`, `eu-west/db` give `deploy`, `terraform`, `terraform`, `deploy` (sorted by id).
 - The most urgent: done `a`, then working `b` shows working; blocked `c` and error `d` show `c`; blocked `e` after it shows `e`; `records` has 5.
-- What goes: idle, working, blocked, done, error; a prompt leaves done and error; a second prompt changes nothing; shown leaves none. The foreground group: a program in its own group reports working, then the group goes back to the shell's: the working record goes, a done record stays.
+- What goes: idle, working, blocked, done, error; a prompt leaves done and error; a second prompt changes nothing; shown leaves none. The foreground group: a program in its own group reports working, then its group empties: the working record goes, a done record stays; in the shell's own group, the record goes when only the shell is left; while a process other than the shell is in the group, it stays.
 - The limit: 257 records keep 256, without the first.
 - Notices: in front, or with notify off, none; working never notifies; blocked behind at 10 notifies; the same report at 11 does not; a new message at 12 is held back and goes at 13 with that message if still blocked and behind; done at 30 notifies; error and idle never notify.
 - The held-back notice is dropped when, by the end of the window, the record is no longer blocked or done, or the tab came to the front.
@@ -78,4 +78,4 @@ Each tab keeps its own records, as the protocol says:
 
 ## Where it stands
 
-macOS has the records, the mark, the notices with the 3-second limit, the badge and the control socket (`AgentStatus.swift`, `Terminal+AgentStatus.swift`, `TerminalView+AgentStatus.swift`, `ElabravaApp+AgentStatus.swift`, `Control.swift`). In 0.4.0 a notice the limit holds back is dropped, and only the prompt start removes working and blocked records; the held-back notice and the foreground process group rule, as written here, are changes in progress on another branch. Linux is not started.
+macOS has the records, the mark, the notices with the 3-second limit, the badge and the control socket (`AgentStatus.swift`, `Terminal+AgentStatus.swift`, `TerminalView+AgentStatus.swift`, `ElabravaApp+AgentStatus.swift`, `Control.swift`). In 0.4.0 a notice the limit holds back is dropped, and only the prompt start removes working and blocked records; 0.4.1 adds the held-back notice and a first foreground rule (the shell taking the terminal back), and 0.4.2 the rule written here. Linux is not started.

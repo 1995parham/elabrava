@@ -15,6 +15,11 @@ extension TerminalView {
     }
 
     private func agentReported(_ report: AgentReport) {
+        if let pty, report.state == .working || report.state == .blocked {
+            var watch = status.foreground ?? ForegroundWatch(shell: pty.pid)
+            watch.reported(foreground: pty.foregroundGroup)
+            status.foreground = watch
+        }
         let change = status.agent.receive(
             report, at: ProcessInfo.processInfo.systemUptime, inFront: agentInFront,
             notify: settings.agentStatus.notify)
@@ -62,14 +67,12 @@ extension TerminalView {
         if status.agent.promptStarted() { agentStatusChanged() }
     }
 
-    /// Reads which program has the terminal, after output and when the
-    /// password prompt is read: when the shell has it back after a program,
-    /// that program's working and blocked records go, also without shell
-    /// integration.
+    /// After output, `ctl list` and the password prompt's read: when the
+    /// program that reported working or blocked has ended
+    /// (`ForegroundWatch`), its records go, also without shell integration.
     func checkForeground() {
-        guard let pty else { return }
-        var watch = status.foreground ?? ForegroundWatch(shell: pty.pid)
-        let ended = watch.update(pty.foregroundGroup)
+        guard var watch = status.foreground, let group = watch.reporter else { return }
+        let ended = watch.update(members: ProcessGroup.members(group))
         status.foreground = watch
         if ended, status.agent.programEnded() { agentStatusChanged() }
     }

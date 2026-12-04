@@ -55,31 +55,29 @@ import Testing
         }
     }
 
-    /// A job a shell with job control starts takes the terminal's
-    /// foreground group, and the shell takes it back when the job ends:
-    /// `ForegroundWatch` sees the program end. `set -m` turns job control
-    /// on itself. The macOS 26 CI runner's shell made no job group even
-    /// so (2026-12-04), so the test runs only on a Mac at a desk;
-    /// `ForegroundWatchTests` covers the rule with sequences of groups.
-    @Test(.disabled(if: ProcessInfo.processInfo.environment["CI"] != nil, "the CI runner's shell makes no job group"))
-    func theForegroundGroupFollowsAJob() async throws {
+    /// A program in the shell's own group, as a shell without job control
+    /// runs it (the CI runner's shell makes no job group even with `set
+    /// -m`, 2026-12-04): its group holds it while it runs and only the
+    /// shell after it ends, which `ForegroundWatch` reads as the end.
+    @Test func theProgramsGroupEmptiesWhenItEnds() async throws {
         var output = Data()
         let pty = try Pty(
-            command: "/bin/sh", arguments: ["-i", "-c", "set -m; sleep 0.5; printf back; read line"], environment: [:],
+            command: "/bin/sh", arguments: ["-c", "sleep 0.5; printf back; read line"], environment: [:],
             columns: 40, rows: 5, onOutput: { output.append($0) }, onExit: {})
         defer { pty.terminate() }
         var watch = ForegroundWatch(shell: pty.pid)
-        var groups: [pid_t] = []
-        var ended = false
+        try await Task.sleep(for: .milliseconds(100))
+        watch.reported(foreground: pty.foregroundGroup)
+        let group = try #require(watch.reporter)
+        #expect(ProcessGroup.members(group).contains { $0 != pty.pid })
+        var ended = watch.update(members: ProcessGroup.members(group))
+        #expect(!ended)
         let deadline = Date.now + 5
         while !String(decoding: output, as: UTF8.self).contains("back"), Date.now < deadline {
-            if let group = pty.foregroundGroup, groups.last != group { groups.append(group) }
-            ended = watch.update(pty.foregroundGroup) || ended
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(groups.contains { $0 != pty.pid })
-        #expect(pty.foregroundGroup == pty.pid)
-        ended = watch.update(pty.foregroundGroup) || ended
+        #expect(ProcessGroup.members(group) == [pty.pid])
+        ended = watch.update(members: ProcessGroup.members(group))
         #expect(ended)
         pty.terminate()
         #expect(pty.foregroundGroup == nil)
