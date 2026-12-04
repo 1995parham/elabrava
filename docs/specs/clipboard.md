@@ -39,6 +39,8 @@ A paste (⌘V on macOS, Ctrl+Shift+V on Linux) and a drop of text or files on th
 - **The text** has each `\r\n` made one `\n`, and every control byte but tab and the line end (ESC, NUL, DEL and the rest) made a space, so the text cannot end the frame below early.
 - **With bracketed paste** (mode 2004, which zsh, Neovim and most line editors set), the text is sent between `ESC [ 200 ~` and `ESC [ 201 ~`, with its line ends as they are. Without it, each line end is a Return (`\r`). The library's `ghostty_paste_encode` does both.
 
+A paste that could run commands asks first: [paste protection](paste-protection.md).
+
 ## How each app does it
 
 - **macOS:** libghostty-vt parses and decodes; `Clipboard` in `Sources/ElabravaCore/Clipboard.swift` decides; `Terminal+Clipboard.swift` holds the library's empty answer back for `ask`; `TerminalView+Clipboard.swift` uses the pasteboard and shows the prompt as a sheet. A paste is `Terminal.pasteData` and `PastedFiles` in `Terminal+Paste.swift`; `TerminalView+Drop.swift` reads files or text from the pasteboard and takes drops.

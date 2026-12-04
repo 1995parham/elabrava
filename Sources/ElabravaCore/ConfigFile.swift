@@ -348,6 +348,11 @@ public struct ConfigFile: Sendable, Equatable {
         copy_on_select = false
         # Show "Copied N characters" in the tab for a moment after a copy.
         notice = false
+        # Ask before a paste that could run commands: text with a line end
+        # (or a control character) for a program that did not turn on
+        # bracketed paste, or text that holds the end of one (ESC [201~).
+        # In tmux the active pane's own mode decides.
+        paste_protection = true
 
         [keyboard]
         # Which Option key types as Alt (Meta), so Option-B sends ESC b for

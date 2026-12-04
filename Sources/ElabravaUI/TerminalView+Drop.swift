@@ -3,7 +3,7 @@ import ElabravaCore
 
 /// Paste and drop from other apps: files come in as their paths, quoted
 /// for a shell (`PastedFiles`), and text as a paste, so a program that
-/// set bracketed paste gets it framed.
+/// set bracketed paste gets it framed and paste protection asks first.
 extension TerminalView {
     /// From `init`: the view takes dropped files and text.
     func connectDrop() {
@@ -26,7 +26,7 @@ extension TerminalView {
 
     public override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let text = pastedText(from: sender.draggingPasteboard), !text.isEmpty else { return false }
-        sendPaste(text)
+        pasteChecked(text)
         window?.makeFirstResponder(self)
         return true
     }

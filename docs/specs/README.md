@@ -13,6 +13,7 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | Find (smart case, matches newest first, across wrapped rows, the count, the control socket's `search`) | not written yet; macOS has `Search.swift` and `Terminal+Search.swift` |
 | [Links](links.md) (which text is a URL, where it ends, lines that wrap, which schemes and file hosts may open) | written; macOS has it, Linux not started |
 | [Clipboard](clipboard.md) (OSC 52 writes and reads, `[clipboard]`, the 1 MiB limit, the answer that waits for the person, what a paste and a drop send) | written; macOS has it, Linux not started |
+| [Paste protection](paste-protection.md) (which pastes ask first, the end of a bracketed paste, the tmux pane's own mode, the sheet, `[clipboard] paste_protection`) | written; macOS has it, Linux not started |
 | Shell integration (the zsh ZDOTDIR folder, OSC 133 and OSC 7, `[shell_integration]`, the notification after `notify_after`) | not written yet; macOS has `ShellIntegration.swift`, `Terminal+Shell.swift` and `Support/shell-integration/zsh` |
 | [Shell integration on a server](remote-shell.md) (a folder report's host, `host:path`, what a new tab and the session take, `list`'s `host`, the script for bash and zsh, what reaches the app through tmux) | written; macOS has it, Linux not started |
 | [Progress and the bell](progress-and-bell.md) (OSC 9;4, when a report goes, the icon's report, the bell's rate limit and mark, the title) | written; macOS has it, Linux not started |

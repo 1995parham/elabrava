@@ -191,7 +191,8 @@ public struct Settings: Sendable, Equatable {
                 else: clip.write),
             read: take("clipboard.read", { config.string($0).flatMap(ClipboardAccess.init(rawValue:)) }, else: clip.read),
             copyOnSelect: take("clipboard.copy_on_select", config.bool, else: clip.copyOnSelect),
-            notice: take("clipboard.notice", config.bool, else: clip.notice))
+            notice: take("clipboard.notice", config.bool, else: clip.notice),
+            pasteProtection: take("clipboard.paste_protection", config.bool, else: clip.pasteProtection))
         restoreSession = take("session.restore", config.bool, else: fallback.restoreSession)
         let pictures = fallback.images
         images = ImageOptions(

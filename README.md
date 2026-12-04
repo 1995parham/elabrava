@@ -159,6 +159,8 @@ A program can also ask to read the clipboard (OSC 52 with `?`). `[clipboard] rea
 
 ⌘V pastes what you copied in another app. A program that set bracketed paste (zsh, Neovim, Claude Code) gets the text marked as a paste, so a shell does not run each line of it at once, a tab in it does not start a completion, and an editor does not indent each line again. Files copied in Finder paste as their full paths, quoted for the shell, and you can drop files or text on the window too.
 
+A paste that could run commands asks first. When the program in the tab did not turn on bracketed paste (`sh`, `cat`, a shell on an old server) and the text holds a line end, each line would run as it arrives, so a sheet shows the start of the text and the number of lines, with **Cancel** (Return and Escape) and **Paste**. A control character that edits the command line (⌃A, ⌃K, ⌃Y) asks too, and so does text that holds the end of a bracketed paste (`ESC [201~`), also for a program with bracketed paste. In tmux, which keeps bracketed paste on for every pane, Elabrava asks the tmux server whether the active pane turned it on; tmux on a server over ssh cannot be asked, so there the paste goes by what that tmux says to the terminal. The control socket's `send` and `keys` are not pastes and never ask. `[clipboard] paste_protection = false` turns this off.
+
 `[clipboard] copy_on_select = true` copies a selection as soon as the mouse button goes up, as on Linux. `[clipboard] notice = true` shows "Copied 12 characters" at the top of the tab for a moment after each copy (⌘C, copy on select or a program's write); it is off by default.
 
 ## What programs see

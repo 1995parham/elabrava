@@ -38,12 +38,17 @@ public enum Clipboard {
         public var copyOnSelect: Bool
         /// Show "Copied N characters" in the tab for a moment after a copy.
         public var notice: Bool
+        /// Ask before a paste that could run or change commands (`PasteProtection`).
+        public var pasteProtection: Bool
 
-        public init(write: ClipboardAccess, read: ClipboardAccess, copyOnSelect: Bool, notice: Bool) {
+        public init(
+            write: ClipboardAccess, read: ClipboardAccess, copyOnSelect: Bool, notice: Bool, pasteProtection: Bool = true
+        ) {
             self.write = write
             self.read = read
             self.copyOnSelect = copyOnSelect
             self.notice = notice
+            self.pasteProtection = pasteProtection
         }
     }
 
