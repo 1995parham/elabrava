@@ -127,6 +127,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         guard let window = (settings.restoreSession ? session.restore() : nil) ?? terminals.open()?.window else { return }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        // Started behind (`open -g`): the lock of `secure_input = true`
+        // shows on the tab that gets the keys.
+        secure.refresh()
 
         // A check of the drawing with no screen recording permission: the
         // window in front, its title bar and tab bar too, drawn to a PNG two

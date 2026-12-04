@@ -27,7 +27,12 @@ final class SecureKeyboard {
     var front: () -> TerminalView?
     /// The terminal that has the keys, or had them last while none has:
     /// the person's choice locks only its title, as only it gets the keys.
+    /// Before any terminal had them (the app started behind), the one
+    /// that gets them next (`next`).
     private(set) weak var keyed: TerminalView?
+    /// The selected tab of the terminal window in front, which gets the
+    /// keys when the app comes to the front.
+    var next: () -> TerminalView? = { nil }
     /// Every terminal, whose title may show the lock.
     var views: () -> [TerminalView]
     /// What macOS is told; a test records instead.
@@ -86,11 +91,11 @@ final class SecureKeyboard {
     /// Reads the front tab again and turns secure input on or off.
     func refresh() {
         let view = front()
-        if let view, view !== keyed {
+        if let target = view ?? (keyed == nil ? next() : nil), target !== keyed {
             let last = keyed
-            keyed = view
+            keyed = target
             last?.showTitle()
-            view.showTitle()
+            target.showTitle()
         }
         view?.checkPasswordPrompt()
         view?.checkForeground()

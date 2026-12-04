@@ -11,6 +11,9 @@ extension ElabravaApp {
             options: settings.security,
             front: { [terminals] in NSApp.keyWindow.flatMap(terminals.view(of:)) },
             views: { [terminals] in terminals.all.map(\.view) })
+        secure.next = { [terminals] in
+            NSApp.orderedWindows.lazy.compactMap { terminals.view(of: $0.tabGroup?.selectedWindow ?? $0) }.first
+        }
         secure.start()
         secureKeyboard = secure
         return secure

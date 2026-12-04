@@ -16,7 +16,7 @@ secure_input = false
 auto_secure_input = true
 ```
 
-`secure_input` is the person's choice at launch and again when the file changes its value; the app's menu item changes it until the app quits. `auto_secure_input` turns secure input on while the tab with the keys is at a password prompt. A tab wants secure input when `secure_input` is on and the tab has the keys (the tab in front, or the one that had them last while the app is behind), or when it is at a prompt and `auto_secure_input` is on, in front or behind. A tab behind gets no keys, so the person's choice alone does not make it want secure input.
+`secure_input` is the person's choice at launch and again when the file changes its value; the app's menu item changes it until the app quits. `auto_secure_input` turns secure input on while the tab with the keys is at a password prompt. A tab wants secure input when `secure_input` is on and the tab has the keys (the tab in front, or the one that had them last while the app is behind, or, before any tab had them, the selected tab of the window in front), or when it is at a prompt and `auto_secure_input` is on, in front or behind. A tab behind gets no keys, so the person's choice alone does not make it want secure input.
 
 ## What each app does
 
@@ -29,7 +29,7 @@ auto_secure_input = true
 
 - The modes: `ICANON | ECHONL` is a prompt; `ICANON | ECHO`, `ISIG` alone and 0 are not.
 - The decision: the menu's choice in the tab with the keys (yes) and in a tab without them (no), a prompt with `auto_secure_input` with the keys and without them (yes), a prompt without it (no), no prompt (no).
-- The mark with the menu's choice on: only the tab with the keys has it, it moves with the keys, and it stays on the tab that had them last while the app is behind.
+- The mark with the menu's choice on: only the tab with the keys has it, it moves with the keys, and it stays on the tab that had them last while the app is behind; in an app that started behind, the selected tab of the window in front has it before any tab had the keys, with secure input itself off until the app is active.
 - A pty whose program runs `stty -echo` then reads a line reads as a prompt; after `stty echo` it does not; after the program is gone there are no modes.
 - The calls stay balanced: enable once, nothing on a repeat, disable when the app goes behind, enable when it comes back, disable on quit, nothing on quit when off.
 - The config: the defaults, both keys set, a key that is not a boolean refused.

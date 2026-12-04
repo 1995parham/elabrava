@@ -146,6 +146,39 @@ import Testing
         #expect(recorder.calls == ["enable", "disable", "enable", "disable"])
     }
 
+    /// `secure_input = true` and the app started behind, so no terminal
+    /// ever had the keys: the lock shows on the tab that gets them next,
+    /// and secure input waits for the app to come to the front.
+    @Test func theManualLockShowsBeforeAnyTabHadTheKeys() {
+        let first = TerminalView(settings: .standard, environment: [:])
+        let other = TerminalView(settings: .standard, environment: [:])
+        var front: TerminalView?
+        let (keyboard, recorder) = keyboard(.init(manual: true, automatic: true), front: { front }, views: [first, other])
+        keyboard.next = { first }
+        var titles: [ObjectIdentifier: String] = [:]
+        for view in [first, other] {
+            view.secureManual = { keyboard.manual }
+            view.hasKeys = { keyboard.keyed === view }
+            view.onTitle = { titles[ObjectIdentifier(view)] = $0 }
+        }
+        keyboard.refresh()
+        #expect(keyboard.keyed === first)
+        #expect(titles[ObjectIdentifier(first)] == "🔒 Elabrava")
+        #expect(titles[ObjectIdentifier(other)] == nil)
+        #expect(recorder.calls.isEmpty)
+        // The app comes to the front with the other tab: the lock moves.
+        front = other
+        keyboard.refresh()
+        #expect(titles[ObjectIdentifier(first)] == "Elabrava")
+        #expect(titles[ObjectIdentifier(other)] == "🔒 Elabrava")
+        #expect(recorder.calls == ["enable"])
+        // Behind again: the tab that had the keys keeps the lock.
+        front = nil
+        keyboard.refresh()
+        #expect(keyboard.keyed === other)
+        keyboard.stop()
+    }
+
     /// The person's choice locks the title of the tab with the keys only;
     /// a password prompt locks its own tab, in front or behind.
     @Test func theLockShowsOnlyInTheTabThatWantsIt() async throws {
