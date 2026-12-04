@@ -14,17 +14,20 @@ public final class Pty: @unchecked Sendable {
     // Only the main queue touches this after `init`.
     private var closed = false
 
-    /// Starts `command` as a login shell (`-zsh` as its `argv[0]`) with
-    /// `arguments` after it (`-c "make test"`), `environment` and the
+    /// Starts `command` as a login shell (`-zsh` as its `argv[0]`), or with
+    /// its plain name when `login` is false, with `arguments` after it (`-c "make test"`), `environment` and the
     /// variables a terminal sets, on a terminal of `columns` by `rows` and
     /// `width` by `height` pixels (0 when not known), so the program reads
-    /// the pixels with `TIOCGWINSZ` from its start.
+    /// the pixels with `TIOCGWINSZ` from its start. Tests start no login
+    /// shell: a login `sh` reads `/etc/profile`, which took seconds on a
+    /// busy CI runner and ran `path_helper` in the program's group
+    /// (2026-12-04).
     public init(
         command: String, arguments: [String] = [], environment: [String: String], directory: String? = nil, columns: Int,
-        rows: Int, width: Int = 0, height: Int = 0,
+        rows: Int, width: Int = 0, height: Int = 0, login: Bool = true,
         onOutput: @escaping @MainActor (Data) -> Void, onExit: @escaping @MainActor () -> Void
     ) throws(Failure) {
-        let name = "-" + (command as NSString).lastPathComponent
+        let name = (login ? "-" : "") + (command as NSString).lastPathComponent
         var variables = environment
         variables["TERM"] = Terminal.terminfoName
         variables["COLORTERM"] = "truecolor"

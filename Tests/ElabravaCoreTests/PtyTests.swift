@@ -12,10 +12,24 @@ import Testing
             command: "/bin/sh", arguments: ["-c", "printf '%s|%s' \"$0\" \"$ELABRAVA_TAB\""],
             environment: ["ELABRAVA_TAB": "7"], columns: 40, rows: 5,
             onOutput: { output.append($0) }, onExit: { ended = true })
-        let deadline = Date.now + 5
+        let deadline = Date.now + 30
         while !ended, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(ended)
         #expect(String(decoding: output, as: UTF8.self) == "-sh|7")
+        pty.terminate()
+    }
+
+    /// Without `login`, the program has its plain name and reads no
+    /// `/etc/profile`.
+    @Test func aProgramThatIsNoLoginShellHasItsPlainName() async throws {
+        var output = Data()
+        var ended = false
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "printf '%s' \"$0\""], environment: [:], columns: 40, rows: 5,
+            login: false, onOutput: { output.append($0) }, onExit: { ended = true })
+        let deadline = Date.now + 30
+        while !ended, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(String(decoding: output, as: UTF8.self) == "sh")
         pty.terminate()
     }
 
@@ -24,7 +38,7 @@ import Testing
     @Test func thePixelSizeIsSetFromTheStart() throws {
         let pty = try Pty(
             command: "/bin/sh", arguments: ["-c", "sleep 5"], environment: [:], columns: 40, rows: 5, width: 720,
-            height: 190, onOutput: { _ in }, onExit: {})
+            height: 190, login: false, onOutput: { _ in }, onExit: {})
         defer { pty.terminate() }
         let size = pty.size()
         #expect(size.ws_col == 40 && size.ws_row == 5)
@@ -46,8 +60,8 @@ import Testing
             var ended = false
             let pty = try Pty(
                 command: "/bin/sh", arguments: ["-c", "kill -\(name) $$; printf alive"], environment: [:], columns: 40,
-                rows: 5, onOutput: { output.append($0) }, onExit: { ended = true })
-            let deadline = Date.now + 5
+                rows: 5, login: false, onOutput: { output.append($0) }, onExit: { ended = true })
+            let deadline = Date.now + 30
             while !ended, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
             #expect(ended)
             #expect(!String(decoding: output, as: UTF8.self).contains("alive"), "SIG\(name)")
@@ -63,12 +77,10 @@ import Testing
         var output = Data()
         let pty = try Pty(
             command: "/bin/sh", arguments: ["-c", "printf start; sleep 1; printf back; read line"], environment: [:],
-            columns: 40, rows: 5, onOutput: { output.append($0) }, onExit: {})
+            columns: 40, rows: 5, login: false, onOutput: { output.append($0) }, onExit: {})
         defer { pty.terminate() }
         var watch = ForegroundWatch(shell: pty.pid)
-        // The shell is a login shell and reads /etc/profile first, which
-        // took seconds on a busy CI runner (2026-12-04): wait for its mark,
-        // then for `sleep` to be in the group.
+        // Wait for the script's mark, then for `sleep` to be in the group.
         let started = Date.now + 30
         while !String(decoding: output, as: UTF8.self).contains("start"), Date.now < started {
             try await Task.sleep(for: .milliseconds(10))
@@ -111,10 +123,10 @@ import Testing
         var output = Data()
         let pty = try Pty(
             command: "/bin/sh", arguments: ["-c", "stty -echo; printf off; read line; stty echo; printf on; read line"],
-            environment: [:], columns: 40, rows: 5, onOutput: { output.append($0) }, onExit: {})
+            environment: [:], columns: 40, rows: 5, login: false, onOutput: { output.append($0) }, onExit: {})
         defer { pty.terminate() }
         func waitFor(_ text: String) async throws {
-            let deadline = Date.now + 5
+            let deadline = Date.now + 30
             while !String(decoding: output, as: UTF8.self).contains(text), Date.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
             }

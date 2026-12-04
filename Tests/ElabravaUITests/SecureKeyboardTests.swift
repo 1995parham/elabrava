@@ -31,9 +31,10 @@ import Testing
         var output = ""
         view.pty = try Pty(
             command: "/bin/sh", arguments: ["-c", "stty -echo; printf ready; read line; stty echo; printf done; read line"],
-            environment: [:], columns: 40, rows: 5, onOutput: { output += String(decoding: $0, as: UTF8.self) },
+            environment: [:], columns: 40, rows: 5, login: false,
+            onOutput: { output += String(decoding: $0, as: UTF8.self) },
             onExit: {})
-        let deadline = Date.now + 5
+        let deadline = Date.now + 30
         while !output.contains("ready"), Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         return view
     }
@@ -52,7 +53,7 @@ import Testing
         #expect(recorder.calls == ["enable"])
 
         // The password is typed: echo comes back.
-        let deadline = Date.now + 5
+        let deadline = Date.now + 30
         view.pty?.write(Data("\n".utf8))
         while view.passwordPrompt, Date.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
@@ -85,10 +86,10 @@ import Testing
         let view = TerminalView(settings: .standard, environment: [:])
         view.pty = try Pty(
             command: "/bin/zsh", arguments: ["-f", "-c", "read -s line; sleep 5"], environment: [:], columns: 40,
-            rows: 5, onOutput: { _ in }, onExit: {})
+            rows: 5, login: false, onOutput: { _ in }, onExit: {})
         var told = 0
         view.onPasswordPrompt = { told += 1 }
-        var deadline = Date.now + 5
+        var deadline = Date.now + 30
         while !view.checkPasswordPrompt(), Date.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(view.passwordPrompt)
         // Not a line yet: nothing is read again.
