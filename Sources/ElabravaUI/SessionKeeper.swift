@@ -37,7 +37,10 @@ final class SessionKeeper {
     /// left to right.
     func capture() -> Session {
         let views = Dictionary(
-            terminals.all.filter { $0.window is TerminalWindow }.map { (ObjectIdentifier($0.window), $0.view) },
+            // A tmux tab is tmux's to keep: it comes back with the next attach.
+            terminals.all.filter { $0.window is TerminalWindow && !($0.window is TmuxTabWindow) }.map {
+                (ObjectIdentifier($0.window), $0.view)
+            },
             uniquingKeysWith: { first, _ in first })
         var seen = Set<ObjectIdentifier>()
         var groups: [[NSWindow]] = []
@@ -123,7 +126,7 @@ final class SessionKeeper {
 
     /// Keeps a tab that is closing, with where it was.
     func closing(_ window: NSWindow, view: TerminalView) {
-        guard let window = window as? TerminalWindow else { return }
+        guard let window = window as? TerminalWindow, !(window is TmuxTabWindow) else { return }
         let tabs = window.tabs
         let index = tabs.firstIndex(of: window)
         let left = index.flatMap { $0 > 0 ? tabs[$0 - 1] : nil }

@@ -118,7 +118,7 @@ extension TerminalView {
     /// Bytes for the program's input.
     func write(_ bytes: Data) {
         guard !bytes.isEmpty else { return }
-        pty?.write(bytes)
+        toProgram(bytes)
         inputSent(bytes)
     }
 
