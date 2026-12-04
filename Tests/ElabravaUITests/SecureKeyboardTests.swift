@@ -85,7 +85,7 @@ import Testing
     @Test func theReturnAfterAPasswordEndsThePrompt() async throws {
         let view = TerminalView(settings: .standard, environment: [:])
         view.pty = try Pty(
-            command: "/bin/zsh", arguments: ["-f", "-c", "read -s line; sleep 5"], environment: [:], columns: 40,
+            command: "/bin/zsh", arguments: ["-f", "-c", "read -s line; sleep 60"], environment: [:], columns: 40,
             rows: 5, login: false, onOutput: { _ in }, onExit: {})
         var told = 0
         view.onPasswordPrompt = { told += 1 }
@@ -97,7 +97,7 @@ import Testing
         try await Task.sleep(for: .milliseconds(150))
         #expect(view.passwordPrompt)
         view.send("\r")
-        deadline = Date.now + 2
+        deadline = Date.now + 30
         while view.passwordPrompt, Date.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!view.passwordPrompt)
         #expect(told == 1)

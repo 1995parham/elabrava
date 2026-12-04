@@ -72,20 +72,23 @@ import Testing
     /// A program in the shell's own group, as a shell without job control
     /// runs it (the CI runner's shell makes no job group even with `set
     /// -m`, 2026-12-04): its group holds it while it runs and only the
-    /// shell after it ends, which `ForegroundWatch` reads as the end.
+    /// shell after it ends, which `ForegroundWatch` reads as the end. The
+    /// program (`head`) waits for a line from the test, not for a time:
+    /// other suites on the main actor kept this test from looking during
+    /// the whole second of a `sleep 1` on the CI runner (2026-12-04).
     @Test func theProgramsGroupEmptiesWhenItEnds() async throws {
         var output = Data()
         let pty = try Pty(
-            command: "/bin/sh", arguments: ["-c", "printf start; sleep 1; printf back; read line"], environment: [:],
-            columns: 40, rows: 5, login: false, onOutput: { output.append($0) }, onExit: {})
+            command: "/bin/sh", arguments: ["-c", "printf start; head -n 1 >/dev/null; printf back; read line"],
+            environment: [:], columns: 40, rows: 5, login: false, onOutput: { output.append($0) }, onExit: {})
         defer { pty.terminate() }
         var watch = ForegroundWatch(shell: pty.pid)
-        // Wait for the script's mark, then for `sleep` to be in the group.
-        let started = Date.now + 30
-        while !String(decoding: output, as: UTF8.self).contains("start"), Date.now < started {
+        // Wait for the script's mark, then for `head` to be in the group.
+        let deadline = Date.now + 30
+        while !String(decoding: output, as: UTF8.self).contains("start"), Date.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        while ProcessGroup.members(pty.foregroundGroup ?? 0).allSatisfy({ $0 == pty.pid }), Date.now < started {
+        while ProcessGroup.members(pty.foregroundGroup ?? 0).allSatisfy({ $0 == pty.pid }), Date.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         watch.reported(foreground: pty.foregroundGroup)
@@ -93,10 +96,12 @@ import Testing
         #expect(ProcessGroup.members(group).contains { $0 != pty.pid }, "\(Self.processes(pty, group))")
         var ended = watch.update(members: ProcessGroup.members(group))
         #expect(!ended)
-        while !String(decoding: output, as: UTF8.self).contains("back"), Date.now < started {
+        // The line ends `head`; the shell prints its mark after it is gone.
+        pty.write(Data("go\n".utf8))
+        while !String(decoding: output, as: UTF8.self).contains("back"), Date.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(ProcessGroup.members(group) == [pty.pid])
+        #expect(ProcessGroup.members(group) == [pty.pid], "\(Self.processes(pty, group))")
         ended = watch.update(members: ProcessGroup.members(group))
         #expect(ended)
         pty.terminate()

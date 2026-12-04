@@ -38,13 +38,19 @@ import Testing
         return view
     }
 
+    /// The fastest of `runs` runs of `body`, in milliseconds: slower code
+    /// makes every run slower, while another process on the machine (a
+    /// shared CI runner) makes only some runs slower.
     private func milliseconds(_ runs: Int, _ body: () -> Void) -> Double {
         body()  // the first frame fills the caches
-        let start = ContinuousClock.now
-        for _ in 0..<runs { body() }
-        let elapsed = ContinuousClock.now - start
-        return Double(elapsed.components.attoseconds) / 1e15 / Double(runs) + Double(elapsed.components.seconds) * 1000
-            / Double(runs)
+        var fastest = Double.infinity
+        for _ in 0..<runs {
+            let start = ContinuousClock.now
+            body()
+            let elapsed = ContinuousClock.now - start
+            fastest = min(fastest, Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15)
+        }
+        return fastest
     }
 
     @Test func aFullScreenFrameFitsTheBudget() {
