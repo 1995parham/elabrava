@@ -74,7 +74,7 @@ import Testing
         }
         watch.reported(foreground: pty.foregroundGroup)
         let group = try #require(watch.reporter)
-        #expect(ProcessGroup.members(group).contains { $0 != pty.pid })
+        #expect(ProcessGroup.members(group).contains { $0 != pty.pid }, "\(Self.processes(pty, group))")
         var ended = watch.update(members: ProcessGroup.members(group))
         #expect(!ended)
         let deadline = Date.now + 5
@@ -86,6 +86,19 @@ import Testing
         #expect(ended)
         pty.terminate()
         #expect(pty.foregroundGroup == nil)
+    }
+
+    /// What the kernel says of the pty's processes, for a failure's message.
+    private static func processes(_ pty: Pty, _ group: pid_t) -> String {
+        let ps = Process()
+        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+        ps.arguments = ["-o", "pid,ppid,pgid,tpgid,stat,comm", "-g", "\(getsid(pty.pid))"]
+        let pipe = Pipe()
+        ps.standardOutput = pipe
+        try? ps.run()
+        ps.waitUntilExit()
+        let table = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        return "shell \(pty.pid), group \(group), members \(ProcessGroup.members(group)), all \(ProcessGroup.members(0).count)\n\(table)"
     }
 
     /// `stty -echo` in the program shows on the master side: the shell then
