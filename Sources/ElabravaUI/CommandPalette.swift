@@ -14,6 +14,13 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
     private let scroll = NSScrollView()
     private(set) var items: [PaletteItem]
     private let recent: [String]
+    /// The ranking of the items for a query, with the recently used ids.
+    typealias Rank = ([PaletteItem], String, [String]) -> [Palette.Row]
+    /// The core's `Palette.rank` for the command palette, `TmuxPicker.rank`
+    /// for ⌘T's list of tmux sessions.
+    private let rank: Rank
+    static let rank: Rank = { Palette.rank($0, query: $1, recent: $2) }
+    static let placeholder = "Search actions and tabs"
     /// The lines the field's text finds, best first.
     private(set) var rows: [Palette.Row] = []
     private let colors: Colors
@@ -37,9 +44,13 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
         let selection: NSColor
     }
 
-    init(items: [PaletteItem], recent: [String], settings: Settings) {
+    init(
+        items: [PaletteItem], recent: [String], settings: Settings, placeholder: String = CommandPalette.placeholder,
+        rank: @escaping Rank = CommandPalette.rank
+    ) {
         self.items = items
         self.recent = recent
+        self.rank = rank
         colors = Colors(
             text: NSColor(settings.foreground), dim: NSColor(settings.foreground).withAlphaComponent(0.55),
             match: NSColor(settings.cursor),
@@ -55,7 +66,7 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
         layer?.shadowRadius = 12
         layer?.shadowOffset = CGSize(width: 0, height: -4)
 
-        field.placeholderString = "Search actions and tabs"
+        field.placeholderString = placeholder
         field.bezelStyle = .roundedBezel
         field.font = .systemFont(ofSize: 15)
         field.delegate = self
@@ -138,7 +149,7 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
     /// Shows the lines that `query` finds, the best one selected.
     func filter(_ query: String) {
         if field.stringValue != query { field.stringValue = query }
-        rows = Palette.rank(items, query: query, recent: recent)
+        rows = rank(items, query, recent)
         table.reloadData()
         empty.isHidden = !rows.isEmpty
         select(rows.isEmpty ? -1 : 0)

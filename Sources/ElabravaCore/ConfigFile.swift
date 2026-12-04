@@ -428,10 +428,14 @@ public struct ConfigFile: Sendable, Equatable {
         # Each tab is a tmux client of one session of tmux's default server,
         # and tmux is as in any terminal: its prefix, status bar, copy mode
         # and popups. At launch a tab opens for each session, in place of
-        # [session] restore, and ⌘T asks for the name of a session to open
-        # or make. Closing a tab detaches its client; the session goes on.
+        # [session] restore. ⌘T lists the running sessions, tmuxp's layouts
+        # and the hosts of ~/.ssh/config: type to find one, or a new name to
+        # make that session. A layout is loaded when its session does not
+        # run; a host gets ssh, and tmux there. Closing a tab detaches its
+        # client; the session goes on.
         tabs = false
-        # The session to make at launch when tmux has none.
+        # The session to make at launch when tmux has none, and the one an
+        # ssh tab attaches to on its host (or makes there).
         session = "Main"
 
         [images]

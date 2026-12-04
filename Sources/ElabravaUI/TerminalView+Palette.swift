@@ -11,10 +11,12 @@ extension TerminalView {
     /// Opens the palette with `items` and `query`, or gives an open one the
     /// new text. `focus` gives its field the keys; the control socket's
     /// `palette` leaves them where they are, so an agent does not take them
-    /// from the person.
+    /// from the person. `placeholder` and `rank` make another list of it
+    /// (⌘T's tmux sessions); an open palette keeps its own.
     @discardableResult
     func showPalette(
         items: [PaletteItem], recent: [String], query: String = "", focus: Bool,
+        placeholder: String = CommandPalette.placeholder, rank: @escaping CommandPalette.Rank = CommandPalette.rank,
         onPick: @escaping (PaletteItem) -> Void
     ) -> CommandPalette {
         let palette: CommandPalette
@@ -22,7 +24,7 @@ extension TerminalView {
             palette = open
             palette.filter(query)
         } else {
-            palette = CommandPalette(items: items, recent: recent, settings: settings)
+            palette = CommandPalette(items: items, recent: recent, settings: settings, placeholder: placeholder, rank: rank)
             palette.onClose = { [weak self] in self?.closePalette() }
             palette.onResize = { [weak self] in self?.placePalette() }
             palette.onPick = { [weak self] item in

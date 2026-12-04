@@ -26,6 +26,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     var secureKeyboard: SecureKeyboard?
     /// tmux control mode's tabs (`TmuxController.swift`).
     var tmux: TmuxHost?
+    /// The lines of ⌘T's tmux list that were opened, the latest first
+    /// (`ElabravaApp+TmuxTabs.swift`).
+    var tmuxPicks = PaletteHistory()
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -199,10 +202,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
 
     /// ⌘T: a new tab beside the tab in front, with the shell in that tab's
     /// folder (when its shell reported one), else in the home folder. With
-    /// `[tmux] tabs` it asks for a tmux session first.
+    /// `[tmux] tabs` it lists the tmux sessions, layouts and hosts first.
     @objc func newTab(_ sender: Any?) {
         let front = terminals.frontWindow
-        if askForTmuxSession(beside: front) { return }
+        if pickTmuxTab(beside: front) { return }
         openShellTab(beside: front)
     }
 

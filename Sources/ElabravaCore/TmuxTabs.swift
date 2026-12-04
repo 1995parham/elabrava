@@ -6,9 +6,11 @@ import Foundation
 /// Closing a tab hangs up on its client, which detaches; the session goes on.
 public enum TmuxTabs {
     public struct Options: Sendable, Equatable {
-        /// A tab for each session at launch, and ⌘T asks for a session.
+        /// A tab for each session at launch, and ⌘T lists the sessions,
+        /// tmuxp's layouts and ssh's hosts (`TmuxPicker`).
         public var enabled: Bool
-        /// The session to make at launch when the server has none.
+        /// The session to make at launch when the server has none, and the
+        /// one an ssh tab attaches to on its host.
         public var session: String
 
         public init(enabled: Bool, session: String) {
@@ -17,15 +19,16 @@ public enum TmuxTabs {
         }
     }
 
-    /// The tmux program: the first in `PATH`, then Homebrew's folders and
-    /// `/usr/bin`, because an app that the Finder or the Dock starts gets
-    /// launchd's short `PATH`. Nil when there is none.
+    /// A program, tmux by default (or tmuxp): the first in `PATH`, then
+    /// Homebrew's folders and `/usr/bin`, because an app that the Finder or
+    /// the Dock starts gets launchd's short `PATH`. Nil when there is none.
     public static func program(
-        environment: [String: String], executable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)
+        _ name: String = "tmux", environment: [String: String],
+        executable: (String) -> Bool = FileManager.default.isExecutableFile(atPath:)
     ) -> String? {
         let path = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
         let folders = path + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
-        return folders.lazy.map { ($0 as NSString).appendingPathComponent("tmux") }.first(where: executable)
+        return folders.lazy.map { ($0 as NSString).appendingPathComponent(name) }.first(where: executable)
     }
 
     /// The names of the server's sessions, in tmux's order; empty when no

@@ -1,0 +1,222 @@
+import Foundation
+import Testing
+
+@testable import ElabravaCore
+
+/// ⌘T's list with `[tmux] tabs`: tmuxp's layouts, ssh's hosts, the lines
+/// and their ranking, and the commands, run in `/bin/sh` with fake
+/// programs that write down what they get.
+@Suite struct TmuxPickerTests {
+    /// A new empty folder, removed by `done`.
+    final class Folder {
+        let path: String
+
+        init() throws {
+            path =
+                FileManager.default.temporaryDirectory
+                .appendingPathComponent("elabrava-picker-\(UUID().uuidString)").path
+            try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+        }
+
+        func write(_ name: String, _ text: String, executable: Bool = false) throws {
+            let file = (path as NSString).appendingPathComponent(name)
+            try FileManager.default.createDirectory(
+                atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try text.write(toFile: file, atomically: true, encoding: .utf8)
+            if executable { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file) }
+        }
+
+        func read(_ name: String) -> String {
+            (try? String(contentsOfFile: (path as NSString).appendingPathComponent(name), encoding: .utf8)) ?? ""
+        }
+
+        deinit { try? FileManager.default.removeItem(atPath: path) }
+    }
+
+    /// Runs `command` with `/bin/sh -c`, as a tab's shell does, with
+    /// `folder` first in `PATH`; its output.
+    func run(_ command: String, in folder: Folder, environment: [String: String] = [:]) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", command]
+        process.environment = ["PATH": "\(folder.path):/usr/bin:/bin", "HOME": folder.path].merging(environment) { $1 }
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    // MARK: tmuxp
+
+    @Test func tmuxpsFolderIsTheFirstThatExists() {
+        let there: Set = ["/c/tmuxp", "/h/.tmuxp", "/x/tmuxp"]
+        let exists = { there.contains($0) }
+        #expect(TmuxLayouts.folder(environment: ["TMUXP_CONFIGDIR": "/x/tmuxp"], home: "/h", exists: exists) == "/x/tmuxp")
+        #expect(TmuxLayouts.folder(environment: ["XDG_CONFIG_HOME": "/c"], home: "/h", exists: exists) == "/c/tmuxp")
+        // No XDG_CONFIG_HOME is ~/.config, which is not there here.
+        #expect(TmuxLayouts.folder(environment: [:], home: "/h", exists: exists) == "/h/.tmuxp")
+        #expect(TmuxLayouts.folder(environment: [:], home: "/none", exists: exists) == nil)
+    }
+
+    @Test func aLayoutsSessionIsItsTopLevelSessionName() {
+        #expect(TmuxLayouts.yamlSession("---\nsession_name: Main\nwindows:\n  - session_name: no\n") == "Main")
+        #expect(TmuxLayouts.yamlSession("session_name: \"Hatchup IO\" # the company\n") == "Hatchup IO")
+        #expect(TmuxLayouts.yamlSession("session_name: 'it''s'\n") == "it's")
+        #expect(TmuxLayouts.yamlSession("session_name: \"open\n") == nil)
+        #expect(TmuxLayouts.yamlSession("session_name: Raha Cloud # work\n") == "Raha Cloud")
+        #expect(TmuxLayouts.yamlSession("session_names: x\n") == nil)
+        // tmuxp expands a $; the name is then not known before it loads.
+        #expect(TmuxLayouts.yamlSession("session_name: ${USER}\n") == nil)
+        #expect(TmuxLayouts.yamlSession("windows: []\n") == nil)
+        #expect(TmuxLayouts.jsonSession(#"{"session_name": "Learning", "windows": []}"#) == "Learning")
+        #expect(TmuxLayouts.jsonSession("[]") == nil)
+    }
+
+    @Test func theLayoutsAreTheFilesOfTmuxpsFolderByName() throws {
+        let home = try Folder()
+        try home.write(".config/tmuxp/main.yaml", "session_name: Main\n")
+        try home.write(".config/tmuxp/avee.yml", "session_name: Avee Health\n")
+        try home.write(".config/tmuxp/learning.json", #"{"session_name": "Learning"}"#)
+        try home.write(".config/tmuxp/notes.txt", "session_name: no\n")
+        try home.write(".config/tmuxp/.hidden.yaml", "session_name: no\n")
+        let folder = "\(home.path)/.config/tmuxp"
+        #expect(
+            TmuxLayouts.find(environment: [:], home: home.path) == [
+                TmuxLayouts.Layout(name: "avee", path: "\(folder)/avee.yml", session: "Avee Health"),
+                TmuxLayouts.Layout(name: "learning", path: "\(folder)/learning.json", session: "Learning"),
+                TmuxLayouts.Layout(name: "main", path: "\(folder)/main.yaml", session: "Main"),
+            ])
+        #expect(TmuxLayouts.find(environment: [:], home: "\(home.path)/none").isEmpty)
+    }
+
+    @Test func aLayoutLoadsOnlyWhenItsSessionDoesNotRunThenAttaches() throws {
+        let bin = try Folder()
+        // has-session fails while the file `running` is not there.
+        try bin.write(
+            "tmux", "#!/bin/sh\necho \"tmux $*\" >> \"$0.log\"\n[ \"$1\" != has-session ] || [ -e \"$0.running\" ]\n",
+            executable: true)
+        try bin.write("tmuxp", "#!/bin/sh\necho \"tmuxp $*\" >> \"$0.log\"\n", executable: true)
+        let layout = TmuxLayouts.Layout(name: "avee", path: "/l/it's.yaml", session: "Avee Health")
+        let command = TmuxLayouts.command(tmux: "\(bin.path)/tmux", tmuxp: "\(bin.path)/tmuxp", layout: layout)
+        _ = try run(command, in: bin)
+        #expect(bin.read("tmux.log") == "tmux has-session -t =Avee Health\ntmux new-session -A -s Avee Health\n")
+        #expect(bin.read("tmuxp.log") == "tmuxp load -y -d /l/it's.yaml\n")
+
+        try bin.write("tmux.running", "")
+        try bin.write("tmux.log", "")
+        try bin.write("tmuxp.log", "")
+        _ = try run(command, in: bin)
+        #expect(bin.read("tmux.log") == "tmux has-session -t =Avee Health\ntmux new-session -A -s Avee Health\n")
+        #expect(bin.read("tmuxp.log").isEmpty)
+
+        // A name tmuxp expands: tmuxp loads and attaches itself.
+        let unnamed = TmuxLayouts.Layout(name: "me", path: "/l/me.yaml", session: nil)
+        #expect(TmuxLayouts.command(tmux: "/t", tmuxp: "/p", layout: unnamed) == "exec '/p' load -y '/l/me.yaml'")
+    }
+
+    // MARK: ssh
+
+    @Test func theHostsAreTheNamesOfHostLinesWithTheirIncludes() throws {
+        let home = try Folder()
+        try home.write(
+            ".ssh/config",
+            """
+            # the person's
+            Include ./work.cfg
+            Include conf.d/*.cfg
+            Host *
+                ServerAliveInterval 60
+            host=death-star.home death-star 192.168.78.4
+            Host = blackbox
+            Host *.lan 192.168.80.* !bad
+            Host "with space" # a comment
+            Host death-star
+
+            """)
+        try home.write(".ssh/work.cfg", "Host server-1.hatchup.io\n  User root\nHOST server-2.hatchup.io\n")
+        try home.write(".ssh/conf.d/b.cfg", "Host b\n")
+        try home.write(".ssh/conf.d/a.cfg", "Host a\nInclude ~/.ssh/config\n")
+        #expect(
+            SSHHosts.read(home: home.path) == [
+                SSHHosts.Host(name: "server-1.hatchup.io"),
+                SSHHosts.Host(name: "server-2.hatchup.io"),
+                SSHHosts.Host(name: "a"),
+                // a.cfg includes the config again; the second time adds no
+                // name, and the chain stops at ssh's depth.
+                SSHHosts.Host(name: "b"),
+                SSHHosts.Host(name: "death-star.home", aliases: ["death-star", "192.168.78.4"]),
+                SSHHosts.Host(name: "blackbox"),
+                SSHHosts.Host(name: "with space"),
+            ])
+        #expect(SSHHosts.read(home: "\(home.path)/none").isEmpty)
+    }
+
+    @Test func anSSHTabRunsTmuxOnTheHostAsItsLoginShellFindsIt() throws {
+        let bin = try Folder()
+        // The fake ssh writes its TERM and its arguments, then runs the
+        // remote command as sshd would, with the person's shell.
+        try bin.write(
+            "ssh", "#!/bin/sh\necho \"TERM=$TERM\"\nfor a; do echo \"[$a]\"; done\nshift 3\nexec /bin/sh -c \"$1\"\n",
+            executable: true)
+        try bin.write("tmux", "#!/bin/sh\necho \"tmux $*\"\n", executable: true)
+        // The host's shell, as a fake: a real login shell runs macOS's
+        // path_helper, which could find the real tmux and its server.
+        try bin.write("shell", "#!/bin/sh\n[ \"$1\" = -lc ] || exit 9\nexec /bin/sh -c \"$2\"\n", executable: true)
+        let command = SSHHosts.command(host: "death-star.home", session: "it's Main")
+        let output = try run(command, in: bin, environment: ["TERM": "xterm-elabrava", "SHELL": "\(bin.path)/shell"])
+        let lines = output.split(separator: "\n").map(String.init)
+        #expect(Array(lines.prefix(4)) == ["TERM=xterm-256color", "[-t]", "[--]", "[death-star.home]"])
+        #expect(lines.last == "tmux new-session -A -s it's Main")
+    }
+
+    // MARK: The list
+
+    @Test func theListHasTheSessionsTheLayoutsTheHostsAndTheShell() {
+        let items = TmuxPicker.items(
+            sessions: ["Main", "work"],
+            layouts: [
+                TmuxLayouts.Layout(name: "main", path: "/l/main.yaml", session: "Main"),
+                TmuxLayouts.Layout(name: "avee", path: "/l/avee.yaml", session: "Avee Health"),
+                TmuxLayouts.Layout(name: "me", path: "/l/me.yaml", session: nil),
+            ],
+            hosts: [SSHHosts.Host(name: "death-star.home", aliases: ["192.168.78.4"])])
+        #expect(
+            items.map(\.id) == [
+                "session:Main", "session:work", "layout:/l/main.yaml", "layout:/l/avee.yaml", "layout:/l/me.yaml",
+                "host:death-star.home", "shell",
+            ])
+        #expect(items.map(\.shortcut) == ["Session", "Session", "tmuxp", "tmuxp", "tmuxp", "ssh", ""])
+        #expect(items[2].detail == "Main, attach")
+        #expect(items[3].detail == "Avee Health")
+        #expect(items[3].keywords == ["Avee Health"])
+        #expect(items[5].keywords == ["192.168.78.4"])
+        #expect(
+            items.map { TmuxPicker.target($0.id) } == [
+                .session("Main"), .session("work"), .layout(path: "/l/main.yaml"), .layout(path: "/l/avee.yaml"),
+                .layout(path: "/l/me.yaml"), .host("death-star.home"), .shell,
+            ])
+        #expect(TmuxPicker.target("session:") == nil)
+        #expect(TmuxPicker.target("menu:x") == nil)
+    }
+
+    @Test func aQueryThatNamesNoSessionOffersToMakeIt() {
+        let items = TmuxPicker.items(
+            sessions: ["Main"], layouts: [], hosts: [SSHHosts.Host(name: "death-star.home")])
+        // An empty query: every line, in order.
+        #expect(
+            TmuxPicker.rank(items, query: "", recent: []).map(\.item.id) == ["session:Main", "host:death-star.home", "shell"])
+        // The recently opened first.
+        #expect(TmuxPicker.rank(items, query: "", recent: ["shell"]).first?.item.id == "shell")
+        // A match, then the new session, last.
+        let rows = TmuxPicker.rank(items, query: "dea", recent: [])
+        #expect(rows.map(\.item.id) == ["host:death-star.home", "session:dea"])
+        #expect(rows.last?.item.title == "New Session “dea”")
+        // Nothing else matches: the new session alone, selected.
+        #expect(TmuxPicker.rank(items, query: " notes ", recent: []).map(\.item.id) == ["session:notes"])
+        // The name of a running session finds it, and offers no new one.
+        #expect(TmuxPicker.rank(items, query: "Main", recent: []).map(\.item.id) == ["session:Main"])
+    }
+}

@@ -45,7 +45,14 @@ The session is a JSON file, `session.json`, in Elabrava's state folder: `$ELABRA
 
 ## tmux tabs
 
-With `[tmux] tabs = true`, each tab is a tmux client of one session, and tmux is as in any terminal: your prefix key, status bar, copy mode, menus and popups all work. At launch Elabrava opens a tab for each session of tmux's default server, in place of the saved session, and selects the tab of `[tmux] session` (`"Main"` by default). When no session runs, it makes that one. ⌘T asks for a name: a running session is attached, another name makes a new session, an empty name lets tmux name it, and Shell Tab opens a plain shell. Closing a tab detaches; the session goes on. A detach (prefix d) closes the tab. The rules are in [`docs/specs/tmux-tabs.md`](docs/specs/tmux-tabs.md).
+With `[tmux] tabs = true`, each tab is a tmux client of one session, and tmux is as in any terminal: your prefix key, status bar, copy mode, menus and popups all work. At launch Elabrava opens a tab for each session of tmux's default server, in place of the saved session, and selects the tab of `[tmux] session` (`"Main"` by default). When no session runs, it makes that one. ⌘T opens a list, as the command palette does, with the running sessions, your [tmuxp](https://github.com/tmux-python/tmuxp) layouts and the hosts of `~/.ssh/config` (and the files it includes). Type to find one, then press Return:
+
+- **A session** is attached. A name that no session has gives "New Session", which makes it.
+- **A tmuxp layout** (from `$TMUXP_CONFIGDIR`, `~/.config/tmuxp` or `~/.tmuxp`, as tmuxp looks) is loaded with `tmuxp load -d` when its session does not run, and then attached, so the tab is that session's.
+- **An ssh host** gets `ssh -t`, and on the host its login shell runs `tmux new-session -A -s` with `[tmux] session`; a host without tmux gives its login shell. The server gets `TERM=xterm-256color`. Your prefix key then goes to the tmux on the host.
+- **Shell Tab** opens a plain shell.
+
+Closing a tab detaches; the session goes on. A detach (prefix d) closes the tab. The rules are in [`docs/specs/tmux-tabs.md`](docs/specs/tmux-tabs.md).
 
 ## tmux control mode
 
