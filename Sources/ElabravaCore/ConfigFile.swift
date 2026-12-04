@@ -270,16 +270,6 @@ public struct ConfigFile: Sendable, Equatable {
         opacity = 1.0
         # Blur what is under the window, when opacity is below 1.0.
         blur = false
-        # The colour of the title bar and the tab bar, as "#rrggbb", for
-        # example "#000000". Empty keeps the macOS look.
-        titlebar = ""
-        # The selected tab's colour and the other tabs' titles, as
-        # "#rrggbb", for example "#fd9720". Empty keeps the macOS look.
-        tab_accent = ""
-        # The selected tab's title only, as "#rrggbb", for example
-        # "#fd9720". It goes over tab_accent. Empty leaves the title to
-        # tab_accent, or to the macOS look.
-        tab_selected_title = ""
 
         [terminal]
         # The lines of output a terminal keeps above the screen, for the

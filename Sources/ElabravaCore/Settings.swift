@@ -52,15 +52,6 @@ public struct Settings: Sendable, Equatable {
     public var opacity = 1.0
     /// Blur what is under a translucent window (`[window] blur`).
     public var blur = false
-    /// The colour of the title bar and the tab bar (`[window] titlebar`);
-    /// nil keeps the macOS look.
-    public var titlebar: RGB?
-    /// The selected tab's colour and the other tabs' titles
-    /// (`[window] tab_accent`); nil keeps the macOS look.
-    public var tabAccent: RGB?
-    /// The selected tab's title (`[window] tab_selected_title`), over
-    /// `tab_accent`; nil leaves it to `tab_accent` or the macOS look.
-    public var tabSelectedTitle: RGB?
     /// The lines of history a terminal keeps (`[terminal] scrollback`); 0 keeps none.
     public var scrollback: Int
     public var shell: String
@@ -142,13 +133,6 @@ public struct Settings: Sendable, Equatable {
         padding = take("window.padding", config.int, { (0...200).contains($0) }, else: fallback.padding)
         opacity = take("window.opacity", config.double, { (0...1).contains($0) }, else: fallback.opacity)
         blur = take("window.blur", config.bool, else: fallback.blur)
-        // "#rrggbb", or empty for the macOS look.
-        let colorOrNone = { (key: String) -> RGB?? in
-            config.string(key).flatMap { $0.isEmpty ? .some(nil) : RGB(hex: $0).map { .some($0) } }
-        }
-        titlebar = take("window.titlebar", colorOrNone, else: fallback.titlebar)
-        tabAccent = take("window.tab_accent", colorOrNone, else: fallback.tabAccent)
-        tabSelectedTitle = take("window.tab_selected_title", colorOrNone, else: fallback.tabSelectedTitle)
         scrollback = take("terminal.scrollback", config.int, { (0...1_000_000).contains($0) }, else: fallback.scrollback)
         let command = take("shell.command", config.string, else: "")
         shell = command.isEmpty ? (environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh") : command
