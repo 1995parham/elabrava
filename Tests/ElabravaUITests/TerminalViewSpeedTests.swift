@@ -15,9 +15,9 @@ import Testing
     /// A view of 200 by 60 cells, every row full: a prompt, a coloured file
     /// list, bold and italic, some Persian and box drawing, as `ls`, `git
     /// log` and tmux write.
-    private func fullView() -> TerminalView {
-        let view = TerminalView(settings: .standard, environment: [:])
-        let padding = CGFloat(Settings.standard.padding)
+    private func fullView(_ settings: Settings = .standard) -> TerminalView {
+        let view = TerminalView(settings: settings, environment: [:])
+        let padding = CGFloat(settings.padding)
         view.setFrameSize(NSSize(width: 200 * view.cell.width + 2 * padding, height: 60 * view.cell.height + 2 * padding))
         var text = ""
         for row in 0..<60 {
@@ -77,5 +77,26 @@ import Testing
         #expect(screen < 20 * slack, "the screen read took \(screen) ms")
         #expect(frame < 60 * slack, "a frame took \(frame) ms")
         #expect(row < 15 * slack, "a row took \(row) ms")
+    }
+
+    /// With `font.features` the letters are shaped by Core Text; a shaped
+    /// run is cached, so a frame of the same text costs little more, and
+    /// the first frame, which shapes every row, stays under the budget too.
+    @Test func aFrameWithLigaturesFitsTheBudget() {
+        let settings = Settings(
+            config: ConfigFile(text: "[font]\nfamily = \"Maple Mono\"\nfeatures = [\"calt\", \"cv04\"]\n"))
+        let view = fullView(settings)
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let start = ContinuousClock.now
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let elapsed = ContinuousClock.now - start
+        let first = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+        let frame = milliseconds(20) { view.cacheDisplay(in: view.bounds, to: rep) }
+        if ProcessInfo.processInfo.environment["ELABRAVA_SPEED"] != nil {
+            print("speed with features: first \(String(format: "%.2f", first)) ms, frame \(String(format: "%.2f", frame)) ms")
+        }
+        let slack = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 2.0
+        #expect(first < 120 * slack, "the first frame took \(first) ms")
+        #expect(frame < 60 * slack, "a frame took \(frame) ms")
     }
 }

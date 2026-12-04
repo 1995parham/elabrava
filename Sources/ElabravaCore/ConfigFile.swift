@@ -261,6 +261,19 @@ public struct ConfigFile: Sendable, Equatable {
         family = "JetBrains Mono"
         # The size of the text, in points.
         size = 14.0
+        # A style of the family for the regular and italic text, such as
+        # "Medium" or "Light"; bold text takes the family's Bold. Empty, or
+        # a style the family does not have, is its Regular. The app carries
+        # Maple Mono's Medium.
+        style = ""
+        # The height of a line, as a factor of the font's own: 1.1 puts a
+        # tenth more space between the lines. From 1.0 to 2.0.
+        line_height = 1.0
+        # OpenType features of the family: "calt" turns one on, "-calt"
+        # off, and "cv04=2" picks a value. The ligatures ("calt", "liga")
+        # are off unless the list names them. Empty draws each letter on
+        # its own, with none.
+        features = []
 
         [window]
         # The space between the window's edge and the text, in points.

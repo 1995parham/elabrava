@@ -89,7 +89,7 @@ public final class TerminalView: NSView {
         self.command = command
         self.directory = directory
         fontSize = settings.fontSize
-        fonts = TerminalFonts(family: settings.fontFamily, size: CGFloat(settings.fontSize))
+        fonts = TerminalFonts(settings, size: CGFloat(settings.fontSize))
         cell = fonts.cell
         terminal = Terminal(columns: 80, rows: 24, settings: settings)
         super.init(frame: .zero)
@@ -208,7 +208,8 @@ public final class TerminalView: NSView {
             }
             drawImages(images, layer: .belowText, clip: CGRect(x: grid.minX, y: top, width: grid.width, height: cell.height))
             let runs = Bidi.runs(row.map(\.text))
-            var glyphs = GlyphRow()
+            let cursor = screen.cursorPlace.flatMap { $0.row == y ? origin.x + CGFloat($0.column) * cell.width : nil }
+            var glyphs = GlyphRow(shaper: fonts.shaper, cellWidth: cell.width, cursor: cursor)
             if y < screen.selected.count, let columns = screen.selected[y] {
                 for part in Bidi.visualColumns(columns, in: runs) {
                     fillSelection(part, top: top, left: origin.x, on: screen.background)
@@ -238,7 +239,7 @@ public final class TerminalView: NSView {
                     }
                 }
             }
-            if let context = NSGraphicsContext.current?.cgContext { glyphs.draw(top: top, in: context) }
+            if let context = NSGraphicsContext.current?.cgContext { glyphs.draw(top: top + fonts.inset, in: context) }
             drawLines(row, top: top, left: origin.x, on: screen.background)
             drawLinkUnderline(row, y: y, runs: runs, top: top, left: origin.x, on: screen.background)
         }
@@ -277,11 +278,13 @@ public final class TerminalView: NSView {
     func drawGlyph(_ item: ElabravaCore.Cell, in place: CGRect, color: NSColor) {
         let text = NSAttributedString(string: item.text, attributes: attributes(item, color: color))
         guard fonts.drawsSymbol(item.text), let context = NSGraphicsContext.current?.cgContext else {
-            text.draw(at: place.origin)
+            text.draw(at: CGPoint(x: place.minX, y: place.minY + fonts.inset))
             return
         }
-        // `draw(at:)` puts the baseline one ascent below the point.
-        let baseline = fonts.regular.ascender
+        // `draw(at:)` puts the baseline one ascent below the point; the
+        // cell's baseline is `inset` lower (`font.line_height`).
+        let ascent = fonts.regular.ascender
+        let baseline = fonts.inset + ascent
         let icon = Typeface.symbolPlace(
             width: Double(text.size().width), columns: item.wide ? 2 : 1, cellWidth: Double(cell.width),
             cellHeight: Double(cell.height), baseline: Double(baseline), em: fonts.symbolEm)
@@ -289,7 +292,7 @@ public final class TerminalView: NSView {
         defer { context.restoreGState() }
         context.translateBy(x: place.minX + CGFloat(icon.offset), y: place.minY + baseline - CGFloat(icon.lift))
         context.scaleBy(x: CGFloat(icon.scale), y: CGFloat(icon.scale))
-        text.draw(at: CGPoint(x: 0, y: -baseline))
+        text.draw(at: CGPoint(x: 0, y: -ascent))
     }
 
     public override func becomeFirstResponder() -> Bool {

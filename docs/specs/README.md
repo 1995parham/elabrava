@@ -23,4 +23,5 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | [Program status](program-status.md) (OSC 7501, the records, the title's mark, the notices and their 3-second limit, the badge, `ctl list` and `ctl wait status=`) | written; macOS has it, Linux not started |
 | [Identity queries](identity.md) (DA1, DA2, DA3, XTVERSION, XTGETTCAP `TN`, `TERM=xterm-256color`) | written; macOS has it, Linux not started |
 | [Pointer shapes](pointer-shapes.md) (OSC 22 names to each platform's pointer, the I-beam, the link hand, `[mouse] hide_while_typing`) | written; macOS has it, Linux not started |
+| [Font options](font-options.md) (`[font] style`, `line_height` and `features`, the cell's height and inset, ligatures that keep the grid, the cursor's cell) | written; macOS has it, Linux not started |
 | [Grapheme clusters and synchronized output](graphemes-and-sync.md) (mode 2027 on by default, mode 2026 and its 1-second limit) | written; macOS has it, Linux not started |

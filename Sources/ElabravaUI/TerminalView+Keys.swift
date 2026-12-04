@@ -165,7 +165,7 @@ extension TerminalView {
         let point = CGPoint(x: origin.x + CGFloat(column) * cell.width, y: origin.y + CGFloat(row) * cell.height)
         NSColor(settings.background).setFill()
         CGRect(x: point.x, y: point.y, width: max(text.size().width, cell.width), height: cell.height).fill()
-        text.draw(at: point)
+        text.draw(at: CGPoint(x: point.x, y: point.y + fonts.inset))
     }
 }
 

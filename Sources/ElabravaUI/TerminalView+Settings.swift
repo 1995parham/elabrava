@@ -11,8 +11,10 @@ extension TerminalView {
     func apply(_ new: Settings) {
         let old = settings
         settings = new
-        if new.fontFamily != old.fontFamily || new.fontSize != old.fontSize {
-            fonts = TerminalFonts(family: new.fontFamily, size: CGFloat(new.fontSize))
+        if new.fontFamily != old.fontFamily || new.fontSize != old.fontSize || new.fontStyle != old.fontStyle
+            || new.lineHeight != old.lineHeight || new.fontFeatures != old.fontFeatures
+        {
+            fonts = TerminalFonts(new, size: CGFloat(new.fontSize))
             cell = fonts.cell
         }
         if new.theme != old.theme { terminal.apply(new.theme) }

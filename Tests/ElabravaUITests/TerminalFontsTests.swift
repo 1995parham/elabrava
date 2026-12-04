@@ -62,6 +62,49 @@ import Testing
         #expect(faces(for: "\u{0633}\u{0644}\u{0627}\u{0645}", in: fonts.regular) == ["Vazir-Code-WOL"])
     }
 
+    @Test func aStyleGivesTheRegularAndItalicFacesItsWeight() {
+        let fonts = TerminalFonts(family: "Maple Mono", size: 14, style: "Medium")
+        #expect(fonts.regular.fontName == "MapleMono-Medium")
+        #expect(fonts.italic.fontName == "MapleMono-MediumItalic")
+        #expect(fonts.bold.fontName == "MapleMono-Bold")
+        #expect(fonts.boldItalic.fontName == "MapleMono-BoldItalic")
+        // A style the family lacks is its Regular.
+        #expect(TerminalFonts(family: "Maple Mono", size: 14, style: "Nope").regular.fontName == "MapleMono-Regular")
+    }
+
+    @Test func aTallerLineMakesATallerCellWithTheTextInTheMiddle() {
+        let plain = TerminalFonts(family: "Maple Mono", size: 14)
+        let tall = TerminalFonts(family: "Maple Mono", size: 14, lineHeight: 1.1)
+        #expect(plain.inset == 0)
+        #expect(tall.cell.width == plain.cell.width)
+        #expect(tall.cell.height == ceil(plain.cell.height * 1.1))
+        #expect(tall.inset == floor((tall.cell.height - plain.cell.height) / 2))
+    }
+
+    @Test func theShaperAppliesTheConfiguredFeatures() throws {
+        #expect(TerminalFonts(family: "Maple Mono", size: 14).shaper == nil)
+        let features = try #require(FontFeature.list(["calt", "cv04"]))
+        let fonts = TerminalFonts(family: "Maple Mono", size: 14, features: features)
+        let shaper = try #require(fonts.shaper)
+        let plain = { (text: String) -> [CGGlyph] in
+            var units = Array(text.utf16)
+            var glyphs = [CGGlyph](repeating: 0, count: units.count)
+            _ = CTFontGetGlyphsForCharacters(fonts.regular, &units, &glyphs, units.count)
+            return glyphs
+        }
+        // cv04: an `l` with a foot, at the cell of the `l`.
+        let shaped = shaper.glyphs(Array("l".utf16), font: fonts.regular)
+        #expect(shaped.map(\.index) == [0])
+        #expect(shaped.map(\.glyph) != plain("l"))
+        // calt: the arrow's glyphs change, and each keeps its letter's cell.
+        let arrow = shaper.glyphs(Array("a->b".utf16), font: fonts.regular)
+        #expect(arrow.map(\.index) == [0, 1, 2, 3])
+        #expect(arrow.map(\.glyph) != plain("a->b"))
+        // Without calt in the list, the ligatures stay off.
+        let variantOnly = TerminalFonts(family: "Maple Mono", size: 14, features: [FontFeature(tag: "cv04", value: 1)])
+        #expect(variantOnly.shaper?.glyphs(Array("->".utf16), font: variantOnly.regular).map(\.glyph) == plain("->"))
+    }
+
     @Test func aFamilyThatIsNotInstalledIsJetBrainsMono() {
         #expect(TerminalFonts(family: "No Such Font Elabrava", size: 14).regular.familyName == "JetBrains Mono")
     }

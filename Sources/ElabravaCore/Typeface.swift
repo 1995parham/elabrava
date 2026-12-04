@@ -26,8 +26,32 @@ public enum Typeface {
     public static let files = [
         "JetBrainsMono-Regular.ttf", "JetBrainsMono-Bold.ttf", "JetBrainsMono-Italic.ttf",
         "JetBrainsMono-BoldItalic.ttf", "MapleMono-Regular.ttf", "MapleMono-Bold.ttf", "MapleMono-Italic.ttf",
-        "MapleMono-BoldItalic.ttf", "Vazir-Code-WOL.ttf", "SymbolsNerdFontMono-Regular.ttf",
+        "MapleMono-BoldItalic.ttf", "MapleMono-Medium.ttf", "MapleMono-MediumItalic.ttf", "Vazir-Code-WOL.ttf",
+        "SymbolsNerdFontMono-Regular.ttf",
     ]
+
+    /// The heights a line may have (`font.line_height`), as a factor of the
+    /// font's own: below 1 the letters of two rows would overlap.
+    public static let lineHeights = 1.0...2.0
+
+    /// A cell's height for `font.line_height` and the space above its text:
+    /// `natural` (the font's ascent, descent and leading, in whole points)
+    /// grows by the factor to whole points, and the text sits in the middle,
+    /// so the extra space is half above and half below it.
+    public static func cellHeight(natural: Double, lineHeight: Double) -> (height: Double, inset: Double) {
+        let height = max(natural, (natural * lineHeight).rounded(.up))
+        return (height, ((height - natural) / 2).rounded(.down))
+    }
+
+    /// The OpenType features of the main family's faces (`font.features`):
+    /// the configured ones, and the ligatures off unless one of them names
+    /// them, because a cell draws its own letter when the list is empty.
+    /// An empty list gives none: the view then needs no shaping.
+    public static func featureSettings(_ features: [FontFeature]) -> [FontFeature] {
+        guard !features.isEmpty else { return [] }
+        let named = Set(features.map(\.tag))
+        return features + ["calt", "liga", "clig"].filter { !named.contains($0) }.map { FontFeature(tag: $0, value: 0) }
+    }
 
     /// The family to draw with: the configured one when it is installed,
     /// else the default.
@@ -109,5 +133,41 @@ public enum Typeface {
         let size = drawn / em.advance
         let lift = (baseline - cellHeight / 2) - size * (em.ascent - em.descent) / 2
         return SymbolPlace(scale: scale, offset: (room - drawn) / 2, lift: lift)
+    }
+}
+
+/// One OpenType feature of `font.features`, as Ghostty writes it: `calt`
+/// or `+calt` turns it on, `-calt` off, and `cv04=2` picks a value.
+public struct FontFeature: Equatable, Hashable, Sendable {
+    /// The feature's four letters, such as `calt` or `cv04`.
+    public var tag: String
+    /// 0 turns it off, 1 on; some features take a higher value.
+    public var value: Int
+
+    public init(tag: String, value: Int) {
+        self.tag = tag
+        self.value = value
+    }
+
+    /// Reads `calt`, `+calt`, `-calt` or `cv04=2`; nil for anything else.
+    public init?(_ text: String) {
+        var name = Substring(text.trimmingCharacters(in: .whitespaces))
+        var value = 1
+        if let equals = name.firstIndex(of: "=") {
+            guard let number = Int(name[name.index(after: equals)...]), number >= 0 else { return nil }
+            value = number
+            name = name[..<equals]
+        } else if name.first == "-" || name.first == "+" {
+            value = name.first == "-" ? 0 : 1
+            name = name.dropFirst()
+        }
+        guard name.count == 4, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+        self.init(tag: String(name), value: value)
+    }
+
+    /// Every entry of `texts` read, or nil when one is not a feature.
+    public static func list(_ texts: [String]) -> [FontFeature]? {
+        let features = texts.compactMap(FontFeature.init)
+        return features.count == texts.count ? features : nil
     }
 }

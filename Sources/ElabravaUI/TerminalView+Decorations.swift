@@ -89,7 +89,7 @@ extension TerminalView {
         let font = fonts.regular
         let scale = Double(backingScale)
         return Decoration.Metrics(
-            width: cell.width * scale, height: cell.height * scale, baseline: font.ascender * scale,
+            width: cell.width * scale, height: cell.height * scale, baseline: (fonts.inset + font.ascender) * scale,
             underline: -font.underlinePosition * scale, strikethrough: font.xHeight / 2 * scale,
             overline: (font.capHeight + max(1, font.underlineThickness)) * scale,
             thickness: max(1, font.underlineThickness) * scale)

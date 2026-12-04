@@ -12,8 +12,15 @@ struct TerminalFonts {
     let bold: NSFont
     let italic: NSFont
     let boldItalic: NSFont
-    /// The size of one cell, from the regular face.
+    /// The size of one cell, from the regular face and `font.line_height`.
     let cell: CGSize
+    /// The space above the text in a cell: half of what `font.line_height`
+    /// adds, so the text sits in the middle of a taller cell.
+    let inset: CGFloat
+    /// The shaper of the cells' letters when `font.features` names any, so
+    /// that ligatures and character variants apply; nil draws each letter
+    /// with its plain glyph.
+    let shaper: GlyphShaper?
     /// The icons' font at the size of the text, without the cascade's
     /// scale: its advance (1 em), ascent and descent, for `Typeface.symbolPlace`.
     let symbolEm: (advance: Double, ascent: Double, descent: Double)
@@ -24,12 +31,25 @@ struct TerminalFonts {
     /// it, and Persian italic stayed upright there (2026-12-03).
     private let persianItalic: NSFont
 
-    init(family configured: String, size: CGFloat) {
+    /// The fonts of `settings` (`[font]`) at `size`, which zoom changes.
+    init(_ settings: Settings, size: CGFloat) {
+        self.init(
+            family: settings.fontFamily, size: size, style: settings.fontStyle, lineHeight: settings.lineHeight,
+            features: settings.fontFeatures)
+    }
+
+    init(family configured: String, size: CGFloat, style: String = "", lineHeight: Double = 1, features: [FontFeature] = []) {
         let family = Typeface.family(configured, installed: Self.installed)
-        let main = Self.font(family: family, size: size)
+        let main = Self.font(family: family, style: style, size: size)
         let mainAdvance = Self.advance(of: "M", in: main)
-        cell = CGSize(
-            width: ceil(mainAdvance), height: ceil(CTFontGetAscent(main) + CTFontGetDescent(main) + CTFontGetLeading(main)))
+        let natural = ceil(CTFontGetAscent(main) + CTFontGetDescent(main) + CTFontGetLeading(main))
+        let height = Typeface.cellHeight(natural: Double(natural), lineHeight: lineHeight)
+        cell = CGSize(width: ceil(mainAdvance), height: CGFloat(height.height))
+        inset = CGFloat(height.inset)
+        let settings = Typeface.featureSettings(features).map { feature -> [CFString: Any] in
+            [kCTFontOpenTypeFeatureTag: feature.tag, kCTFontOpenTypeFeatureValue: feature.value]
+        }
+        shaper = settings.isEmpty ? nil : GlyphShaper()
 
         // By its family, as the main face: `CTFontCreateWithName` wants a
         // font's own name, and on the CI runner it gave a fallback with no
@@ -68,9 +88,12 @@ struct TerminalFonts {
         func face(_ traits: CTFontSymbolicTraits) -> NSFont {
             let font = traits.isEmpty ? main : CTFontCreateCopyWithSymbolicTraits(main, size, nil, traits, traits) ?? main
             let system = CTFontCopyDefaultCascadeListForLanguages(font, nil) as? [CTFontDescriptor] ?? []
+            var attributes: [CFString: Any] = [
+                kCTFontCascadeListAttribute: cascade(italic: traits.contains(.traitItalic)) + system
+            ]
+            if !settings.isEmpty { attributes[kCTFontFeatureSettingsAttribute] = settings }
             let descriptor = CTFontDescriptorCreateCopyWithAttributes(
-                CTFontCopyFontDescriptor(font),
-                [kCTFontCascadeListAttribute: cascade(italic: traits.contains(.traitItalic)) + system] as CFDictionary)
+                CTFontCopyFontDescriptor(font), attributes as CFDictionary)
             return CTFontCreateWithFontDescriptor(descriptor, size, nil) as NSFont
         }
         regular = face([])
@@ -156,6 +179,20 @@ struct TerminalFonts {
             CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary), size, nil)
     }
 
+    /// The face of `family` in `style` (`font.style`, such as "Medium"),
+    /// or its Regular when the style is empty or the family lacks it.
+    static func font(family: String, style: String, size: CGFloat) -> CTFont {
+        let name = style.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return font(family: family, size: size) }
+        let wanted = CTFontDescriptorCreateWithAttributes(
+            [kCTFontFamilyNameAttribute: family, kCTFontStyleNameAttribute: name] as CFDictionary)
+        let mandatory = Set([kCTFontFamilyNameAttribute as String, kCTFontStyleNameAttribute as String]) as CFSet
+        guard let found = CTFontDescriptorCreateMatchingFontDescriptor(wanted, mandatory) else {
+            return font(family: family, size: size)
+        }
+        return CTFontCreateWithFontDescriptor(found, size, nil)
+    }
+
     /// Whether the font itself, not its cascade, has a glyph for each character.
     private static func covers(_ font: CTFont, _ text: String) -> Bool {
         var characters = Array(text.utf16)
@@ -168,5 +205,47 @@ struct TerminalFonts {
         var glyphs = [CGGlyph](repeating: 0, count: characters.count)
         guard CTFontGetGlyphsForCharacters(font, &characters, &glyphs, characters.count) else { return 0 }
         return CGFloat(CTFontGetAdvancesForGlyphs(font, .horizontal, glyphs, nil, 1))
+    }
+}
+
+/// The glyphs of a run of letters in one face, shaped by Core Text with the
+/// face's features (`font.features`): a ligature or a character variant
+/// changes a glyph, not where it goes, so each glyph keeps the cell of the
+/// letter it came from. Shaped once for each text and face, as
+/// `ShapedLines` does for right-to-left runs. A new `TerminalFonts` makes a
+/// new shaper, so a cached run never outlives its faces.
+final class GlyphShaper {
+    private struct Key: Hashable {
+        let text: [UInt16]
+        let font: String
+    }
+
+    private var runs: [Key: [(glyph: CGGlyph, index: Int)]] = [:]
+
+    /// The glyphs of `text` in `font`, each with the UTF-16 offset of the
+    /// letter it starts at.
+    func glyphs(_ text: [UInt16], font: NSFont) -> [(glyph: CGGlyph, index: Int)] {
+        let key = Key(text: text, font: font.fontName)
+        if let shaped = runs[key] { return shaped }
+        if runs.count >= 2000 { runs = [:] }
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(string: String(utf16CodeUnits: text, count: text.count), attributes: [.font: font]))
+        var shaped: [(glyph: CGGlyph, index: Int)] = []
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            // A letter the face lacks would come from another font, whose
+            // glyphs mean nothing in this one; the row gives none such.
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            guard let face = attributes[kCTFontAttributeName],
+                CTFontCopyPostScriptName(face as! CTFont) as String == font.fontName
+            else { continue }
+            let count = CTRunGetGlyphCount(run)
+            var glyphs = [CGGlyph](repeating: 0, count: count)
+            var indices = [CFIndex](repeating: 0, count: count)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: count), &indices)
+            for (glyph, index) in zip(glyphs, indices) where glyph != 0 { shaped.append((glyph, index)) }
+        }
+        runs[key] = shaped
+        return shaped
     }
 }

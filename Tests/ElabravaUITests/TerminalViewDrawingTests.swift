@@ -20,9 +20,11 @@ import Testing
 
     /// The box of the view's pixels that `matches` picks after `text` is
     /// written, in points from the grid's top left, and the cell's size.
-    private func ink(_ text: String, matches: (NSColor, NSColor) -> Bool) -> (box: CGRect?, cell: CGSize) {
-        let view = TerminalView(settings: .standard, environment: [:])
-        let padding = CGFloat(Settings.standard.padding)
+    private func ink(_ text: String, settings: Settings = .standard, matches: (NSColor, NSColor) -> Bool) -> (
+        box: CGRect?, cell: CGSize
+    ) {
+        let view = TerminalView(settings: settings, environment: [:])
+        let padding = CGFloat(settings.padding)
         view.setFrameSize(NSSize(width: 10 * view.cell.width + 2 * padding, height: 2 * view.cell.height + 2 * padding))
         view.terminal.write(text)
         let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
@@ -42,6 +44,32 @@ import Testing
             x: Double(xs.lowerBound) / scale - Double(padding), y: Double(ys.lowerBound) / scale - Double(padding),
             width: Double(xs.count) / scale, height: Double(ys.count) / scale)
         return (box, view.cell)
+    }
+
+    /// The box of the pixels that differ from the background after `text`
+    /// is written with the `[font]` lines of `font`.
+    private func inkBox(_ text: String, font: String) -> (box: CGRect?, cell: CGSize) {
+        ink(text, settings: Settings(config: ConfigFile(text: "[font]\n" + font))) { color, background in
+            abs(color.redComponent - background.redComponent) + abs(color.greenComponent - background.greenComponent)
+                + abs(color.blueComponent - background.blueComponent) > 0.3
+        }
+    }
+
+    @Test func aTallerLineMovesTheTextDownByHalfOfWhatItAdds() throws {
+        let plain = inkBox("M", font: "family = \"Maple Mono\"\n")
+        let tall = inkBox("M", font: "family = \"Maple Mono\"\nline_height = 1.5\n")
+        let (low, high) = (try #require(plain.box), try #require(tall.box))
+        #expect(tall.cell.height > plain.cell.height)
+        let inset = ((tall.cell.height - plain.cell.height) / 2).rounded(.down)
+        #expect(abs(high.minY - low.minY - inset) < 0.01)
+        #expect(abs(high.height - low.height) < 0.01)
+    }
+
+    @Test func theFeaturesChangeTheDrawnLetters() throws {
+        // cv04 gives Maple Mono's `l` another shape, so its ink differs.
+        let plain = try #require(inkBox("l", font: "family = \"Maple Mono\"\n").box)
+        let variant = try #require(inkBox("l", font: "family = \"Maple Mono\"\nfeatures = [\"cv04\"]\n").box)
+        #expect(variant != plain)
     }
 
     /// The pixels of the red that SGR 31 gives.

@@ -46,6 +46,13 @@ public struct RGBA: Sendable, Equatable {
 public struct Settings: Sendable, Equatable {
     public var fontFamily: String
     public var fontSize: Double
+    /// A style of the family for the regular and italic text, such as
+    /// "Medium" (`[font] style`); empty is the family's Regular.
+    public var fontStyle = ""
+    /// The height of a line as a factor of the font's own (`[font] line_height`).
+    public var lineHeight = 1.0
+    /// The OpenType features of the main family (`[font] features`).
+    public var fontFeatures: [FontFeature] = []
     public var padding: Int
     /// How much the window's background covers (`[window] opacity`), 0 to 1;
     /// the text, the cursor and the selection always cover all.
@@ -130,6 +137,9 @@ public struct Settings: Sendable, Equatable {
 
         fontFamily = take("font.family", config.string, else: fallback.fontFamily)
         fontSize = take("font.size", config.double, { FontZoom.sizes.contains($0) }, else: fallback.fontSize)
+        fontStyle = take("font.style", config.string, else: fallback.fontStyle)
+        lineHeight = take("font.line_height", config.double, { Typeface.lineHeights.contains($0) }, else: fallback.lineHeight)
+        fontFeatures = take("font.features", { config.strings($0).flatMap(FontFeature.list) }, else: fallback.fontFeatures)
         padding = take("window.padding", config.int, { (0...200).contains($0) }, else: fallback.padding)
         opacity = take("window.opacity", config.double, { (0...1).contains($0) }, else: fallback.opacity)
         blur = take("window.blur", config.bool, else: fallback.blur)

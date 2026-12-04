@@ -19,6 +19,9 @@ import Testing
                 [font]
                 family = "Vazir Code"
                 size = 15.5
+                style = "Medium"
+                line_height = 1.1
+                features = ["calt", "cv04=1"]
 
                 [window]
                 padding = 4
@@ -33,6 +36,13 @@ import Testing
         let settings = Settings(config: config)
         #expect(settings.fontFamily == "Vazir Code")
         #expect(settings.fontSize == 15.5)
+        #expect(settings.fontStyle == "Medium")
+        #expect(settings.lineHeight == 1.1)
+        #expect(settings.fontFeatures == [FontFeature(tag: "calt", value: 1), FontFeature(tag: "cv04", value: 1)])
+        let wrong = Settings(config: ConfigFile(text: "[font]\nline_height = 0.9\nfeatures = [\"calt\", \"x\"]\n"))
+        #expect(wrong.lineHeight == 1)
+        #expect(wrong.fontFeatures.isEmpty)
+        #expect(wrong.refused == ["font.line_height", "font.features"])
         #expect(settings.padding == 4)
         #expect(settings.scrollback == 500)
         #expect(settings.selection == RGBA(color: RGB(red: 0x33, green: 0x66, blue: 0x99), alpha: 255))

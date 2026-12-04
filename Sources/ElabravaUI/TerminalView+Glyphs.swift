@@ -8,6 +8,12 @@ import ElabravaCore
 /// a cell whose grapheme is one character that its face has a glyph for
 /// comes here; the rest (the cascade's fallbacks, icons, combined graphemes,
 /// bold Persian) is drawn by `drawGlyph`, as before.
+///
+/// With a `shaper` (`font.features`), the letters of neighbouring cells in
+/// one face and colour are shaped together, so ligatures and character
+/// variants apply, and each glyph goes to the cell of its letter. The cell
+/// of the cursor is shaped on its own: the cursor draws its letter again,
+/// alone, and a ligature across it would not match.
 struct GlyphRow {
     private struct Group {
         let font: NSFont
@@ -16,7 +22,29 @@ struct GlyphRow {
         var positions: [CGPoint] = []
     }
 
+    /// Neighbouring letters of one face and colour, waiting to be shaped:
+    /// their UTF-16 text and, for each unit, the left edge of its cell.
+    private struct Segment {
+        let font: NSFont
+        let color: NSColor
+        var text: [UInt16] = []
+        var edges: [CGFloat] = []
+        var next: CGFloat
+    }
+
     private var groups: [Group] = []
+    private var segment: Segment?
+    private let shaper: GlyphShaper?
+    private let cellWidth: CGFloat
+    private let cursor: CGFloat?
+
+    /// A row drawn with `shaper` when there is one; `cursor` is the left
+    /// edge of the cursor's cell in this row, if it is in it.
+    init(shaper: GlyphShaper? = nil, cellWidth: CGFloat = 0, cursor: CGFloat? = nil) {
+        self.shaper = shaper
+        self.cellWidth = cellWidth
+        self.cursor = cursor
+    }
 
     /// Adds `item` at the left edge `x`, or returns false when it needs
     /// `drawGlyph`.
@@ -29,20 +57,27 @@ struct GlyphRow {
         if item.bold, fonts.strokesBold(item.text) { return false }
         var glyphs: [CGGlyph] = [0, 0]
         guard CTFontGetGlyphsForCharacters(font, units, &glyphs, units.count), glyphs[0] != 0 else { return false }
-        let index =
-            groups.firstIndex { $0.font === font && $0.color == color }
-            ?? {
-                groups.append(Group(font: font, color: color))
-                return groups.count - 1
-            }()
-        groups[index].glyphs.append(glyphs[0])
-        groups[index].positions.append(CGPoint(x: x, y: 0))
+        guard shaper != nil else {
+            append(glyphs[0], at: x, font: font, color: color)
+            return true
+        }
+        let joins =
+            segment.map { $0.font === font && $0.color == color && $0.next == x && x != cursor && $0.edges.last != cursor }
+            ?? false
+        if !joins {
+            shape()
+            segment = Segment(font: font, color: color, next: x)
+        }
+        segment?.text += units
+        segment?.edges += Array(repeating: x, count: units.count)
+        segment?.next = x + cellWidth
         return true
     }
 
     /// Draws the row's glyphs with their baseline one ascent below `top`,
     /// as `NSAttributedString.draw(at:)` puts it, in the flipped view.
-    func draw(top: CGFloat, in context: CGContext) {
+    mutating func draw(top: CGFloat, in context: CGContext) {
+        shape()
         for group in groups {
             context.saveGState()
             context.textMatrix = .identity
@@ -52,6 +87,26 @@ struct GlyphRow {
             CTFontDrawGlyphs(group.font, group.glyphs, group.positions, group.glyphs.count, context)
             context.restoreGState()
         }
+    }
+
+    /// Shapes the waiting segment into the groups.
+    private mutating func shape() {
+        guard let pending = segment, let shaper else { return }
+        segment = nil
+        for (glyph, index) in shaper.glyphs(pending.text, font: pending.font) where pending.edges.indices.contains(index) {
+            append(glyph, at: pending.edges[index], font: pending.font, color: pending.color)
+        }
+    }
+
+    private mutating func append(_ glyph: CGGlyph, at x: CGFloat, font: NSFont, color: NSColor) {
+        let index =
+            groups.firstIndex { $0.font === font && $0.color == color }
+            ?? {
+                groups.append(Group(font: font, color: color))
+                return groups.count - 1
+            }()
+        groups[index].glyphs.append(glyph)
+        groups[index].positions.append(CGPoint(x: x, y: 0))
     }
 }
 
@@ -131,7 +186,7 @@ extension TerminalView {
         context.saveGState()
         defer { context.restoreGState() }
         context.textMatrix = .identity
-        context.translateBy(x: x, y: top + fonts.regular.ascender)
+        context.translateBy(x: x, y: top + fonts.inset + fonts.regular.ascender)
         context.scaleBy(x: fits ? 1 : scale, y: -1)
         context.textPosition = .zero
         CTLineDraw(shaped.line, context)
