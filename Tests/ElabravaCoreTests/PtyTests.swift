@@ -98,7 +98,8 @@ import Testing
         try? ps.run()
         ps.waitUntilExit()
         let table = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        return "shell \(pty.pid), group \(group), members \(ProcessGroup.members(group)), all \(ProcessGroup.members(0).count)\n\(table)"
+        let members = ProcessGroup.members(group)
+        return "shell \(pty.pid), group \(group), members \(members), all \(ProcessGroup.members(0).count)\n\(table)"
     }
 
     /// `stty -echo` in the program shows on the master side: the shell then
