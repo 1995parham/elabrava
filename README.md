@@ -132,6 +132,8 @@ A program in a tab can put text on the clipboard with OSC 52: tmux with `set-cli
 
 A program can also ask to read the clipboard (OSC 52 with `?`). `[clipboard] read` is `"deny"` by default, and the program gets an empty answer. With `"ask"` a sheet on the tab's window says which tab asks and how much text you copied; the program gets the text only after you click **Allow**, and an empty answer after **Don’t Allow**. The sheet holds neither the app nor the other tabs, and a second read while it is up gets the empty answer at once. A program that stopped waiting before you answered (most wait a few seconds) gets the answer as input, which a shell shows as stray text. With `"allow"` every read is answered at once. A program that reads the clipboard can send it anywhere, also from another machine.
 
+⌘V pastes what you copied in another app. A program that set bracketed paste (zsh, Neovim, Claude Code) gets the text marked as a paste, so a shell does not run each line of it at once, a tab in it does not start a completion, and an editor does not indent each line again. Files copied in Finder paste as their full paths, quoted for the shell, and you can drop files or text on the window too.
+
 `[clipboard] copy_on_select = true` copies a selection as soon as the mouse button goes up, as on Linux. `[clipboard] notice = true` shows "Copied 12 characters" at the top of the tab for a moment after each copy (⌘C, copy on select or a program's write); it is off by default.
 
 ## What programs see

@@ -123,3 +123,28 @@ import Testing
         #expect(view.clipboard.pasteboard.string(forType: .string) == nil)
     }
 }
+
+/// A paste from another app, on a pasteboard of the test's own.
+@MainActor @Suite struct TerminalViewPasteTests {
+    private func pasteboard() -> NSPasteboard {
+        NSPasteboard(name: NSPasteboard.Name("elabrava-test-\(UUID().uuidString)"))
+    }
+
+    @Test func copiedFilesPasteAsTheirPaths() {
+        let view = TerminalView(settings: .standard, environment: [:])
+        let board = pasteboard()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.writeObjects([URL(fileURLWithPath: "/tmp/a b.txt") as NSURL, URL(fileURLWithPath: "/tmp/c.txt") as NSURL])
+        #expect(view.pastedText(from: board) == #"/tmp/a\ b.txt /tmp/c.txt"#)
+    }
+
+    @Test func copiedTextPastesAsItIs() {
+        let view = TerminalView(settings: .standard, environment: [:])
+        let board = pasteboard()
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("https://example.com/a b", forType: .string)
+        #expect(view.pastedText(from: board) == "https://example.com/a b")
+    }
+}

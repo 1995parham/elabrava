@@ -31,9 +31,17 @@ A read is `ESC ] 52 ; <letter> ; ? BEL` (or ST). The answer is `ESC ] 52 ; <lett
 - `ask`: no answer until the person decides, in a prompt that names the tab and does not block the app or the other tabs. Allow sends the text, Don't Allow the empty answer. Every other read while the prompt is up gets the empty answer at once, and the prompt stays up until the person answers it: one prompt at a time.
 - A read of the selection or the primary selection gets the empty answer.
 
+## What a paste sends
+
+A paste (⌘V on macOS, Ctrl+Shift+V on Linux) and a drop of text or files on the window send the same bytes:
+
+- **Files** (copied in the file manager, or dropped) are their full paths, apart by a space, with a backslash before each space and each character a shell reads in a special way (`\ " ' ` $ ! & | ; < > ( ) [ ] { } * ? # ~ = % ^` and tab). Only when there are no files is the text pasted.
+- **The text** has each `\r\n` made one `\n`, and every control byte but tab and the line end (ESC, NUL, DEL and the rest) made a space, so the text cannot end the frame below early.
+- **With bracketed paste** (mode 2004, which zsh, Neovim and most line editors set), the text is sent between `ESC [ 200 ~` and `ESC [ 201 ~`, with its line ends as they are. Without it, each line end is a Return (`\r`). The library's `ghostty_paste_encode` does both.
+
 ## How each app does it
 
-- **macOS:** libghostty-vt parses and decodes; `Clipboard` in `Sources/ElabravaCore/Clipboard.swift` decides; `Terminal+Clipboard.swift` holds the library's empty answer back for `ask`; `TerminalView+Clipboard.swift` uses the pasteboard and shows the prompt as a sheet.
+- **macOS:** libghostty-vt parses and decodes; `Clipboard` in `Sources/ElabravaCore/Clipboard.swift` decides; `Terminal+Clipboard.swift` holds the library's empty answer back for `ask`; `TerminalView+Clipboard.swift` uses the pasteboard and shows the prompt as a sheet. A paste is `Terminal.pasteData` and `PastedFiles` in `Terminal+Paste.swift`; `TerminalView+Drop.swift` reads files or text from the pasteboard and takes drops.
 - **Linux:** not started.
 
 ## The tests every app must have
@@ -44,7 +52,9 @@ A read is `ESC ] 52 ; <letter> ; ? BEL` (or ST). The answer is `ESC ] 52 ; <lett
 4. With `read = "ask"`, nothing is answered until the person decides; then `aGk=` for allow, the empty answer for don't allow. A second and a third read while the prompt is up each get the empty answer at once, and no second prompt opens.
 5. With `copy_on_select = true`, a drag over `hola` copies `hola` when the button goes up, and the notice (with `notice = true`) says "Copied 4 characters"; with `false`, the clipboard does not change.
 6. `write = "ask"` and `read = "maybe"` are refused and take their defaults.
+7. A paste of `ls\nسلام\r\npwd` sends `ls\rسلام\rpwd`. After `ESC [ ? 2004 h`, a paste of `echo a\techo b\nls` sends `ESC [ 200 ~ echo a\techo b\nls ESC [ 201 ~` (no spaces), and a paste of `x ESC [ 201 ~ rm` has exactly two ESC: the frame's. An empty paste sends nothing.
+8. The files `/tmp/a b.txt` and `/tmp/c.txt` paste as `/tmp/a\ b.txt /tmp/c.txt`.
 
 ## Where it stands
 
-macOS has it, with the tests above in `Tests/ElabravaCoreTests/ClipboardTests.swift` and `Tests/ElabravaUITests/TerminalViewClipboardTests.swift`. Linux: not started.
+macOS has it, with the tests above in `Tests/ElabravaCoreTests/ClipboardTests.swift` and `Tests/ElabravaUITests/TerminalViewClipboardTests.swift`, and the paste tests in `Tests/ElabravaCoreTests/PasteTests.swift`. Linux: not started.

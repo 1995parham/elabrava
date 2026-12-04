@@ -100,6 +100,7 @@ public final class TerminalView: NSView {
         connectShell()
         connectProgress()
         connectClipboard()
+        connectDrop()
         connectAgentStatus()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`), and the pointer's shape
@@ -305,18 +306,28 @@ public final class TerminalView: NSView {
     // MARK: Input
 
     @objc public func paste(_ sender: Any?) {
-        guard let text = clipboard.pasteboard.string(forType: .string) else { return }
-        send(text.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r"))
+        guard let text = pastedText(from: clipboard.pasteboard) else { return }
+        sendPaste(text)
     }
 
     /// Text as typed: the program reads it as its input, and the viewport
     /// goes back to the bottom, where the program writes.
     func send(_ text: String) {
+        send(Data(text.utf8))
+    }
+
+    /// A paste or a drop of `text`, as the program asked for it
+    /// (`Terminal.pasteData`).
+    func sendPaste(_ text: String) {
+        send(terminal.pasteData(text))
+    }
+
+    private func send(_ input: Data) {
+        guard !input.isEmpty else { return }
         if !terminal.isAtBottom {
             terminal.scrollToBottom()
             needsDisplay = true
         }
-        let input = Data(text.utf8)
         pty?.write(input)
         inputSent(input)
     }
