@@ -43,6 +43,10 @@ When Elabrava quits (⌘Q, a logout, a restart for an update, or `kill`), it sav
 
 The session is a JSON file, `session.json`, in Elabrava's state folder: `$ELABRAVA_STATE`, else `$XDG_STATE_HOME/elabrava`, else `~/.local/state/elabrava`. Only you can read it: the file is `0600`, and a state folder that Elabrava makes is `0700`. A copy started with `-ApplePersistenceIgnoreState YES` on its command line (as `just try` does) reads and writes no session unless `ELABRAVA_STATE` names a folder for it, so a test copy never changes your own; the same key set in the global defaults (`defaults write -g`) does not count.
 
+## tmux tabs
+
+With `[tmux] tabs = true`, each tab is a tmux client of one session, and tmux is as in any terminal: your prefix key, status bar, copy mode, menus and popups all work. At launch Elabrava opens a tab for each session of tmux's default server, in place of the saved session, and selects the tab of `[tmux] session` (`"Main"` by default). When no session runs, it makes that one. ⌘T asks for a name: a running session is attached, another name makes a new session, an empty name lets tmux name it, and Shell Tab opens a plain shell. Closing a tab detaches; the session goes on. A detach (prefix d) closes the tab. The rules are in [`docs/specs/tmux-tabs.md`](docs/specs/tmux-tabs.md).
+
 ## tmux control mode
 
 Run `tmux -CC` (for example `tmux -CC new -A -s Main`, also over ssh) in a tab, and each tmux window opens as a native tab beside it, as in iTerm2. The tab where tmux started stays as the gateway: it says which session is attached, and Escape or `q` there, or closing it, detaches. Quitting Elabrava detaches too: the session goes on in tmux, and the next `tmux -CC attach` brings its tabs back.

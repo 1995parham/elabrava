@@ -113,6 +113,8 @@ public struct Settings: Sendable, Equatable {
     public var clipboard = Settings.clipboardDefaults
     /// Open the windows and tabs of the last quit again at launch (`[session] restore`).
     public var restoreSession = true
+    /// A tab for each tmux session (`[tmux]`).
+    public var tmuxTabs = Settings.tmuxDefaults
     /// The kitty graphics protocol (`[images]`).
     public var images = Settings.imageDefaults
     /// The cursor's shape and blink until a program sets its own (`[cursor]`).
@@ -194,6 +196,11 @@ public struct Settings: Sendable, Equatable {
             notice: take("clipboard.notice", config.bool, else: clip.notice),
             pasteProtection: take("clipboard.paste_protection", config.bool, else: clip.pasteProtection))
         restoreSession = take("session.restore", config.bool, else: fallback.restoreSession)
+        tmuxTabs = TmuxTabs.Options(
+            enabled: take("tmux.tabs", config.bool, else: fallback.tmuxTabs.enabled),
+            session: take(
+                "tmux.session", config.string, { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
+                else: fallback.tmuxTabs.session))
         let pictures = fallback.images
         images = ImageOptions(
             enabled: take("images.enabled", config.bool, else: pictures.enabled),
@@ -263,6 +270,8 @@ public struct Settings: Sendable, Equatable {
     /// `[bell]`'s defaults, as the template writes them.
     static let bellDefaults = BellOptions(visual: true, sound: true, attention: true)
     /// `[clipboard]`'s defaults, as the template writes them.
+    /// `[tmux]`'s defaults, as the template writes them.
+    static let tmuxDefaults = TmuxTabs.Options(enabled: false, session: "Main")
     static let clipboardDefaults = Clipboard.Options(write: .allow, read: .deny, copyOnSelect: false, notice: false)
     /// `[images]`'s defaults, as the template writes them.
     static let imageDefaults = ImageOptions(enabled: true, memoryLimit: 320)

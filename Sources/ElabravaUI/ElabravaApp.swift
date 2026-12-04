@@ -17,7 +17,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// orders in.
     var keyWindow: () -> NSWindow? = { NSApp.keyWindow }
     private var control: ControlServer?
-    private var live: LiveConfig?
+    var live: LiveConfig?
     private var quick: QuickTerminalController?
     private let dock = DockProgress()
     /// The session across launches and the closed tabs (`ElabravaApp+Session.swift`).
@@ -62,7 +62,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let makeView = { [weak self, notifier, folderGuard, live] (tab: Int, command: String?, directory: String?) in
             // The settings now: a change of the file reaches new tabs too.
             let settings = live.settings
-            var environment = environment
+            var environment = TmuxTabs.outside(environment)
             if let control = self?.control {
                 environment["ELABRAVA_SOCKET"] = control.path
                 environment["ELABRAVA_TAB"] = String(tab)
@@ -130,8 +130,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         startQuickTerminal(settings, makeView: { makeView($0, nil, nil) })
         let session = startSession(environment: environment, terminals: terminals)
         self.session = session
-        guard let window = (settings.restoreSession ? session.restore() : nil) ?? terminals.open()?.window else { return }
+        let sessions = openTmuxSessions()
+        guard let window = sessions ?? (settings.restoreSession ? session.restore() : nil) ?? terminals.open()?.window
+        else { return }
         window.makeKeyAndOrderFront(nil)
+        if settings.tmuxTabs.enabled, sessions == nil { (window as? TerminalWindow)?.showBanner(Self.noTmux) }
         NSApp.activate()
         // Started behind (`open -g`): the lock of `secure_input = true`
         // shows on the tab that gets the keys.
@@ -170,7 +173,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
 
     /// A click on the Dock icon with no window open opens one.
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if terminals.frontWindow == nil { newWindow(sender) }
+        if terminals.frontWindow == nil {
+            if let window = openTmuxSessions() { window.makeKeyAndOrderFront(nil) } else { newWindow(sender) }
+        }
         return true
     }
 
@@ -193,9 +198,16 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     }
 
     /// ⌘T: a new tab beside the tab in front, with the shell in that tab's
-    /// folder (when its shell reported one), else in the home folder.
+    /// folder (when its shell reported one), else in the home folder. With
+    /// `[tmux] tabs` it asks for a tmux session first.
     @objc func newTab(_ sender: Any?) {
         let front = terminals.frontWindow
+        if askForTmuxSession(beside: front) { return }
+        openShellTab(beside: front)
+    }
+
+    /// A tab with the shell, in the folder of `front`'s shell.
+    func openShellTab(beside front: NSWindow?) {
         guard let (_, window, _) = terminals.open(directory: terminals.folder(of: front), beside: front) else { return }
         window.makeKeyAndOrderFront(nil)
     }

@@ -54,6 +54,11 @@ import Testing
         #expect(Settings.defaults.links)
         #expect(!Settings(config: ConfigFile(text: "[session]\nrestore = false\n")).restoreSession)
         #expect(Settings.defaults.restoreSession)
+        #expect(Settings.defaults.tmuxTabs == TmuxTabs.Options(enabled: false, session: "Main"))
+        let tmux = Settings(config: ConfigFile(text: "[tmux]\ntabs = true\nsession = \"work\"\n")).tmuxTabs
+        #expect(tmux == TmuxTabs.Options(enabled: true, session: "work"))
+        // An empty session keeps the default.
+        #expect(Settings(config: ConfigFile(text: "[tmux]\nsession = \" \"\n")).tmuxTabs.session == "Main")
         #expect(!Settings(config: ConfigFile(text: "[mouse]\nhide_while_typing = false\n")).hideWhileTyping)
         #expect(Settings.defaults.hideWhileTyping)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))

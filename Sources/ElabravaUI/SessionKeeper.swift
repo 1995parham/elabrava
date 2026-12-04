@@ -85,6 +85,13 @@ final class SessionKeeper {
 
     /// Opens the saved windows again, each tab with a new shell in its
     /// folder; the window in front, or nil when there was none to open.
+    /// Where the first saved window was, on a screen that is there now;
+    /// `[tmux] tabs` opens its window there.
+    func lastFrame() -> NSRect? {
+        guard let url, let first = Session.load(from: url)?.windows.first else { return nil }
+        return Session.place(first.frame.rect, on: NSScreen.screens.map(\.visibleFrame))
+    }
+
     func restore() -> NSWindow? {
         guard let url, let session = Session.load(from: url) else { return nil }
         let screens = NSScreen.screens.map(\.visibleFrame)

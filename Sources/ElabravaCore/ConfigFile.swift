@@ -424,6 +424,16 @@ public struct ConfigFile: Sendable, Equatable {
         # gone). Programs and their output are not kept.
         restore = true
 
+        [tmux]
+        # Each tab is a tmux client of one session of tmux's default server,
+        # and tmux is as in any terminal: its prefix, status bar, copy mode
+        # and popups. At launch a tab opens for each session, in place of
+        # [session] restore, and ⌘T asks for the name of a session to open
+        # or make. Closing a tab detaches its client; the session goes on.
+        tabs = false
+        # The session to make at launch when tmux has none.
+        session = "Main"
+
         [images]
         # Show the images a program sends with the kitty graphics protocol,
         # such as `kitty +kitten icat`, `chafa` or `yazi`. false drops every
