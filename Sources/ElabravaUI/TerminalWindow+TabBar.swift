@@ -1,8 +1,10 @@
 import AppKit
 
-/// `[window] titlebar` and `tab_accent`: the title bar and the tab bar in
-/// one colour, the selected tab in the accent with its title in the title
-/// bar's colour, and the other tabs' titles in the accent. macOS has no API
+/// `[window] titlebar`, `tab_accent` and `tab_selected_title`: the title bar
+/// and the tab bar in one colour, the selected tab in the accent with its
+/// title in the title bar's colour, and the other tabs' titles in the accent;
+/// `tab_selected_title` colours the selected tab's title alone, over the
+/// accent, and with no accent the other titles keep the macOS colour. macOS has no API
 /// for the colours of a window's native tab bar, so this does what Ghostty
 /// does on macOS 26 and 27: it finds AppKit's own views by their class names
 /// (`NSTitlebarView`, `NSTitlebarBackgroundView`, and an `NSTabButton` for
@@ -63,8 +65,10 @@ extension TerminalWindow {
             view.layer?.backgroundColor = titlebar?.cgColor
         }
         for view in named("NSTitlebarBackgroundView") { view.isHidden = titlebar != nil }
-        // With no accent, AppKit's own colours come back at its next redraw.
-        guard let accent = tabBarColors.accent.map({ NSColor($0) }) else {
+        let accent = tabBarColors.accent.map { NSColor($0) }
+        let selectedTitle = tabBarColors.selectedTitle.map { NSColor($0) }
+        // With no title colour, AppKit's own colours come back at its next redraw.
+        guard accent != nil || selectedTitle != nil else {
             for glass in named("NSTabButton").flatMap({ $0.descendants(of: NSGlassEffectView.self) }) { glass.tintColor = nil }
             return
         }
@@ -79,7 +83,13 @@ extension TerminalWindow {
             for glass in button.descendants(of: NSGlassEffectView.self) {
                 glass.tintColor = isSelected ? accent : nil
             }
-            let color = isSelected ? titlebar ?? .black : accent
+            // A title with no colour of the config takes the one AppKit
+            // gives it (`resetTabTitles`): the selected tab changes, and the
+            // last one's title must not keep its colour.
+            let color: NSColor =
+                isSelected
+                ? selectedTitle ?? (accent != nil ? titlebar ?? .black : .labelColor)
+                : accent ?? .secondaryLabelColor
             for label in button.descendants(of: NSTextField.self) where label.textColor != color {
                 let text = NSMutableAttributedString(attributedString: label.attributedStringValue)
                 text.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: text.length))

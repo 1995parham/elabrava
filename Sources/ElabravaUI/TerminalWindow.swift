@@ -10,8 +10,9 @@ final class TerminalWindow: NSWindow {
     /// The tabbing identifier that every terminal window shares.
     static let tabbing = "me.parham1995.elabrava.terminal"
 
-    /// `[window] titlebar` and `tab_accent`, which `styleTabBar` paints.
-    var tabBarColors: (titlebar: RGB?, accent: RGB?) = (nil, nil)
+    /// `[window] titlebar`, `tab_accent` and `tab_selected_title`, which
+    /// `styleTabBar` paints.
+    var tabBarColors: (titlebar: RGB?, accent: RGB?, selectedTitle: RGB?) = (nil, nil, nil)
 
     /// The windows of this window's tab group, from left to right.
     var tabs: [NSWindow] { tabGroup?.windows ?? [self] }

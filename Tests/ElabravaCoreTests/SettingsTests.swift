@@ -59,6 +59,12 @@ import Testing
         let empty = Settings(config: ConfigFile(text: "[window]\ntitlebar = \"\"\ntab_accent = \"\""))
         #expect(empty.titlebar == nil && empty.tabAccent == nil && empty.refused.isEmpty)
         #expect(Settings.defaults.titlebar == nil && Settings.defaults.tabAccent == nil)
+        #expect(Settings.defaults.tabSelectedTitle == nil)
+        // The selected tab's title alone, with no accent.
+        let title = Settings(config: ConfigFile(text: "[window]\ntab_selected_title = \"#fd9720\""))
+        #expect(title.tabSelectedTitle == RGB(hex: "#fd9720") && title.tabAccent == nil && title.refused.isEmpty)
+        let wrong = Settings(config: ConfigFile(text: "[window]\ntab_selected_title = \"orange\""))
+        #expect(wrong.tabSelectedTitle == nil && wrong.refused == ["window.tab_selected_title"])
         // A colour that is not "#rrggbb" is refused: the macOS look.
         let broken = Settings(config: ConfigFile(text: "[window]\ntitlebar = \"black\""))
         #expect(broken.titlebar == nil)

@@ -13,10 +13,10 @@ extension TerminalWindow {
         // when the config gives one (`[window] titlebar`), else on the theme.
         let bar = isOpaque ? settings.titlebar ?? settings.background : settings.background
         appearance = NSAppearance(named: bar.isDark ? .darkAqua : .aqua)
-        let hadAccent = tabBarColors.accent != nil
-        tabBarColors = (settings.titlebar, settings.tabAccent)
+        let hadTitleColors = tabBarColors.accent != nil || tabBarColors.selectedTitle != nil
+        tabBarColors = (settings.titlebar, settings.tabAccent, settings.tabSelectedTitle)
         styleTabBarSoon()
-        if hadAccent, settings.tabAccent == nil { resetTabTitles() }
+        if hadTitleColors, settings.tabAccent == nil, settings.tabSelectedTitle == nil { resetTabTitles() }
     }
 
     /// A short line at the top of the window, below the title bar, that

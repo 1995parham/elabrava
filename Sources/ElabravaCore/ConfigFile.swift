@@ -276,6 +276,10 @@ public struct ConfigFile: Sendable, Equatable {
         # The selected tab's colour and the other tabs' titles, as
         # "#rrggbb", for example "#fd9720". Empty keeps the macOS look.
         tab_accent = ""
+        # The selected tab's title only, as "#rrggbb", for example
+        # "#fd9720". It goes over tab_accent. Empty leaves the title to
+        # tab_accent, or to the macOS look.
+        tab_selected_title = ""
 
         [terminal]
         # The lines of output a terminal keeps above the screen, for the
