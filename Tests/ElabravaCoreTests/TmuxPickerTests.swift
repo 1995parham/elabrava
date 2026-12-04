@@ -191,7 +191,12 @@ import Testing
     }
 
     @Test func eachClientShowsASession() {
-        #expect(TmuxTabs.clients(["4242 Main", "77 Hatchup IO", "x Main", "9"]) == [4242: "Main", 77: "Hatchup IO"])
+        #expect(
+            TmuxTabs.clients(["4242 /dev/ttys001 Main", "77 /dev/ttys002 Hatchup IO", "x /dev/ttys3 Main", "9 /dev/ttys4"])
+                == [
+                    4242: TmuxTabs.Client(name: "/dev/ttys001", session: "Main"),
+                    77: TmuxTabs.Client(name: "/dev/ttys002", session: "Hatchup IO"),
+                ])
     }
 
     // MARK: The list

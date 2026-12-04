@@ -46,39 +46,53 @@ public enum TmuxTabs {
         lines(tmux: tmux, ["list-sessions", "-F", "#{session_name}"], environment: environment, server: server, timeout: timeout)
     }
 
-    /// The session each client of the server shows, by the client's pid. A
-    /// tab's shell `exec`s its client, so the pid is the tab's. Empty as
-    /// for `sessions`.
-    public static func clients(
-        tmux: String, environment: [String: String], server: String? = nil, timeout: TimeInterval = 2
-    ) -> [Int32: String] {
-        clients(
-            lines(
-                tmux: tmux, ["list-clients", "-F", "#{client_pid} #{session_name}"], environment: environment,
-                server: server, timeout: timeout))
+    /// A client of the server: its name (its tty, as `-c` takes it) and
+    /// the session it shows.
+    public struct Client: Sendable, Equatable {
+        public var name: String
+        public var session: String
+
+        public init(name: String, session: String) {
+            self.name = name
+            self.session = session
+        }
     }
 
-    /// The lines of `list-clients -F '#{client_pid} #{session_name}'`; a
-    /// session's name may hold spaces.
-    static func clients(_ lines: [String]) -> [Int32: String] {
-        var clients: [Int32: String] = [:]
+    /// The clients of the server by their pid. A tab's shell `exec`s its
+    /// client, so the pid is the tab's. Empty as for `sessions`.
+    public static func clients(
+        tmux: String, environment: [String: String], server: String? = nil, timeout: TimeInterval = 2
+    ) -> [Int32: Client] {
+        clients(
+            lines(
+                tmux: tmux, ["list-clients", "-F", "#{client_pid} #{client_name} #{session_name}"],
+                environment: environment, server: server, timeout: timeout))
+    }
+
+    /// The lines of `list-clients -F '#{client_pid} #{client_name}
+    /// #{session_name}'`; a session's name may hold spaces.
+    static func clients(_ lines: [String]) -> [Int32: Client] {
+        var clients: [Int32: Client] = [:]
         for line in lines {
-            let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let pid = Int32(parts[0]) else { continue }
-            clients[pid] = parts[1]
+            let parts = line.split(separator: " ", maxSplits: 2).map(String.init)
+            guard parts.count == 3, let pid = Int32(parts[0]) else { continue }
+            clients[pid] = Client(name: parts[1], session: parts[2])
         }
         return clients
     }
 
     /// The lines tmux writes for `arguments`; empty when it fails or does
-    /// not answer within `timeout`.
-    private static func lines(
+    /// not answer within `timeout`. `-u`: an app that the Dock starts has
+    /// no `LANG`, and without a UTF-8 locale tmux writes a control
+    /// character or a letter that is not ASCII (a session named in
+    /// Persian, an emoji) as `_`.
+    static func lines(
         tmux: String, _ arguments: [String], environment: [String: String], server: String?, timeout: TimeInterval
     ) -> [String] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tmux)
         process.environment = outside(environment)
-        process.arguments = (server.map { ["-L", $0] } ?? []) + arguments
+        process.arguments = ["-u"] + (server.map { ["-L", $0] } ?? []) + arguments
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

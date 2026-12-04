@@ -38,6 +38,12 @@ final class CommandPaletteController {
     var opener: PaletteOpening = WorkspaceOpener()
     /// The main menu it lists; the app's own by default.
     var menu: () -> NSMenu? = { NSApp.mainMenu }
+    /// tmux, for the bindings of a tab whose program is a tmux client; a
+    /// test gives one with a private server.
+    var tmux: () -> (program: String, environment: [String: String], server: String?)? = {
+        let environment = ProcessInfo.processInfo.environment
+        return TmuxTabs.program(environment: environment).map { ($0, environment, nil) }
+    }
     private(set) var history = PaletteHistory()
 
     init(terminals: Terminals, configURL: URL) {
@@ -98,6 +104,7 @@ final class CommandPaletteController {
         var entries: [Entry] = []
         if let menu = menu() { entries += menuEntries(menu, title: "", from: view) }
         entries += tabEntries()
+        entries += tmuxEntries(for: view)
         entries += ownEntries()
         var seen = Set<String>()
         return entries.filter { seen.insert($0.item.id).inserted }
@@ -167,6 +174,35 @@ final class CommandPaletteController {
                 keywords: ["Switch Tab", "Select Tab"])
             return (item, { [weak window = tab.window] in window?.makeKeyAndOrderFront(nil) })
         }
+    }
+
+    /// The bindings of tmux's prefix table when `view`'s program is a tmux
+    /// client (a tab of `[tmux] tabs`, or any shell that `exec`ed tmux);
+    /// each runs in that client as the prefix and its key would.
+    func tmuxEntries(for view: TerminalView) -> [Entry] {
+        guard let pid = view.pid, let tmux = tmux() else { return [] }
+        let clients = TmuxTabs.clients(tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+        guard let client = clients[pid],
+            let (prefix, bindings) = TmuxBindings.read(
+                tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+        else { return [] }
+        return TmuxBindings.items(prefix: prefix, bindings: bindings).compactMap { item in
+            guard let key = TmuxBindings.key(item.id) else { return nil }
+            let arguments = TmuxBindings.arguments(client: client.name, prefix: prefix, key: key)
+            return (item, { Self.run(tmux.program, arguments, environment: tmux.environment, server: tmux.server) })
+        }
+    }
+
+    /// Runs tmux and does not wait for it.
+    static func run(_ program: String, _ arguments: [String], environment: [String: String], server: String?) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: program)
+        process.arguments = (server.map { ["-L", $0] } ?? []) + arguments
+        process.environment = TmuxTabs.outside(environment)
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
     }
 
     /// The palette's own actions: the config file in the editor and in the

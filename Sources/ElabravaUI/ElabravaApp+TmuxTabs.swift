@@ -119,7 +119,7 @@ extension ElabravaApp {
         default:
             let session = context.session(of: target)
             let clients = TmuxTabs.clients(tmux: context.tmux, environment: context.environment)
-            open = session.flatMap { session in tabs.first { $0.view.pid.flatMap { clients[$0] } == session }?.id }
+            open = session.flatMap { session in tabs.first { $0.view.pid.flatMap { clients[$0]?.session } == session }?.id }
         }
         if let open, let window = tabs.first(where: { $0.id == open })?.window {
             window.makeKeyAndOrderFront(nil)
