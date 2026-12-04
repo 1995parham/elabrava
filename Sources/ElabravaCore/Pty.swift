@@ -111,6 +111,13 @@ public final class Pty: @unchecked Sendable {
         return group > 0 ? group : nil
     }
 
+    /// The path of the program's side (`/dev/ttys004`), which tmux names
+    /// its client by; nil after the program is gone.
+    public var terminalName: String? {
+        guard !closed, let name = ptsname(fd) else { return nil }
+        return String(cString: name)
+    }
+
     /// Hangs up: the program gets SIGHUP, as when a terminal window closes.
     public func terminate() {
         guard !closed else { return }

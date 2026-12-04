@@ -164,4 +164,12 @@ import Testing
         #expect(ask.clipboard == Settings.defaults.clipboard)
         #expect(ask.refused == ["clipboard.write", "clipboard.read"])
     }
+
+    @Test func pasteProtectionIsOnByDefault() {
+        #expect(Settings.standard.clipboard.pasteProtection)
+        #expect(!Settings(config: ConfigFile(text: "[clipboard]\npaste_protection = false\n")).clipboard.pasteProtection)
+        let wrong = Settings(config: ConfigFile(text: "[clipboard]\npaste_protection = \"no\"\n"))
+        #expect(wrong.clipboard.pasteProtection)
+        #expect(wrong.refused == ["clipboard.paste_protection"])
+    }
 }

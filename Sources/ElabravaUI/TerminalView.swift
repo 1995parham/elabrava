@@ -64,6 +64,8 @@ public final class TerminalView: NSView {
     var status = TabStatus()
     /// The pasteboard and a program's read that waits (`TerminalView+Clipboard`).
     var clipboard = ClipboardState()
+    /// A paste that waits for the person (`TerminalView+PasteProtection`).
+    var pasteGuard = PasteGuard()
     /// The commands that ended, with their output (`TerminalView+CommandOutput`).
     let commandLog = CommandLog()
     /// A redraw for an image's next animation frame is on its way (`TerminalView+Images`).
@@ -311,7 +313,7 @@ public final class TerminalView: NSView {
 
     @objc public func paste(_ sender: Any?) {
         guard let text = pastedText(from: clipboard.pasteboard) else { return }
-        sendPaste(text)
+        pasteChecked(text)
     }
 
     /// Text as typed: the program reads it as its input, and the viewport
@@ -321,9 +323,10 @@ public final class TerminalView: NSView {
     }
 
     /// A paste or a drop of `text`, as the program asked for it
-    /// (`Terminal.pasteData`).
+    /// (`Terminal.pasteData`), once `pasteChecked` let it go.
     func sendPaste(_ text: String) {
-        send(terminal.pasteData(text))
+        let data = terminal.pasteData(text)
+        if let output = pasteGuard.output { output(data) } else { send(data) }
     }
 
     private func send(_ input: Data) {
