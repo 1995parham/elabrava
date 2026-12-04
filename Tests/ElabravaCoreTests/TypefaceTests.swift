@@ -8,6 +8,10 @@ import Testing
         #expect(Typeface.defaultFamily == Settings.defaults.fontFamily)
     }
 
+    @Test func theDefaultIsTheFirstCarriedFamily() {
+        #expect(Typeface.families == ["JetBrains Mono", "Maple Mono"])
+    }
+
     @Test func anInstalledFamilyIsTaken() {
         #expect(Typeface.family("Menlo", installed: { $0 == "Menlo" }) == "Menlo")
         #expect(Typeface.family("  Menlo ", installed: { $0 == "Menlo" }) == "Menlo")
@@ -26,6 +30,7 @@ import Testing
     @Test func everyFamilyHasAFile() {
         #expect(Typeface.files.count == Set(Typeface.files).count)
         #expect(Typeface.files.filter { $0.hasPrefix("JetBrainsMono-") }.count == 4)
+        #expect(Typeface.files.filter { $0.hasPrefix("MapleMono-") }.count == 4)
         #expect(Typeface.files.contains("Vazir-Code-WOL.ttf"))
         #expect(Typeface.files.contains("SymbolsNerdFontMono-Regular.ttf"))
     }

@@ -254,9 +254,10 @@ public struct ConfigFile: Sendable, Equatable {
 
         [font]
         # A font family. Empty, or a family that is not installed, is
-        # JetBrains Mono, which the app carries. Persian and Arabic letters
-        # come from Vazir Code and the icons of prompts from Symbols Nerd
-        # Font Mono, which the app also carries.
+        # JetBrains Mono, which the app carries; it also carries Maple
+        # Mono. Persian and Arabic letters come from Vazir Code and the
+        # icons of prompts from Symbols Nerd Font Mono, which the app
+        # carries too.
         family = "JetBrains Mono"
         # The size of the text, in points.
         size = 14.0

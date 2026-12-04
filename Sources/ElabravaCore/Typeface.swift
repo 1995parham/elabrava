@@ -7,6 +7,10 @@ public enum Typeface {
     /// falls back to.
     public static let defaultFamily = "JetBrains Mono"
 
+    /// The main families the app carries, the default first: one of them
+    /// draws even on a Mac that has none of them installed.
+    public static let families = [defaultFamily, "Maple Mono"]
+
     /// The family of Persian and Arabic letters.
     public static let persian = "Vazir Code WOL"
 
@@ -21,7 +25,8 @@ public enum Typeface {
     /// for its own process when it starts.
     public static let files = [
         "JetBrainsMono-Regular.ttf", "JetBrainsMono-Bold.ttf", "JetBrainsMono-Italic.ttf",
-        "JetBrainsMono-BoldItalic.ttf", "Vazir-Code-WOL.ttf", "SymbolsNerdFontMono-Regular.ttf",
+        "JetBrainsMono-BoldItalic.ttf", "MapleMono-Regular.ttf", "MapleMono-Bold.ttf", "MapleMono-Italic.ttf",
+        "MapleMono-BoldItalic.ttf", "Vazir-Code-WOL.ttf", "SymbolsNerdFontMono-Regular.ttf",
     ]
 
     /// The family to draw with: the configured one when it is installed,

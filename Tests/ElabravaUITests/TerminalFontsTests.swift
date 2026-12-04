@@ -51,6 +51,17 @@ import Testing
         #expect(fonts.cell.width == 9)
     }
 
+    @Test func mapleMonoIsCarriedWithItsFourFaces() {
+        let fonts = TerminalFonts(family: "Maple Mono", size: 14)
+        #expect(fonts.regular.fontName == "MapleMono-Regular")
+        #expect(fonts.bold.fontName == "MapleMono-Bold")
+        #expect(fonts.italic.fontName == "MapleMono-Italic")
+        #expect(fonts.boldItalic.fontName == "MapleMono-BoldItalic")
+        // 0.6 em, as JetBrains Mono: 8.4 points across at 14, a cell of 9.
+        #expect(fonts.cell.width == 9)
+        #expect(faces(for: "\u{0633}\u{0644}\u{0627}\u{0645}", in: fonts.regular) == ["Vazir-Code-WOL"])
+    }
+
     @Test func aFamilyThatIsNotInstalledIsJetBrainsMono() {
         #expect(TerminalFonts(family: "No Such Font Elabrava", size: 14).regular.familyName == "JetBrains Mono")
     }

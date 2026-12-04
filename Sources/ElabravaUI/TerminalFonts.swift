@@ -95,8 +95,9 @@ struct TerminalFonts {
     }
 
     /// Whether Symbols Nerd Font Mono draws `text`: an icon that the main
-    /// family has no glyph for. JetBrains Mono has the Powerline icons
-    /// (U+E0A0 to U+E0B3) of its own, one cell wide.
+    /// family has no glyph for. JetBrains Mono (U+E0A0 to U+E0B3) and
+    /// Maple Mono (U+E0A0 to U+E0A2, U+E0B0 to U+E0B7) have Powerline icons
+    /// of their own, one cell wide.
     func drawsSymbol(_ text: String) -> Bool {
         Typeface.isSymbol(text) && !Self.covers(regular, text)
     }
@@ -126,7 +127,7 @@ struct TerminalFonts {
             }
         // With the process scope the fonts are there when the call returns.
         CTFontManagerRegisterFontURLs(urls as CFArray, .process, true, nil)
-        return ([Typeface.defaultFamily] + Typeface.cascade).filter { !installed($0) }
+        return (Typeface.families + Typeface.cascade).filter { !installed($0) }
     }
 
     /// The fonts folder of the resource bundle in the app's
