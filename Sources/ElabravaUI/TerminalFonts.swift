@@ -19,6 +19,10 @@ struct TerminalFonts {
     let symbolEm: (advance: Double, ascent: Double, descent: Double)
     /// Vazir Code at the size of the text, for the letters it covers.
     private let persian: CTFont
+    /// Vazir Code fitted to the cell and slanted, for an italic cell: the
+    /// cascade's matrix does the same on macOS 27, but macOS 26 ignores
+    /// it, and Persian italic stayed upright there (2026-12-03).
+    private let persianItalic: NSFont
 
     init(family configured: String, size: CGFloat) {
         let family = Typeface.family(configured, installed: Self.installed)
@@ -34,6 +38,9 @@ struct TerminalFonts {
         self.persian = persian
         let scale = Typeface.persianScale(
             cellWidth: cell.width, advance: Self.advance(of: "\u{0627}", in: persian), mainAdvance: mainAdvance)
+        let slant = Typeface.persianMatrix(scale: scale, italic: true)
+        var matrix = CGAffineTransform(a: slant.a, b: slant.b, c: slant.c, d: slant.d, tx: 0, ty: 0)
+        persianItalic = CTFontCreateWithFontDescriptor(CTFontCopyFontDescriptor(persian), size, &matrix) as NSFont
         let symbols = Self.font(family: Typeface.symbols, size: size)
         symbolEm = (
             Double(Self.advance(of: "\u{F121}", in: symbols)), Double(CTFontGetAscent(symbols)),
@@ -77,6 +84,14 @@ struct TerminalFonts {
     /// draws it.
     func strokesBold(_ text: String) -> Bool {
         !Self.covers(bold, text) && Self.covers(persian, text)
+    }
+
+    /// The face of `text` in a cell of these traits: the family's, or the
+    /// slanted Vazir Code when the cell is italic and Vazir Code draws it.
+    func font(for text: String, bold isBold: Bool, italic isItalic: Bool) -> NSFont {
+        let face = font(bold: isBold, italic: isItalic)
+        guard isItalic, !Self.covers(face, text), Self.covers(persian, text) else { return face }
+        return persianItalic
     }
 
     /// Whether Symbols Nerd Font Mono draws `text`: an icon that the main

@@ -260,7 +260,7 @@ public final class TerminalView: NSView {
     /// Vazir Code has no face for, gets a stroke of its own colour.
     func attributes(_ item: ElabravaCore.Cell, color: NSColor) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any] = [
-            .font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: color,
+            .font: fonts.font(for: item.text, bold: item.bold, italic: item.italic), .foregroundColor: color,
         ]
         if item.bold, fonts.strokesBold(item.text) {
             attributes[.strokeWidth] = Typeface.boldStroke

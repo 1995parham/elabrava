@@ -106,6 +106,22 @@ import Testing
         #expect(abs(CTLineGetImageBounds(line(fonts.bold), nil).width - CTLineGetImageBounds(upright, nil).width) < 0.01)
     }
 
+    /// The view draws an italic Persian cell with a slanted Vazir Code of
+    /// its own, not the cascade's, so it slants also on macOS 26.
+    @Test func italicPersianHasASlantedFaceOfItsOwn() {
+        let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
+        let face = fonts.font(for: "\u{0633}", bold: false, italic: true)
+        #expect(CTFontGetMatrix(face).c > 0.1)
+        #expect(fonts.font(for: "\u{0633}", bold: true, italic: true) === face)
+        #expect(fonts.font(for: "a", bold: false, italic: true) === fonts.italic)
+        #expect(fonts.font(for: "\u{0633}", bold: false, italic: false) === fonts.regular)
+        #expect(fonts.font(for: "\u{F121}", bold: false, italic: true) === fonts.italic)
+        // Fitted to the cells, as the cascade fits it on macOS 27.
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(string: "\u{0627}\u{0627}\u{0627}", attributes: [.font: face]))
+        #expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - 3 * fonts.cell.width) < 0.05)
+    }
+
     @Test(.enabled(if: cascadeMatrixApplied)) func iconsShrinkToOneCellInTheCascade() {
         let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
         #expect(fonts.symbolEm.advance == 14)
