@@ -4,9 +4,11 @@ import Testing
 
 @testable import ElabravaUI
 
-/// Paste protection through ⌘V's action, on a pasteboard of the test's
-/// own, so the person's clipboard is never touched. The question and the
-/// bytes go to recorders; no window, no shell.
+/// Paste protection through ⌘V's action and a drop, on a pasteboard of
+/// the test's own, so the person's clipboard is never touched. The
+/// question and the bytes go to recorders, with no window; the tmux lookup
+/// is recorded too, but for the tests that run the view's own lookup on a
+/// pty, one of them with a real tmux on a server of the test's own.
 @MainActor @Suite struct TerminalViewPasteProtectionTests {
     private final class Recorder {
         var questions: [PasteProtection.Question] = []
@@ -135,6 +137,93 @@ import Testing
         #expect(recorder.sent.isEmpty)
     }
 
+    /// A drop of text goes through the same check as ⌘V.
+    @Test func aDropOfLinesWaitsForThePerson() {
+        let (view, recorder) = view("")
+        let board = NSPasteboard(name: NSPasteboard.Name("elabrava-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("cd /\nrm -rf tmp\n", forType: .string)
+        #expect(view.performDragOperation(Drop(board)))
+        #expect(recorder.sent.isEmpty)
+        #expect(recorder.questions.map(\.title) == ["Paste 2 lines?"])
+        recorder.decide?(true)
+        #expect(recorder.sent == ["cd /\rrm -rf tmp\r"])
+    }
+
+    /// The view's own tmux lookup, on a pty whose foreground program is
+    /// not tmux: the terminal's mode decides at once, with no hop to
+    /// another queue, so the paste keeps its place among the keys.
+    @Test func withNoTmuxInFrontTheModeDecidesAtOnce() async throws {
+        let (view, recorder) = view("a\nb")
+        defer { view.clipboard.pasteboard.releaseGlobally() }
+        view.pasteGuard.tmuxPane = nil
+        view.pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "printf '\\033[?2004h'; exec cat"], environment: [:], columns: 40,
+            rows: 5, login: false, onOutput: { view.terminal.write($0) }, onExit: {})
+        defer { view.hangUp() }
+        let deadline = Date.now + 30
+        while !view.terminal.bracketedPaste, Date.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        view.paste(nil)
+        #expect(recorder.questions.isEmpty)
+        #expect(recorder.sent == ["\u{1b}[200~a\nb\u{1b}[201~"])
+    }
+
+    /// The view's own tmux lookup with a real tmux client on its pty and a
+    /// server of the test's own: the `cat` pane, which never asked, gets
+    /// the question, though tmux keeps 2004 on; the pane that set it gets
+    /// the paste at once.
+    @Test(.enabled(if: tmux != nil)) func aRealTmuxPaneDecides() async throws {
+        let tmux = try #require(Self.tmux)
+        let server = "elabrava-test-\(getpid())-view"
+        @discardableResult func run(_ arguments: String...) throws -> Int32 {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: tmux)
+            process.arguments = ["-L", server] + arguments
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus
+        }
+        try run("-f", "/dev/null", "new-session", "-d", "-s", "t", "-x", "80", "-y", "20", "exec cat")
+        let folder = ProcessInfo.processInfo.environment["TMUX_TMPDIR"].flatMap { $0.isEmpty ? nil : $0 } ?? "/tmp"
+        let socket = "\(folder)/tmux-\(getuid())/\(server)"
+        defer {
+            _ = try? run("kill-server")
+            // tmux leaves its socket behind.
+            try? FileManager.default.removeItem(atPath: socket)
+        }
+        try run("split-window", "-t", "t", "printf '\\033[?2004h'; exec cat")
+        try run("select-pane", "-t", "t.0")
+
+        let (view, recorder) = view("a\nb")
+        defer { view.clipboard.pasteboard.releaseGlobally() }
+        view.pasteGuard.tmuxPane = nil
+        view.pty = try Pty(
+            command: tmux, arguments: ["-L", server, "attach", "-t", "t"], environment: ["HOME": NSHomeDirectory()],
+            columns: 80, rows: 20, login: false, onOutput: { view.terminal.write($0) }, onExit: {})
+        defer { view.hangUp() }
+        var deadline = Date.now + 30
+        while !view.terminal.bracketedPaste, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        view.paste(nil)
+        deadline = Date.now + 30
+        while recorder.questions.isEmpty, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(recorder.questions.map(\.title) == ["Paste 2 lines?"])
+        #expect(recorder.sent.isEmpty)
+        recorder.decide?(false)
+        try run("select-pane", "-t", "t.1")
+        view.paste(nil)
+        deadline = Date.now + 30
+        while recorder.sent.isEmpty, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(recorder.questions.count == 1)
+        #expect(recorder.sent == ["\u{1b}[200~a\nb\u{1b}[201~"])
+    }
+
+    nonisolated static let tmux = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"].first {
+        FileManager.default.isExecutableFile(atPath: $0)
+    }
+
     /// The sheet: Cancel first, so Return and Escape cancel, and Paste
     /// marked as a risky action, with the text's start under the message.
     @Test func theSheetMakesCancelTheDefault() throws {
@@ -167,4 +256,28 @@ import Testing
             #expect(clicks.titles == ["Cancel"], "\(key.debugDescription)")
         }
     }
+}
+
+/// A drag of the test's own pasteboard, for `performDragOperation`.
+@MainActor private final class Drop: NSObject, @MainActor NSDraggingInfo {
+    let draggingPasteboard: NSPasteboard
+    init(_ pasteboard: NSPasteboard) { draggingPasteboard = pasteboard }
+    var draggingDestinationWindow: NSWindow? { nil }
+    var draggingSourceOperationMask: NSDragOperation { .copy }
+    var draggingLocation: NSPoint { .zero }
+    var draggedImageLocation: NSPoint { .zero }
+    var draggedImage: NSImage? { nil }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { 1 }
+    var draggingFormation: NSDraggingFormation = .none
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    func enumerateDraggingItems(
+        options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?, classes classArray: [AnyClass],
+        searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+        using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {}
+    func resetSpringLoading() {}
 }

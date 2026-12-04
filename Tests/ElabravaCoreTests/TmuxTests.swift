@@ -65,7 +65,8 @@ import Testing
     /// which never asked; the server says which pane asked.
     @Test(.enabled(if: tmux != nil)) func aRealTmuxSaysWhichPaneSetBracketedPaste() async throws {
         let tmux = try #require(Self.tmux)
-        let server = "elabrava-paste-protection"
+        // A name of this run, so no other run or hand-made server is killed.
+        let server = "elabrava-test-\(getpid())"
         @discardableResult func run(_ arguments: String...) throws -> Int32 {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: tmux)
@@ -77,7 +78,13 @@ import Testing
             return process.terminationStatus
         }
         try run("-f", "/dev/null", "new-session", "-d", "-s", "t", "-x", "80", "-y", "20", "exec cat")
-        defer { _ = try? run("kill-server") }
+        let socket = try #require(
+            TmuxClient.socket(arguments: ["-L", server], environment: ProcessInfo.processInfo.environment, uid: getuid()))
+        defer {
+            _ = try? run("kill-server")
+            // tmux leaves its socket behind.
+            try? FileManager.default.removeItem(atPath: socket)
+        }
         try run("split-window", "-t", "t", "printf '\\033[?2004h'; exec cat")
         try run("select-pane", "-t", "t.0")
 

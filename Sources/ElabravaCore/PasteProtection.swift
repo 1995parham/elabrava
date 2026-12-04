@@ -43,12 +43,14 @@ public enum PasteProtection {
     /// the line ends and the control characters as text.
     public static func check(_ text: String, bracketed: Bool) -> Decision {
         var reasons: [Reason] = []
+        let bytes = Data(text.utf8)
         if !bracketed {
-            let bytes = Array(text.utf8)
             if bytes.contains(where: { $0 == 0x0A || $0 == 0x0D }) { reasons.append(.lineEnd) }
             if bytes.contains(where: isEditing) { reasons.append(.controlCharacter) }
         }
-        if text.contains(endOfPaste) { reasons.append(.endOfPaste) }
+        // Bytes, as the library searches: a String compares whole
+        // characters, and a combining mark after the `~` would hide it.
+        if bytes.range(of: Data(endOfPaste.utf8)) != nil { reasons.append(.endOfPaste) }
         return reasons.isEmpty ? .safe : .ask(reasons)
     }
 

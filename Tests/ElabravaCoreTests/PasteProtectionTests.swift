@@ -35,6 +35,8 @@ import Testing
         #expect(PasteProtection.check("x\u{1b}[201~rm -rf ~", bracketed: true) == .ask([.endOfPaste]))
         #expect(PasteProtection.check("x\u{1b}[201~rm\n", bracketed: false) == .ask([.lineEnd, .endOfPaste]))
         #expect(PasteProtection.check("x[201~", bracketed: true) == .safe)
+        // A combining mark after the `~` makes one character of it; the bytes still hold the end.
+        #expect(PasteProtection.check("x\u{1b}[201~\u{301}rm -rf ~", bracketed: true) == .ask([.endOfPaste]))
     }
 
     /// The bytes the rule calls safe are the ones libghostty-vt's encoder
@@ -51,7 +53,10 @@ import Testing
     /// Without the control characters, the rule is the library's own
     /// (`ghostty_paste_is_safe`, which judges as if unbracketed).
     @Test func theRuleAgreesWithTheLibrary() {
-        let samples = ["ls", "ls\n", "a\rb", "x\u{1b}[201~", "x\u{1b}[200~", "سلام\r\n", "\u{1b}", "a\tb", "[201~"]
+        let samples = [
+            "ls", "ls\n", "a\rb", "x\u{1b}[201~", "x\u{1b}[200~", "سلام\r\n", "\u{1b}", "a\tb", "[201~",
+            "x\u{1b}[201~\u{301}",
+        ]
         for sample in samples {
             var bytes = Array(sample.utf8).map { CChar(bitPattern: $0) }
             let library = ghostty_paste_is_safe(&bytes, bytes.count)

@@ -76,18 +76,16 @@ extension TerminalView {
     }
 
     /// Asks the server of the tmux client in the terminal's foreground
-    /// group, if there is one, about its active pane, away from the main
-    /// thread.
+    /// group, if there is one, about its active pane. Finding the client
+    /// takes a few system calls, so with no tmux the answer comes at once
+    /// and the paste keeps its place among the keys; only the tmux command
+    /// runs away from the main thread.
     private func askTmux(_ done: @escaping @MainActor (PasteProtection.TmuxPane) -> Void) {
-        guard let group = pty?.foregroundGroup, let tty = pty?.terminalName else { return done(.none) }
-        let members = ProcessGroup.members(group)
+        guard let group = pty?.foregroundGroup, let tty = pty?.terminalName,
+            let client = TmuxClient.find(among: ProcessGroup.members(group))
+        else { return done(.none) }
         DispatchQueue.global(qos: .userInitiated).async {
-            let pane: PasteProtection.TmuxPane =
-                if let client = TmuxClient.find(among: members) {
-                    client.paneBracketed(client: tty).map { .known($0) } ?? .unknown
-                } else {
-                    .none
-                }
+            let pane: PasteProtection.TmuxPane = client.paneBracketed(client: tty).map { .known($0) } ?? .unknown
             DispatchQueue.main.async { MainActor.assumeIsolated { done(pane) } }
         }
     }
