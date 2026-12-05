@@ -8,9 +8,18 @@ on:
 
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
+      # The Swift of the Mac the code is written on (Command Line Tools 27.2,
+      # Swift 6.4.2): releases 0.5.4 to 0.5.6 only fixed builds that broke on
+      # the runner's older Swift. Xcode 27 is only on the xcode-27 image, and
+      # the step fails when the version or its Swift is missing.
+      - name: Xcode 27.2
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          swift --version
+          swift --version 2>&1 | grep -q 'Swift version 6\.4' || { echo "::error::Xcode 27.2 does not give Swift 6.4"; exit 1; }
       - uses: extractions/setup-just@v4
       # The Zig that Ghostty's build.zig.zon asks for, checked by its SHA-256.
       - run: scripts/zig.sh
@@ -28,11 +37,20 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
-    runs-on: macos-26
+    runs-on: xcode-27
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      # The Swift of the Mac the code is written on (Command Line Tools 27.2,
+      # Swift 6.4.2): releases 0.5.4 to 0.5.6 only fixed builds that broke on
+      # the runner's older Swift. Xcode 27 is only on the xcode-27 image, and
+      # the step fails when the version or its Swift is missing.
+      - name: Xcode 27.2
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          swift --version
+          swift --version 2>&1 | grep -q 'Swift version 6\.4' || { echo "::error::Xcode 27.2 does not give Swift 6.4"; exit 1; }
       - uses: extractions/setup-just@v4
       - run: scripts/zig.sh
       - uses: actions/cache@v6
