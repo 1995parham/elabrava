@@ -379,6 +379,17 @@ public struct ConfigFile: Sendable, Equatable {
         # (Option-Command-C), and `Elabrava ctl output`. A thin mark in the
         # left padding shows each prompt, red when its command failed.
         marks = true
+        # Each finished command is a block: with the pointer over it, a bar
+        # beside it shows its rows, green or red by its exit status. A click
+        # on the bar, or a right click in the block, gives a menu: copy the
+        # command, the output or both, copy it as Markdown, select the
+        # output, run it again, ask an agent. A program that asked for the
+        # mouse gets the right click instead (Option-right-click is ours).
+        blocks = true
+        # The agent that Ask Agent runs in a new tab beside it, with one
+        # argument: a question with the block in Markdown, such as "claude".
+        # Empty hides Ask Agent.
+        agent = ""
 
         [quick_terminal]
         # A terminal that a global hotkey slides down from the top of the

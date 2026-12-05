@@ -46,9 +46,13 @@ extension TerminalView {
     var hasImages: Bool { !terminal.images().isEmpty }
 
     /// Whether row `y` must be drawn in this pass: it, or a row next to it
-    /// whose letters may reach into it, is in the area being drawn.
+    /// whose letters may reach into it, is in the area being drawn. The
+    /// left padding up to the prompt marks' right edge does not count: a
+    /// command block's bar redraws only that strip (`TerminalView+CommandBlocks`).
     func drawsRow(_ y: Int) -> Bool {
-        needsToDraw(rowRect(y).insetBy(dx: 0, dy: -cell.height))
+        let row = rowRect(y).insetBy(dx: 0, dy: -cell.height)
+        let left = gridOrigin.x - PromptMarkStyle.gap + 1
+        return needsToDraw(CGRect(x: left, y: row.minY, width: row.maxX - left, height: row.height))
     }
 
     /// Whether a program's render hold (synchronized output, mode 2026)

@@ -14,8 +14,9 @@ import Testing
 
     /// A view of 200 by 60 cells, every row full: a prompt, a coloured file
     /// list, bold and italic, some Persian and box drawing, as `ls`, `git
-    /// log` and tmux write.
-    private func fullView(_ settings: Settings = .standard) -> TerminalView {
+    /// log` and tmux write. As `command`, the rows are the output of a
+    /// command the shell reported (OSC 133), which ends on the last row.
+    private func fullView(_ settings: Settings = .standard, command: Bool = false) -> TerminalView {
         let view = TerminalView(settings: settings, environment: [:])
         let padding = CGFloat(settings.padding)
         view.setFrameSize(NSSize(width: 200 * view.cell.width + 2 * padding, height: 60 * view.cell.height + 2 * padding))
@@ -34,6 +35,7 @@ import Testing
             while line.count < 400 { line += "  " + line }
             text += String(line.prefix(380))
         }
+        if command { text = "\u{1b}]133;A\u{07}\u{1b}]133;B\u{07}ls\r\n\u{1b}]133;C\u{07}" + text + "\u{1b}]133;D;0\u{07}" }
         view.terminal.write(text)
         return view
     }
@@ -77,6 +79,26 @@ import Testing
         #expect(screen < 20 * slack, "the screen read took \(screen) ms")
         #expect(frame < 60 * slack, "a frame took \(frame) ms")
         #expect(row < 15 * slack, "a row took \(row) ms")
+    }
+
+    /// The bar of a command block under the pointer, beside every row of
+    /// the screen, draws only its strip of the left padding: no row's text.
+    /// Most of its time is the screen read that every drawing starts with
+    /// (2.4 ms in all; 8.1 ms when the rows were drawn too, clipped to the
+    /// strip, 2026-12-05).
+    @Test func aBlocksBarDrawsOnlyItsStrip() throws {
+        let view = fullView(command: true)
+        view.blocks.hovered = try #require(view.commandLog.blocks(in: view.terminal).first?.id)
+        let rows = try #require(view.commandLog.shownBlock(view.blocks.hovered!, in: view.terminal)?.rows)
+        #expect(rows.count >= 59)
+        let strip = view.blockBarRect(rows)
+        let rep = view.bitmapImageRepForCachingDisplay(in: strip)!
+        let bar = milliseconds(50) { view.cacheDisplay(in: strip, to: rep) }
+        if ProcessInfo.processInfo.environment["ELABRAVA_SPEED"] != nil {
+            print("speed of a block's bar beside \(rows.count) rows: \(String(format: "%.2f", bar)) ms")
+        }
+        let slack = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 2.0
+        #expect(bar < 6 * slack, "the bar took \(bar) ms")
     }
 
     /// With `font.features` the letters are shaped by Core Text; a shaped

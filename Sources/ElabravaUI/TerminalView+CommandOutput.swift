@@ -1,38 +1,105 @@
 import AppKit
 import ElabravaCore
 
-/// The commands the shell ran and their output (`CommandLog`): Copy and
-/// Select Output of Last Command in the Edit menu, the marks at the prompts,
-/// and what the control socket's `output` and `commands` read.
+/// The commands the shell ran and their output (`CommandLog`): the Edit
+/// menu's items for the last command, which a block's menu
+/// (`TerminalView+CommandBlocks`) runs on its own command, the marks at the
+/// prompts, and what the control socket's `output` and `commands` read.
 extension TerminalView {
-    /// Edit › Copy Output of Last Command (⌥⌘C).
-    @objc func copyLastOutput(_ sender: Any?) {
-        copyOutput(0, to: .general)
+    /// Edit › Copy Output of Last Command (⌥⌘C), and a block's Copy Output.
+    @objc func copyCommandOutput(_ sender: Any?) {
+        guard let text = commandIndex(sender).flatMap({ commandLog.command($0, in: terminal)?.output }), !text.isEmpty
+        else { return }
+        put(text)
     }
 
-    /// Edit › Select Output of Last Command: the selection covers it, and
-    /// the viewport goes to its first row when that is out of view.
-    @objc func selectLastOutput(_ sender: Any?) {
-        if terminal.selectOutput(0, in: commandLog) { needsDisplay = true }
+    /// Edit › Select Output of Last Command, and a block's Select Output:
+    /// the selection covers it, and the viewport goes to its first row when
+    /// that is out of view.
+    @objc func selectCommandOutput(_ sender: Any?) {
+        guard let index = commandIndex(sender) else { return }
+        if terminal.selectOutput(index, in: commandLog) { needsDisplay = true }
     }
 
-    /// Puts the output of the command `index` back on `pasteboard`; false
-    /// when it has none to copy.
-    @discardableResult
-    func copyOutput(_ index: Int, to pasteboard: NSPasteboard) -> Bool {
-        guard let text = commandLog.command(index, in: terminal)?.output, !text.isEmpty else { return false }
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-        return true
+    /// Edit › Copy Last Command, and a block's Copy Command: the command line.
+    @objc func copyCommandLine(_ sender: Any?) {
+        guard let command = commandIndex(sender).flatMap({ commandLog.command($0, in: terminal) }),
+            !command.command.isEmpty
+        else { return }
+        put(command.command)
     }
 
-    /// Whether the menu item of a command's output can act; nil for any
-    /// other item.
+    /// Edit › Copy Last Command and Output, and a block's Copy Command and
+    /// Output: the command line, then its output.
+    @objc func copyCommandAndOutput(_ sender: Any?) {
+        guard let command = readableCommand(sender) else { return }
+        put(CommandBlockText.commandAndOutput(command))
+    }
+
+    /// Edit › Copy Last Command as Markdown, and a block's Copy as Markdown.
+    @objc func copyCommandAsMarkdown(_ sender: Any?) {
+        guard let command = readableCommand(sender) else { return }
+        put(CommandBlockText.markdown(command))
+    }
+
+    /// Edit › Run Last Command Again, and a block's Run Again: types its
+    /// command line and Return, only while the shell waits at its prompt
+    /// with nothing typed.
+    @objc func runCommandAgain(_ sender: Any?) {
+        guard let data = runAgainData(sender) else { return }
+        if let input = blocks.input { input(data) } else { send(data) }
+    }
+
+    /// Edit › Ask Agent About Last Command, and a block's Ask Agent: a new
+    /// tab beside this one runs `[command_output] agent` with a question
+    /// about the command (`CommandBlockAgent`).
+    @objc func askAgentAboutCommand(_ sender: Any?) {
+        guard let command = readableCommand(sender),
+            let launch = CommandBlockAgent.launch(agent: settings.commandAgent, block: command)
+        else { return }
+        blocks.openAgent?(launch)
+    }
+
+    /// The command an item acts on: a block's menu names its block
+    /// (`representedObject`, the block's id), the Edit menu's items the
+    /// last command. Nil when the log no longer keeps it.
+    func commandIndex(_ sender: Any?) -> Int? {
+        guard let id = (sender as? NSMenuItem)?.representedObject as? Int else { return 0 }
+        return commandLog.index(of: id)
+    }
+
+    /// The command an item acts on, with its output, while the output can
+    /// be read: not while the alternate screen shows.
+    private func readableCommand(_ sender: Any?) -> CommandOutput? {
+        guard !terminal.isAlternateScreen else { return nil }
+        return commandIndex(sender).flatMap { commandLog.command($0, in: terminal) }
+    }
+
+    /// What Run Again types for an item, or nil when it cannot type now.
+    private func runAgainData(_ sender: Any?) -> Data? {
+        guard commandLog.atPrompt(in: terminal),
+            let command = commandIndex(sender).flatMap({ commandLog.command($0, in: terminal) })
+        else { return nil }
+        return CommandBlock.runAgain(command.command, paste: terminal.pasteData)
+    }
+
+    /// Whether a menu item of a command can act; nil for any other item.
     func validateCommandOutput(_ item: NSMenuItem) -> Bool? {
-        guard item.action == #selector(copyLastOutput(_:)) || item.action == #selector(selectLastOutput(_:)) else {
+        guard let action = item.action else { return nil }
+        switch action {
+        case #selector(copyCommandOutput(_:)), #selector(selectCommandOutput(_:)):
+            return commandIndex(item).flatMap { commandLog.outputCells($0, in: terminal) } != nil
+        case #selector(copyCommandLine(_:)):
+            return commandIndex(item).flatMap { commandLog.command($0, in: terminal) }?.command.isEmpty == false
+        case #selector(copyCommandAndOutput(_:)), #selector(copyCommandAsMarkdown(_:)):
+            return readableCommand(item) != nil
+        case #selector(runCommandAgain(_:)):
+            return runAgainData(item) != nil
+        case #selector(askAgentAboutCommand(_:)):
+            return !settings.commandAgent.isEmpty && blocks.openAgent != nil && readableCommand(item) != nil
+        default:
             return nil
         }
-        return commandLog.outputCells(0, in: terminal) != nil
     }
 
     /// The control socket's `output` of the command `index` back in the
@@ -81,13 +148,32 @@ enum PromptMarkStyle {
 }
 
 extension ElabravaApp {
-    /// Copy Output of Last Command (⌥⌘C) and Select Output of Last Command,
-    /// after Select All in the Edit menu.
+    /// The items of the last command, after Select All in the Edit menu:
+    /// Copy Output of Last Command (⌥⌘C) and the rest. Ask Agent About Last
+    /// Command hides while `[command_output] agent` is empty (`showAgentItem`).
     static func addCommandOutputItems(to edit: NSMenu) {
         let copy = edit.addItem(
-            withTitle: "Copy Output of Last Command", action: #selector(TerminalView.copyLastOutput(_:)), keyEquivalent: "c")
+            withTitle: "Copy Output of Last Command", action: #selector(TerminalView.copyCommandOutput(_:)),
+            keyEquivalent: "c")
         copy.keyEquivalentModifierMask = [.command, .option]
-        edit.addItem(
-            withTitle: "Select Output of Last Command", action: #selector(TerminalView.selectLastOutput(_:)), keyEquivalent: "")
+        for (title, action) in [
+            ("Select Output of Last Command", #selector(TerminalView.selectCommandOutput(_:))),
+            ("Copy Last Command", #selector(TerminalView.copyCommandLine(_:))),
+            ("Copy Last Command and Output", #selector(TerminalView.copyCommandAndOutput(_:))),
+            ("Copy Last Command as Markdown", #selector(TerminalView.copyCommandAsMarkdown(_:))),
+            ("Run Last Command Again", #selector(TerminalView.runCommandAgain(_:))),
+            ("Ask Agent About Last Command", #selector(TerminalView.askAgentAboutCommand(_:))),
+        ] {
+            edit.addItem(withTitle: title, action: action, keyEquivalent: "")
+        }
+    }
+
+    /// Shows Ask Agent About Last Command in `menu`'s submenus only while
+    /// an agent is set; the command palette leaves hidden items out too.
+    static func showAgentItem(_ settings: Settings, in menu: NSMenu?) {
+        for item in menu?.items.compactMap(\.submenu).flatMap(\.items) ?? []
+        where item.action == #selector(TerminalView.askAgentAboutCommand(_:)) {
+            item.isHidden = settings.commandAgent.isEmpty
+        }
     }
 }

@@ -31,16 +31,22 @@ import Testing
         let view = view()
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("elabrava-test-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
+        view.clipboard.pasteboard = pasteboard
         // `false` printed nothing: there is nothing to copy or select.
-        #expect(!view.copyOutput(0, to: pasteboard))
-        #expect(view.validateCommandOutput(item(#selector(TerminalView.copyLastOutput(_:)))) == false)
-        #expect(view.copyOutput(1, to: pasteboard))
+        let copy = item(#selector(TerminalView.copyCommandOutput(_:)))
+        #expect(view.validateCommandOutput(copy) == false)
+        view.copyCommandOutput(copy)
+        #expect(pasteboard.string(forType: .string) == nil)
+        // A block's item names its command by the block's id.
+        copy.representedObject = view.commandLog.blocks(in: view.terminal)[0].id
+        #expect(view.validateCommandOutput(copy) == true)
+        view.copyCommandOutput(copy)
         #expect(pasteboard.string(forType: .string) == "a.txt\nسلام.txt")
         #expect(view.validateCommandOutput(item(#selector(TerminalView.copy(_:)))) == nil)
 
         view.terminal.write("echo hola\r\n\u{1b}]133;C;cmdline_url=echo%20hola\u{07}hola\r\n\u{1b}]133;D;0\u{07}")
-        #expect(view.validateMenuItem(item(#selector(TerminalView.selectLastOutput(_:)))))
-        view.selectLastOutput(nil)
+        #expect(view.validateMenuItem(item(#selector(TerminalView.selectCommandOutput(_:)))))
+        view.selectCommandOutput(nil)
         #expect(view.terminal.selectedText == "hola")
     }
 
