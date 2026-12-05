@@ -16,9 +16,9 @@ public enum Bidi {
     /// characters between two such letters belong to it, as in "سلام دنیا".
     /// The horizontal scale that makes a right-to-left line of `width`
     /// fill exactly `columns` cells. Vazir Code is fitted to the cell by a
-    /// matrix in the font cascade, which macOS 27 applies; macOS 26 (the CI
-    /// runner) draws the letters at their own width, 28 points for four
-    /// cells of 9, so the view scales each run to its cells.
+    /// matrix in the font cascade, but a line can still be narrower than
+    /// its cells: a ligature such as لا, or a space of the main family
+    /// (8.4 points in a cell of 9), so the view scales such a run to them.
     public static func fit(width: Double, columns: Int, cellWidth: Double) -> Double {
         guard width > 0, columns > 0, cellWidth > 0 else { return 1 }
         return Double(columns) * cellWidth / width

@@ -86,30 +86,16 @@ import Testing
             em: (advance: 14, ascent: 11.2, descent: 2.8))
     }
 
-    @Test func anIconTooWideForItsCellIsScaledDown() {
-        // macOS 26 ignores the cascade's matrix: the icon is 14 across.
-        let wide = place(width: 14)
-        #expect(abs(14 * wide.scale - 9) < 1e-9)
-        #expect(abs(wide.offset) < 1e-9)
-        // macOS 27 applies it: the icon already fills its cell.
-        let fitted = place(width: 9)
-        #expect(fitted.scale == 1)
-        #expect(abs(fitted.lift - wide.lift) < 1e-9)
-    }
-
     @Test func anIconIsCentredUpAndDown() {
-        let icon = place(width: 14)
+        let icon = place(width: 9)
+        #expect(abs(icon.offset) < 1e-9)
         let size = 9.0 / 14
         // The em box's middle, lifted, is the cell's middle.
         let middle = icon.lift + size * (11.2 - 2.8) / 2
         #expect(abs(middle - (14.28 - 19.0 / 2)) < 1e-9)
     }
 
-    @Test func aWideIconMayTakeTwoCells() {
-        let icon = place(width: 14, columns: 2)
-        #expect(icon.scale == 1)
-        #expect(abs(icon.offset - 2) < 1e-9)
-        // Fitted to one cell by the cascade, it is centred in the two.
+    @Test func aWideIconIsCentredInItsTwoCells() {
         #expect(abs(place(width: 9, columns: 2).offset - 4.5) < 1e-9)
     }
 
@@ -148,8 +134,6 @@ import Testing
     }
 
     @Test func aNarrowIconIsCentredInItsCell() {
-        let icon = place(width: 7)
-        #expect(icon.scale == 1)
-        #expect(abs(icon.offset - 1) < 1e-9)
+        #expect(abs(place(width: 7).offset - 1) < 1e-9)
     }
 }

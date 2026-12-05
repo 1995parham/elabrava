@@ -107,32 +107,28 @@ public enum Typeface {
     }
 
     /// How the view draws an icon in its cells, about the start of its
-    /// baseline: scaled by `scale`, moved right by `offset` and up by `lift`
-    /// (in points).
+    /// baseline: moved right by `offset` and up by `lift` (in points).
     public struct SymbolPlace: Equatable, Sendable {
-        public var scale: Double
         public var offset: Double
         public var lift: Double
     }
 
     /// Where an icon goes in `columns` cells (two for a cell the terminal
-    /// marks wide). `width` is the icon as Core Text lays it out, with the
-    /// cascade's matrix when macOS applies it (macOS 26 does not): wider
-    /// than its cells, it is scaled down, keeping its aspect. It is centred
+    /// marks wide). `width` is the icon as Core Text lays it out, fitted to
+    /// one cell by the cascade's matrix (`symbolScale`). It is centred
     /// across its cells, and its em box is centred up and down on the cell,
-    /// whose baseline is `baseline` below its top. `em` is the symbols
-    /// font's advance, ascent and descent at the size of the text, unscaled.
+    /// whose baseline is `baseline` below its top: the matrix's translation
+    /// is ignored, so the lift is the view's. `em` is the symbols font's
+    /// advance, ascent and descent at the size of the text, unscaled.
     public static func symbolPlace(
         width: Double, columns: Int, cellWidth: Double, cellHeight: Double, baseline: Double,
         em: (advance: Double, ascent: Double, descent: Double)
     ) -> SymbolPlace {
         let room = Double(max(columns, 1)) * cellWidth
-        guard width > 0, room > 0, em.advance > 0 else { return SymbolPlace(scale: 1, offset: 0, lift: 0) }
-        let scale = min(1, room / width)
-        let drawn = width * scale
-        let size = drawn / em.advance
+        guard width > 0, room > 0, em.advance > 0 else { return SymbolPlace(offset: 0, lift: 0) }
+        let size = width / em.advance
         let lift = (baseline - cellHeight / 2) - size * (em.ascent - em.descent) / 2
-        return SymbolPlace(scale: scale, offset: (room - drawn) / 2, lift: lift)
+        return SymbolPlace(offset: (room - width) / 2, lift: lift)
     }
 }
 

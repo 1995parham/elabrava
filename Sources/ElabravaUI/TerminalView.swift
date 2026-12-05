@@ -304,7 +304,7 @@ public final class TerminalView: NSView {
     /// Vazir Code has no face for, gets a stroke of its own colour.
     func attributes(_ item: ElabravaCore.Cell, color: NSColor) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any] = [
-            .font: fonts.font(for: item.text, bold: item.bold, italic: item.italic), .foregroundColor: color,
+            .font: fonts.font(bold: item.bold, italic: item.italic), .foregroundColor: color,
         ]
         if item.bold, fonts.strokesBold(item.text) {
             attributes[.strokeWidth] = Typeface.boldStroke
@@ -314,9 +314,9 @@ public final class TerminalView: NSView {
     }
 
     /// Draws the grapheme of a cell at the cell's top left: a cell outside
-    /// a right-to-left run, or an icon inside one, at the column it shows at. An icon of the symbols font is fitted to its cells (`Typeface.symbolPlace`):
-    /// the font's cascade shrinks it on macOS 27, and the scale here does
-    /// where the cascade's matrix is ignored (macOS 26).
+    /// a right-to-left run, or an icon inside one, at the column it shows at.
+    /// An icon of the symbols font, which the cascade shrinks to one cell,
+    /// is centred in its cells (`Typeface.symbolPlace`).
     func drawGlyph(_ item: ElabravaCore.Cell, in place: CGRect, color: NSColor) {
         let text = NSAttributedString(string: item.text, attributes: attributes(item, color: color))
         guard fonts.drawsSymbol(item.text), let context = NSGraphicsContext.current?.cgContext else {
@@ -333,7 +333,6 @@ public final class TerminalView: NSView {
         context.saveGState()
         defer { context.restoreGState() }
         context.translateBy(x: place.minX + CGFloat(icon.offset), y: place.minY + baseline - CGFloat(icon.lift))
-        context.scaleBy(x: CGFloat(icon.scale), y: CGFloat(icon.scale))
         text.draw(at: CGPoint(x: 0, y: -ascent))
     }
 

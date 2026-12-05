@@ -6,16 +6,15 @@ import Testing
 @testable import ElabravaUI
 
 @Suite struct TerminalFontsTests {
-    init() { TerminalFonts.register() }
+    init() { _ = Self.ready }
 
-    /// Whether Core Text applies the matrix of a font in a cascade: macOS 27
-    /// does, macOS 26 (the CI runner) does not, and the view's scales stand
-    /// in for it there.
-    static let cascadeMatrixApplied: Bool = {
+    /// The fonts registered and a first set of faces made once, before the
+    /// tests make theirs in parallel: when every test was the first to do
+    /// so at the same time, each waited on fontd for good (2026-12-05).
+    static let ready: Bool = {
         TerminalFonts.register()
-        let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
-        let width = NSAttributedString(string: "\u{0627}", attributes: [.font: fonts.regular]).size().width
-        return abs(width - fonts.cell.width) < 0.01
+        _ = TerminalFonts(family: "JetBrains Mono", size: 14)
+        return true
     }()
 
     @Test func theFontsAreFoundInTheAppsResourcesInBothBundleLayouts() throws {
@@ -121,10 +120,13 @@ import Testing
         let text = NSAttributedString(string: "\u{0633}\u{0644}\u{0627}\u{0645}", attributes: [.font: fonts.regular])
         let width = Double(text.size().width)
         let cell = Double(fonts.cell.width)
-        // The font fits them on macOS 27; on macOS 26 the view's scale does.
-        #expect(
-            abs(width * Bidi.fit(width: width, columns: 4, cellWidth: cell) - 4 * cell) < 0.01, "\(width) for cells of \(cell)")
-        #expect(width > 2 * cell, "the letters come from Vazir Code, not from a font that draws nothing")
+        // The cascade's matrix fits each letter to its cell.
+        #expect(abs(width - 4 * cell) < 0.01, "\(width) for cells of \(cell)")
+        #expect(abs(Bidi.fit(width: width, columns: 4, cellWidth: cell) - 1) < 1e-9)
+        // A space of the main family is narrower than its cell, so a run
+        // with one still needs the view's scale.
+        let words = NSAttributedString(string: "\u{0633}\u{0644}\u{0627}\u{0645} \u{0633}", attributes: [.font: fonts.regular])
+        #expect(Double(words.size().width) < 6 * cell - 0.1)
     }
 
     @Test func theSymbolsFontDrawsOnlyTheIconsTheFamilyLacks() {
@@ -145,7 +147,7 @@ import Testing
         #expect(!fonts.strokesBold("\u{F121}"))
     }
 
-    @Test(.enabled(if: cascadeMatrixApplied)) func italicPersianIsSlantedAndKeepsItsWidth() {
+    @Test func italicPersianIsSlantedAndKeepsItsWidth() {
         let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
         let text = "\u{0633}\u{0644}\u{0627}\u{0645}"
         func line(_ font: NSFont) -> CTLine {
@@ -160,27 +162,42 @@ import Testing
         #expect(abs(CTLineGetImageBounds(line(fonts.bold), nil).width - CTLineGetImageBounds(upright, nil).width) < 0.01)
     }
 
-    /// The view draws an italic Persian cell with a slanted Vazir Code of
-    /// its own, not the cascade's, so it slants also on macOS 26.
-    @Test func italicPersianHasASlantedFaceOfItsOwn() {
+    /// Italic Persian comes from the italic faces' cascade alone: Vazir
+    /// Code there is slanted and fitted to the cell.
+    @Test func italicPersianIsSlantedInTheCascade() throws {
         let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
-        let face = fonts.font(for: "\u{0633}", bold: false, italic: true)
-        #expect(CTFontGetMatrix(face).c > 0.1)
-        #expect(fonts.font(for: "\u{0633}", bold: true, italic: true) === face)
-        #expect(fonts.font(for: "a", bold: false, italic: true) === fonts.italic)
-        #expect(fonts.font(for: "\u{0633}", bold: false, italic: false) === fonts.regular)
-        #expect(fonts.font(for: "\u{F121}", bold: false, italic: true) === fonts.italic)
-        // Fitted to the cells, as the cascade fits it on macOS 27.
         let line = CTLineCreateWithAttributedString(
-            NSAttributedString(string: "\u{0627}\u{0627}\u{0627}", attributes: [.font: face]))
-        #expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - 3 * fonts.cell.width) < 0.05)
+            NSAttributedString(string: "\u{0627}\u{0627}\u{0627}", attributes: [.font: fonts.italic]))
+        let run = try #require((CTLineGetGlyphRuns(line) as? [CTRun])?.first)
+        let face = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
+        #expect(CTFontCopyPostScriptName(face) as String == "Vazir-Code-WOL")
+        #expect(CTFontGetMatrix(face).c > 0.1)
+        #expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - 3 * fonts.cell.width) < 0.01)
     }
 
-    @Test(.enabled(if: cascadeMatrixApplied)) func iconsShrinkToOneCellInTheCascade() {
+    @Test func iconsShrinkToOneCellInTheCascade() {
         let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
         #expect(fonts.symbolEm.advance == 14)
         let width = NSAttributedString(string: "\u{F121}", attributes: [.font: fonts.regular]).size().width
         #expect(abs(width - fonts.cell.width) < 0.01)
+    }
+
+    /// The view does not scale an icon, so none may be wider than its cell.
+    @Test func noIconIsWiderThanItsCell() {
+        let fonts = TerminalFonts(family: "JetBrains Mono", size: 14)
+        let symbols = TerminalFonts.font(family: Typeface.symbols, style: "", size: 14)
+        var checked = 0
+        for value in Array(0xE000...0xF8FF) + Array(0xF0000...0xF1AF0) {
+            guard let scalar = Unicode.Scalar(value) else { continue }
+            var units = Array(String(scalar).utf16)
+            var glyphs = [CGGlyph](repeating: 0, count: units.count)
+            let text = String(scalar)
+            guard CTFontGetGlyphsForCharacters(symbols, &units, &glyphs, units.count), fonts.drawsSymbol(text) else { continue }
+            let width = NSAttributedString(string: text, attributes: [.font: fonts.regular]).size().width
+            #expect(width <= fonts.cell.width + 0.01, "U+\(String(value, radix: 16, uppercase: true)) is \(width) wide")
+            checked += 1
+        }
+        #expect(checked > 5000)
     }
 
     private func faces(for text: String, in font: NSFont) -> [String] {
