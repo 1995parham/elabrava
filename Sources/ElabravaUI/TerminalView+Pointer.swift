@@ -138,7 +138,7 @@ extension TerminalView: NSMenuItemValidation {
 
     /// A drag past the top or the bottom scrolls one row a tick, and the
     /// selection follows, until the pointer comes back or the button goes up.
-    private func startAutoscroll() {
+    func startAutoscroll() {
         guard pointer.autoscroll == nil else { return }
         pointer.autoscroll = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -196,7 +196,9 @@ extension TerminalView: NSMenuItemValidation {
         terminal.reportsMouse && !event.modifierFlags.contains(.option)
     }
 
-    private func report(_ data: Data) {
+    /// Bytes from the mouse or a finger for the program: to the pty, or
+    /// to `pointer.output` in a test.
+    func report(_ data: Data) {
         guard !data.isEmpty else { return }
         if let output = pointer.output { output(data) } else { toProgram(data) }
     }
@@ -205,8 +207,10 @@ extension TerminalView: NSMenuItemValidation {
     private func location(of event: NSEvent) -> GridLocation { gridLocation(inWindow: event.locationInWindow) }
 
     /// A point of the window as a place on the grid.
-    func gridLocation(inWindow point: NSPoint) -> GridLocation {
-        let point = convert(point, from: nil)
+    func gridLocation(inWindow point: NSPoint) -> GridLocation { gridLocation(inView: convert(point, from: nil)) }
+
+    /// A point of the view as a place on the grid.
+    func gridLocation(inView point: NSPoint) -> GridLocation {
         let padding = gridPadding
         return GridGeometry(cellWidth: Double(cell.width), cellHeight: Double(cell.height))
             .location(x: Double(point.x - padding), y: Double(point.y - padding - titlebarHeight))
