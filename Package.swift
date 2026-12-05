@@ -14,7 +14,7 @@ let testSettings: [SwiftSetting] =
 
 let package = Package(
     name: "Elabrava",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v27)],
     products: [
         .executable(name: "Elabrava", targets: ["Elabrava"])
     ],

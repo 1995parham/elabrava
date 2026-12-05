@@ -288,7 +288,7 @@ The rules are in [`docs/specs/secure-input.md`](docs/specs/secure-input.md).
 
 ## Toolchain traps
 
-- **No Xcode on this machine, only the command line tools** (27.2, Swift 6.4), and `Package.swift` asks for tools 6.4. The app targets macOS 26. CI pins Xcode 27.2 on the `xcode-27` image so its Swift matches; move both together.
+- **No Xcode on this machine, only the command line tools** (27.2, Swift 6.4), and `Package.swift` asks for tools 6.4. The app targets macOS 27. CI pins Xcode 27.2 on the `xcode-27` image so its Swift matches; move both together.
 - **A stale `PackageDescription.swiftmodule/*.private.swiftinterface` from Command Line Tools 15.3** makes every manifest fail ("reference to member 'v26' cannot be resolved"). Remove the two stale files from `/Library/Developer/CommandLineTools/usr/lib/swift/pm/ManifestAPI/PackageDescription.swiftmodule/`, or without `sudo` name a copy of `ManifestAPI` without them in `SWIFTPM_CUSTOM_LIBS_DIR`.
 - **`UNUserNotificationCenter.current()` aborts outside an app bundle** (`swift run`). `Notifier` checks for a bundle identifier first.
 - **This shell has no Screen Recording permission,** so `screencapture -l` fails. Start the app with `ELABRAVA_SNAPSHOT=/path/shot.png`: it writes the window in front, title bar and tab bar included, two seconds after launch and on each `kill -USR1 <pid>`. With the Accessibility permission, `osascript` and System Events type keys; `keystroke` types only the current layout's characters, so send others as `printf` escapes. Make the test copy frontmost and check it before each `keystroke`, or the keys go to another app.

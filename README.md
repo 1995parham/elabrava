@@ -279,7 +279,7 @@ WARNING: Any program that runs as your user can connect to the socket and type i
 brew install --cask 1995parham/tap/elabrava
 ```
 
-Elabrava needs macOS 26 on Apple silicon. A release is signed with Elabrava's own certificate and is not notarized, so the cask removes the quarantine flag after it installs the app.
+Elabrava needs macOS 27 on Apple silicon. A release is signed with Elabrava's own certificate and is not notarized, so the cask removes the quarantine flag after it installs the app.
 
 ## Building
 
