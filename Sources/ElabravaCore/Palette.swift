@@ -89,6 +89,7 @@ public enum Palette {
         case "Reload Configuration": ["Settings", "Preferences", "Refresh Config"]
         case "Close Tab": ["Exit"]
         case "Find…": ["Search"]
+        case "Agents…": ["Program Status", "Blocked Agents", "Coding Agents"]
         default: []
         }
     }

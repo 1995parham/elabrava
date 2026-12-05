@@ -1,0 +1,162 @@
+import AppKit
+import ElabravaCore
+import Testing
+
+@testable import ElabravaUI
+
+/// Window › Agents…, the menu bar's item and `ctl agents`, over tabs whose
+/// windows are never ordered in: the window to show and the menu bar's
+/// item are recorders, and there is no tmux, so nothing reaches the
+/// person's screen, menu bar or tmux server.
+@MainActor @Suite struct AgentsControllerTests {
+    /// Records the menu bar's item.
+    final class MenuBar: AgentsMenuBar {
+        var title: String?
+        var removed = false
+        func show(_ title: String, menu: NSMenu) {
+            self.title = title
+            removed = false
+        }
+        func remove() {
+            title = nil
+            removed = true
+        }
+    }
+
+    let terminals = Terminals()
+    let agents: AgentsController
+    var shown: [NSWindow] { shownWindows.windows }
+    let shownWindows = Shown()
+    let bar = MenuBar()
+
+    final class Shown { var windows: [NSWindow] = [] }
+
+    init() {
+        _ = NSApplication.shared
+        TerminalFonts.register()
+        terminals.makeWindow = { _, _, _ in
+            let view = TerminalView(settings: .standard, environment: [:])
+            let window = TerminalWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 720, height: 480), styleMask: [.titled, .closable, .resizable],
+                backing: .buffered, defer: true)
+            window.setTerminal(view, settings: .standard)
+            return (window, view)
+        }
+        agents = AgentsController(terminals: terminals)
+        agents.tmux = { nil }
+        agents.showWindow = { [shownWindows] in shownWindows.windows.append($0) }
+        agents.makeMenuBar = { [bar] in bar }
+        agents.now = { 0 }
+    }
+
+    private func osc(_ body: String) -> String { "\u{1b}]7501;\(body)\u{07}" }
+
+    private func base64(_ text: String) -> String { Data(text.utf8).base64EncodedString() }
+
+    /// A tab titled `title` with the reports written to it.
+    private func tab(_ title: String, _ reports: String...) -> (id: Int, window: NSWindow, view: TerminalView) {
+        let tab = terminals.open()!
+        tab.view.terminal.write("\u{1b}]2;\(title)\u{07}" + reports.map(osc).joined())
+        return tab
+    }
+
+    /// A control request's answer.
+    private func handle(_ line: String) async -> JSON? {
+        guard case .success(let request) = Control.parse(line) else { return nil }
+        return await withCheckedContinuation { done in
+            terminals.handle(request) { done.resume(returning: JSON(line: $0.line)) }
+        }
+    }
+
+    @Test func theViewListsTheMostUrgentFirstAndReturnShowsTheTab() {
+        let first = tab("build", "state=working:app=cargo:progress=40")
+        let second = tab("agent", "state=blocked:kind=permission:app=claude-code:msg=\(base64("Edit main.swift?"))")
+        _ = tab("idle", "state=idle")
+        agents.show(over: first.view)
+        let palette = try! #require(first.view.commandPalette)
+        #expect(palette.field.placeholderString == Agents.placeholder)
+        #expect(palette.rows.map(\.item.title) == ["✋ agent", "● build"])
+        #expect(palette.rows.first?.item.detail == "asks for permission · claude-code · Edit main.swift?")
+        palette.filter("cargo")
+        #expect(palette.rows.map(\.item.title) == ["● build"])
+        palette.filter("")
+        #expect(palette.perform(#selector(NSResponder.insertNewline(_:))))
+        #expect(shown == [second.window])
+        #expect(first.view.commandPalette == nil)
+    }
+
+    @Test func noAgentIsOneLine() {
+        let only = tab("zsh")
+        agents.show(over: only.view)
+        let palette = try! #require(only.view.commandPalette)
+        #expect(palette.rows.map(\.item.title) == ["No agents report a status"])
+        #expect(palette.perform(#selector(NSResponder.insertNewline(_:))))
+        #expect(shown.isEmpty)
+    }
+
+    @Test func aPanesReportKeepsItsPaneAndTheSocketListsIt() async throws {
+        let main = tab("Main")
+        terminals.tabOfPane = { [id = main.id] _, then in then(id) }
+        terminals.onAgents = { [agents] reply in agents.handle(reply: reply) }
+        let one = await handle(#"{"id":1,"method":"status","params":{"pane":"%1","state":"working","app":"claude-code"}}"#)
+        #expect(one?["result"]?["id"] == .int(main.id))
+        _ = await handle(#"{"id":2,"method":"status","params":{"pane":"%2","state":"blocked","app":"claude-code"}}"#)
+        _ = await handle(#"{"id":3,"method":"status","params":{"tab":\#(main.id),"state":"done","title":"tests"}}"#)
+        #expect(main.view.status.agent.entries.map(\.pane) == [nil, "%1", "%2"])
+        let answer = try #require(await handle(#"{"id":4,"method":"agents"}"#))
+        let list = try #require(answer["result"]?["agents"]?.array)
+        #expect(list.map { $0["pane"] } == [.string("%2"), .string("%1"), .null])
+        #expect(list.map { $0["state"] } == [.string("blocked"), .string("working"), .string("done")])
+        #expect(list.first?["place"] == .string("Main %2"))
+        #expect(list.first?["tab"] == .int(main.id))
+        // The pane's own clear leaves the others.
+        _ = await handle(#"{"id":5,"method":"status","params":{"pane":"%2","state":"clear"}}"#)
+        #expect(main.view.status.agent.entries.map(\.pane) == [nil, "%1"])
+        // A click on a notice, or a pick, of a pane shows its tab.
+        agents.show(tab: main.id, pane: "%1")
+        #expect(shown == [main.window])
+        agents.show(tab: 999, pane: nil)
+        #expect(shown == [main.window])
+    }
+
+    @Test func theMenuBarCountsTheAgentsAndGoesWithThem() {
+        agents.apply(AgentStatusOptions(enabled: true, notify: true, menuBar: true))
+        #expect(agents.menuBar == nil)
+        let blocked = tab("agent", "state=blocked:kind=question:app=claude-code")
+        let working = tab("build", "state=working")
+        agents.refresh()
+        #expect(bar.title == "✋ 1 ● 1")
+        agents.menuNeedsUpdate(agents.menu)
+        #expect(agents.menu.items.map(\.title) == ["❓ agent — asks a question · claude-code — now", "● build — working — now"])
+        agents.pick(agents.menu.items[1])
+        #expect(shown == [working.window])
+        // The records go: so does the item.
+        blocked.view.terminal.write(osc("state=clear"))
+        working.view.terminal.write(osc("state=clear"))
+        agents.refresh()
+        #expect(bar.removed)
+        #expect(agents.menuBar == nil)
+        // Off, or with the reports off, there is none.
+        blocked.view.terminal.write(osc("state=blocked"))
+        agents.apply(AgentStatusOptions(enabled: true, notify: true, menuBar: false))
+        #expect(agents.menuBar == nil)
+        agents.apply(AgentStatusOptions(enabled: false, notify: true, menuBar: true))
+        #expect(agents.menuBar == nil)
+    }
+
+    @Test func optionCommandAIsTheOnlyItemOnItsKeys() {
+        func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items.flatMap { $0.submenu.map(items) ?? [$0] } }
+        let menu = ElabravaApp.menu()
+        let onA = items(menu).filter {
+            $0.keyEquivalent.lowercased() == "a" && $0.keyEquivalentModifierMask.contains(.command)
+                && $0.keyEquivalentModifierMask.contains(.option)
+        }
+        #expect(onA.map(\.title) == ["Agents…"])
+        #expect(onA.first?.action == #selector(ElabravaApp.showAgents(_:)))
+        // The command palette lists it as a menu item, found by other words too.
+        let line = PaletteItem(
+            id: "menu:Window/Agents…", title: "Agents…", detail: "Window", shortcut: "⌥⌘A",
+            keywords: Palette.keywords(forMenuTitle: "Agents…"))
+        #expect(Palette.rank([line], query: "program status").map(\.item.title) == ["Agents…"])
+    }
+}

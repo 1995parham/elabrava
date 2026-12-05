@@ -20,6 +20,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     var live: LiveConfig?
     private var quick: QuickTerminalController?
     let dock = DockProgress()
+    /// Every program status record in one place (Window › Agents…, the
+    /// menu bar, `ctl agents`).
+    lazy var agents = AgentsController(terminals: terminals)
     /// The session across launches and the closed tabs (`ElabravaApp+Session.swift`).
     var session: SessionKeeper?
     /// Secure keyboard entry (`ElabravaApp+SecureInput.swift`).
@@ -87,7 +90,13 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             secure: secure, paneModes: paneModes)
         terminals.makeWindow = { factory.window(tab: $0, command: $1, directory: $2) }
         dock.source = { [terminals] in Self.progress(of: terminals) }
-        Self.watchBlocked(in: terminals)
+        Self.watchBlocked(in: terminals, agents: agents)
+        agents.apply(settings.agentStatus)
+        terminals.onAgents = { [weak self] reply in
+            guard let self else { return reply([:]) }
+            agents.handle(reply: reply)
+        }
+        notifier.onOpen = { [weak self] place in self?.agents.show(tab: place.tab, pane: place.pane) }
         terminals.reload = { [live] in live.reload(again: true) }
         terminals.onPalette = { [weak self] view, text, show, reply in
             guard let self else { return reply([:]) }
@@ -140,6 +149,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             view.apply(settings)
         }
         secureKeyboard?.apply(settings.security)
+        agents.apply(settings.agentStatus)
         quick?.apply(settings)
     }
 
@@ -316,6 +326,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         window.addItem(
             withTitle: "Move Tab to New Window", action: #selector(NSWindow.moveTabToNewWindow(_:)), keyEquivalent: "")
         window.addItem(withTitle: "Merge All Windows", action: #selector(NSWindow.mergeAllWindows(_:)), keyEquivalent: "")
+        window.addItem(.separator())
+        let agents = window.addItem(
+            withTitle: AgentsController.menuTitle, action: #selector(showAgents(_:)), keyEquivalent: "a")
+        agents.keyEquivalentModifierMask = [.command, .option]
         // ⌘← and ⌘→ too, as in Ghostty's binding of previous_tab and
         // next_tab: hidden items whose keys still work.
         for (title, action, arrow) in [

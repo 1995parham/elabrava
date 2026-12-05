@@ -35,10 +35,19 @@ struct TerminalFactory {
         view.onNotification = { [notifier, live] title, body in
             if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
         }
+        // A click on a program status notice shows the tab and its pane.
+        view.onAgentNotification = { [notifier, live] title, body, pane in
+            if live.settings.desktopNotifications {
+                notifier.show(title: title, body: body, place: Agents.Place(tab: tab, pane: pane))
+            }
+        }
         view.onDenial = { [weak view, folderGuard] in folderGuard.check(from: view?.window) }
         view.status.onChange = { [weak app] in
             app?.dock.refresh()
-            if let app { ElabravaApp.showBlocked(in: app.terminals) }
+            if let app {
+                ElabravaApp.showBlocked(in: app.terminals)
+                app.agents.refresh()
+            }
         }
         view.secureManual = { [weak secure] in secure?.manual ?? false }
         view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }

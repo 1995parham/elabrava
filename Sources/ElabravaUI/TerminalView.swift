@@ -7,6 +7,9 @@ import ElabravaCore
 public final class TerminalView: NSView {
     var onTitle: ((String) -> Void)?
     var onNotification: ((String, String) -> Void)?
+    /// A program status notice (OSC 7501) with the tmux pane its record
+    /// came for, so a click shows it; nil gives it to `onNotification`.
+    var onAgentNotification: ((_ title: String, _ body: String, _ pane: String?) -> Void)?
     var onExit: (() -> Void)?
     /// After the program's output reached the screen, or its status
     /// (OSC 7501) changed.

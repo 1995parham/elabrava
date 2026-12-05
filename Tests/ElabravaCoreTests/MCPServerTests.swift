@@ -73,7 +73,7 @@ import Testing
             tools.compactMap { $0["name"]?.string } == [
                 "elabrava_open", "elabrava_send", "elabrava_keys", "elabrava_screen", "elabrava_wait", "elabrava_list",
                 "elabrava_search", "elabrava_close", "elabrava_links", "elabrava_output", "elabrava_commands",
-                "elabrava_zoom", "elabrava_reload", "elabrava_quick", "elabrava_session",
+                "elabrava_zoom", "elabrava_reload", "elabrava_quick", "elabrava_session", "elabrava_agents",
             ])
         // Each tool calls a method of the control socket.
         #expect(Set(MCPServer.tools.map(\.method)).isSubset(of: Control.methods))

@@ -8,10 +8,14 @@ public struct AgentStatusOptions: Sendable, Equatable {
     /// A notification when a program in a tab that is not in front
     /// becomes blocked or done.
     public var notify: Bool
+    /// An item in the menu bar that counts the programs by state and lists
+    /// them (`Agents`); hidden while no program reports.
+    public var menuBar: Bool
 
-    public init(enabled: Bool, notify: Bool) {
+    public init(enabled: Bool, notify: Bool, menuBar: Bool = false) {
         self.enabled = enabled
         self.notify = notify
+        self.menuBar = menuBar
     }
 }
 
@@ -138,6 +142,14 @@ public struct AgentStatusWatch: Sendable, Equatable {
     /// that is not in front.
     public struct Notice: Sendable, Equatable {
         public var report: AgentReport
+        /// The tmux pane the record came for (`status` with `pane`), so a
+        /// click on the notification shows it; nil for the tab's own.
+        public var pane: String?
+
+        public init(report: AgentReport, pane: String? = nil) {
+            self.report = report
+            self.pane = pane
+        }
 
         /// The notification's title and body. The text comes from the
         /// program, so the body says which tab of Elabrava it came from.
@@ -171,12 +183,42 @@ public struct AgentStatusWatch: Sendable, Equatable {
         public var notice: Notice?
     }
 
+    /// A record's key: its pane ("" for the tab's own records) and its id.
+    /// A pane's records are apart from the tab's and from another pane's,
+    /// so two agents in two windows of one tmux session are two records.
+    private struct Key: Sendable, Hashable, Comparable {
+        var pane: String
+        var id: String
+
+        static func < (a: Key, b: Key) -> Bool { (a.pane, a.id) < (b.pane, b.id) }
+    }
+
     private struct Record: Sendable, Equatable {
         var report: AgentReport
         var updated: Int
+        /// When the record took its state.
+        var since: TimeInterval
     }
 
-    private var records: [String: Record] = [:]
+    /// One record, with the pane it came for and the time it took its state.
+    public struct Entry: Sendable, Equatable {
+        /// The record, with the app it takes from an ancestor.
+        public var report: AgentReport
+        /// The tmux pane it came for (`status` with `pane`); nil for the
+        /// tab's own.
+        public var pane: String?
+        /// When it took its state, on the clock of `receive`: a report in
+        /// the same state (a new percent, a new message) keeps the time.
+        public var since: TimeInterval
+
+        public init(report: AgentReport, pane: String? = nil, since: TimeInterval) {
+            self.report = report
+            self.pane = pane
+            self.since = since
+        }
+    }
+
+    private var records: [Key: Record] = [:]
     /// Counts the reports, to order the records by their last update.
     private var sequence = 0
     /// When the last notice came, and what it said.
@@ -194,31 +236,51 @@ public struct AgentStatusWatch: Sendable, Equatable {
     /// Every record by id, each with the app it takes from an ancestor.
     public var all: [AgentReport] { records.keys.sorted().compactMap(report) }
 
-    /// What the tab shows: its most urgent record, the one updated last
-    /// among equals; nil with no record.
-    public var current: AgentReport? {
-        let best = records.values.max { ($0.report.urgency, $0.updated) < ($1.report.urgency, $1.updated) }
-        return best.flatMap { report($0.report.id) }
+    /// Every record with its pane and the time it took its state, in the
+    /// order of `all`.
+    public var entries: [Entry] {
+        records.keys.sorted().compactMap { key in
+            report(key).map { Entry(report: $0, pane: key.pane.isEmpty ? nil : key.pane, since: records[key]!.since) }
+        }
     }
 
-    /// A report from the program. `inFront` when the tab is the one the
-    /// person sees; `notify` from `[agent_status] notify`. A record that
-    /// becomes blocked or done (or says a new kind or message while it is)
-    /// notifies once, at most once in `notifyInterval` (a blocked record
-    /// only after an earlier blocked one), and only behind.
-    public mutating func receive(_ report: AgentReport, at now: TimeInterval, inFront: Bool, notify: Bool) -> Change {
-        let before = (all, current)
+    /// What the tab shows: its most urgent record, the one updated last
+    /// among equals; nil with no record.
+    public var current: AgentReport? { currentKey.flatMap(report) }
+
+    /// The key of `current`.
+    private var currentKey: Key? {
+        records.max { ($0.value.report.urgency, $0.value.updated) < ($1.value.report.urgency, $1.value.updated) }?.key
+    }
+
+    /// A report from the program, or for the tmux `pane` that `status`
+    /// names. `inFront` when the tab is the one the person sees; `notify`
+    /// from `[agent_status] notify`. A record that becomes blocked or done
+    /// (or says a new kind or message while it is) notifies once, at most
+    /// once in `notifyInterval` (a blocked record only after an earlier
+    /// blocked one), and only behind. A `clear` reaches only the records of
+    /// its own pane, or the tab's own.
+    public mutating func receive(
+        _ report: AgentReport, pane: String? = nil, at now: TimeInterval, inFront: Bool, notify: Bool
+    ) -> Change {
+        let before = (entries, current)
+        let pane = pane ?? ""
         if report.state == .clear {
-            _ = remove { report.id.isEmpty || $0.id == report.id || $0.id.hasPrefix(report.id + "/") }
-            return Change(changed: (all, current) != before, notice: nil)
+            _ = remove(keys: { key in
+                key.pane == pane && (report.id.isEmpty || key.id == report.id || key.id.hasPrefix(report.id + "/"))
+            })
+            return Change(changed: (entries, current) != before, notice: nil)
         }
-        let old = records[report.id]?.report
+        let key = Key(pane: pane, id: report.id)
+        let kept = records[key]
+        let old = kept?.report
         sequence += 1
-        records[report.id] = Record(report: report, updated: sequence)
-        if records.count > Self.limit, let oldest = records.values.min(by: { $0.updated < $1.updated }) {
-            records[oldest.report.id] = nil
+        let since = kept.flatMap { $0.report.state == report.state ? $0.since : nil } ?? now
+        records[key] = Record(report: report, updated: sequence, since: since)
+        if records.count > Self.limit, let oldest = records.min(by: { $0.value.updated < $1.value.updated }) {
+            records[oldest.key] = nil
         }
-        let changed = (all, current) != before
+        let changed = (entries, current) != before
         guard notify, !inFront, report.state == .blocked || report.state == .done,
             old?.state != report.state || old?.kind != report.kind || old?.message != report.message
         else { return Change(changed: changed, notice: nil) }
@@ -228,7 +290,7 @@ public struct AgentStatusWatch: Sendable, Equatable {
             held = true
             return Change(changed: changed, notice: nil)
         }
-        let notice = Notice(report: self.report(report.id) ?? report)
+        let notice = Notice(report: self.report(key) ?? report, pane: pane.isEmpty ? nil : pane)
         lastNotice = Sent(at: now, report: notice.report)
         return Change(changed: changed, notice: notice)
     }
@@ -246,11 +308,11 @@ public struct AgentStatusWatch: Sendable, Equatable {
     public mutating func releaseHeld(at now: TimeInterval, inFront: Bool, notify: Bool) -> Notice? {
         guard let due = heldUntil, now >= due || now < due - Self.notifyInterval else { return nil }
         held = false
-        guard notify, !inFront, let current, current.state == .blocked || current.state == .done,
-            current != lastNotice?.report
+        guard notify, !inFront, let key = currentKey, let current = report(key),
+            current.state == .blocked || current.state == .done, current != lastNotice?.report
         else { return nil }
         lastNotice = Sent(at: now, report: current)
-        return Notice(report: current)
+        return Notice(report: current, pane: key.pane.isEmpty ? nil : key.pane)
     }
 
     /// A new shell prompt: the program that reported has ended, so its idle,
@@ -262,11 +324,13 @@ public struct AgentStatusWatch: Sendable, Equatable {
 
     /// The program that had the terminal ended (`ForegroundWatch`), with no
     /// shell integration to say so: its working and blocked records go, as
-    /// nothing will clear them now; done and error wait to be seen. True
+    /// nothing will clear them now; done and error wait to be seen. A tmux
+    /// pane's records stay: their program is not in the tab's group. True
     /// when one went.
     @discardableResult
     public mutating func programEnded() -> Bool {
-        remove { [.working, .blocked].contains($0.state) }
+        let records = records
+        return remove(keys: { $0.pane.isEmpty && [.working, .blocked].contains(records[$0]!.report.state) })
     }
 
     /// The tab is shown: the person has seen the done and error records,
@@ -283,23 +347,37 @@ public struct AgentStatusWatch: Sendable, Equatable {
 
     /// Every record goes (`[agent_status] enabled` turned off). True when one went.
     @discardableResult
-    public mutating func clear() -> Bool { remove { _ in true } }
+    public mutating func clear() -> Bool { remove(keys: { _ in true }) }
+
+    /// tmux listed its panes: the records of a pane it no longer has go,
+    /// since nothing will report for that pane again. True when one went.
+    @discardableResult
+    public mutating func keepPanes(_ panes: Set<String>) -> Bool {
+        remove(keys: { !$0.pane.isEmpty && !panes.contains($0.pane) })
+    }
 
     /// Removes the records that pass; true when one went.
     private mutating func remove(where gone: (AgentReport) -> Bool) -> Bool {
-        let ids = records.values.filter { gone($0.report) }.map(\.report.id)
-        for id in ids { records[id] = nil }
-        return !ids.isEmpty
+        let records = records
+        return remove(keys: { gone(records[$0]!.report) })
     }
 
-    /// The record `id` with its app, or its nearest ancestor's when it has
-    /// none ("build/test" asks "build", then the root).
-    private func report(_ id: String) -> AgentReport? {
-        guard var report = records[id]?.report else { return nil }
-        var parent = id
+    /// Removes the records whose key passes; true when one went.
+    private mutating func remove(keys gone: (Key) -> Bool) -> Bool {
+        let keys = records.keys.filter(gone)
+        for key in keys { records[key] = nil }
+        return !keys.isEmpty
+    }
+
+    /// The record of `key` with its app, or its nearest ancestor's in the
+    /// same pane when it has none ("build/test" asks "build", then the
+    /// root).
+    private func report(_ key: Key) -> AgentReport? {
+        guard var report = records[key]?.report else { return nil }
+        var parent = key.id
         while report.app.isEmpty, !parent.isEmpty {
             parent = parent.range(of: "/", options: .backwards).map { String(parent[..<$0.lowerBound]) } ?? ""
-            report.app = records[parent]?.report.app ?? ""
+            report.app = records[Key(pane: key.pane, id: parent)]?.report.app ?? ""
         }
         return report
     }

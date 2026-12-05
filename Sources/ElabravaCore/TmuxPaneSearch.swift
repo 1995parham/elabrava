@@ -28,19 +28,33 @@ public enum TmuxPaneSearch {
     /// Every pane's lines, the latest first, with no blank line and each
     /// text once a pane. Runs tmux once for the panes and once a pane.
     public static func read(tmux: String, environment: [String: String], server: String? = nil) -> [Line] {
-        let panes =
-            TmuxTabs.lines(
-                tmux: tmux, ["list-panes", "-a", "-F", paneFormat], environment: environment, server: server, timeout: 2) ?? []
-        return panes.flatMap { line -> [Line] in
-            let parts = line.components(separatedBy: TmuxBindings.separator)
-            guard parts.count == 4, parts[0].hasPrefix("%"), let index = Int(parts[2]) else { return [] }
-            let window = TmuxWindows.Window(session: parts[1], index: index, name: parts[3], folder: "")
+        (panes(tmux: tmux, environment: environment, server: server) ?? []).flatMap { pane, window -> [Line] in
             // -J joins a line that wraps on the screen into one.
             let text =
                 TmuxTabs.lines(
-                    tmux: tmux, ["capture-pane", "-p", "-J", "-S", "-\(history)", "-t", parts[0]], environment: environment,
+                    tmux: tmux, ["capture-pane", "-p", "-J", "-S", "-\(history)", "-t", pane], environment: environment,
                     server: server, timeout: 2) ?? []
-            return lines(text, pane: parts[0], window: window)
+            return lines(text, pane: pane, window: window)
+        }
+    }
+
+    /// Every pane of the server (`%3`) with its window, in tmux's order;
+    /// empty when no server runs, nil when tmux fails or does not answer.
+    public static func panes(
+        tmux: String, environment: [String: String], server: String? = nil
+    ) -> [(pane: String, window: TmuxWindows.Window)]? {
+        TmuxTabs.lines(
+            tmux: tmux, ["list-panes", "-a", "-F", paneFormat], environment: environment, server: server, timeout: 2
+        ).map(panes)
+    }
+
+    /// The lines of `list-panes -a -F` with the pane, the session, the
+    /// window's index and its name.
+    static func panes(_ lines: [String]) -> [(pane: String, window: TmuxWindows.Window)] {
+        lines.compactMap { line in
+            let parts = line.components(separatedBy: TmuxBindings.separator)
+            guard parts.count == 4, parts[0].hasPrefix("%"), let index = Int(parts[2]) else { return nil }
+            return (parts[0], TmuxWindows.Window(session: parts[1], index: index, name: parts[3], folder: ""))
         }
     }
 
@@ -96,9 +110,15 @@ public enum TmuxPaneSearch {
     /// regular expression), with the text escaped (`TmuxTabs.argument`).
     public static func arguments(showing line: Line) -> [String] {
         let text = TmuxTabs.argument(line.text)
-        return [
-            "select-window", "-t", line.window.target, ";", "select-pane", "-t", line.pane, ";", "copy-mode", "-t", line.pane,
-            ";", "send-keys", "-t", line.pane, "-X", "search-backward-text", text,
+        return selecting(pane: line.pane, window: line.window.target) + [
+            ";", "copy-mode", "-t", line.pane, ";", "send-keys", "-t", line.pane, "-X", "search-backward-text", text,
         ]
+    }
+
+    /// The tmux command that makes `pane` its window's active pane and
+    /// that window its session's current one. `window` is a target such as
+    /// `=Main:2`; a pane (`%3`) names its window too.
+    public static func selecting(pane: String, window: String) -> [String] {
+        ["select-window", "-t", window, ";", "select-pane", "-t", pane]
     }
 }

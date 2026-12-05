@@ -52,11 +52,14 @@ public enum Control {
         /// cannot send it on the screen: a hook of an agent in a tmux pane,
         /// whose tab is the one whose client shows the pane's session.
         case status(StatusTarget, report: String)
+        /// Every program status record of every tab, the most urgent first
+        /// (`Agents`), with the window of each tmux pane.
+        case agents
 
         public var tab: Int? {
             switch self {
             case .status(.tab(let tab), _): tab
-            case .list, .open, .reload, .quick, .session, .status: nil
+            case .list, .open, .reload, .quick, .session, .status, .agents: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
                 .palette(let tab, _, _):
@@ -269,6 +272,8 @@ public enum Control {
             return .search(tab: try tab(), text: text, show: try flag("show") ?? false)
         case "links":
             return .links(tab: try tab())
+        case "agents":
+            return .agents
         case "reload":
             return .reload
         case "zoom":
@@ -368,7 +373,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands", "palette", "session", "status",
+        "commands", "palette", "session", "status", "agents",
     ]
 
     static var keyNames: String {

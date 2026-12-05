@@ -1,3 +1,4 @@
+import ElabravaCore
 import Foundation
 import UserNotifications
 import os
@@ -35,12 +36,19 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func show(title: String, body: String) {
+    /// A click on a notification of a program's status, with the tab and
+    /// the pane it came from; the app delegate shows them.
+    var onOpen: ((Agents.Place) -> Void)?
+
+    /// `place` is the tab and pane of a program status notice, kept in the
+    /// notification for a click (`onOpen`).
+    func show(title: String, body: String, place: Agents.Place? = nil) {
         guard let center else { return }
         let content = UNMutableNotificationContent()
         content.title = title.isEmpty ? "Elabrava" : title
         content.body = body
         content.sound = .default
+        if let place { content.userInfo = place.userInfo }
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         let log = log
         log.info("a program asks for a notification: \(content.title, privacy: .private)")
@@ -66,5 +74,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .list]
+    }
+
+    /// A click on a notification: a program status notice shows its tab
+    /// and pane; any other only brings the app forward, as macOS does.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+            let place = Agents.Place(userInfo: response.notification.request.content.userInfo)
+        else { return }
+        await MainActor.run { onOpen?(place) }
     }
 }
