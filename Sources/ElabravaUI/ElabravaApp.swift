@@ -222,10 +222,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     @objc func newWindow(_ sender: Any?) {
         let front = terminals.frontWindow
         guard let (_, window, _) = terminals.open() else { return }
-        if let front {
-            window.setFrame(front.frame, display: false)
-            window.setFrameTopLeftPoint(window.cascadeTopLeft(from: front.frame.topLeft))
-        }
+        if let front { Terminals.cascade(window, from: front) }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -318,6 +315,12 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
         window.addItem(withTitle: "Show Previous Tab", action: #selector(NSWindow.selectPreviousTab(_:)), keyEquivalent: "{")
         window.addItem(withTitle: "Show Next Tab", action: #selector(NSWindow.selectNextTab(_:)), keyEquivalent: "}")
+        // AppKit's own actions; it disables Move Tab to New Window for a tab
+        // alone in its window. With these selectors in the menu AppKit adds
+        // no second pair, and the command palette finds them.
+        window.addItem(
+            withTitle: "Move Tab to New Window", action: #selector(NSWindow.moveTabToNewWindow(_:)), keyEquivalent: "")
+        window.addItem(withTitle: "Merge All Windows", action: #selector(NSWindow.mergeAllWindows(_:)), keyEquivalent: "")
         // ⌘← and ⌘→ too, as in Ghostty's binding of previous_tab and
         // next_tab: hidden items whose keys still work.
         for (title, action, arrow) in [
@@ -344,8 +347,4 @@ extension NSColor {
         self.init(
             srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: 1)
     }
-}
-
-extension NSRect {
-    fileprivate var topLeft: NSPoint { NSPoint(x: minX, y: maxY) }
 }

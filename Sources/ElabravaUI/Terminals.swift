@@ -50,6 +50,11 @@ final class Terminals {
     /// has given its lines; the app delegate sets it.
     var onPalette: ((TerminalView, String, Bool?, @escaping (JSON) -> Void) -> Void)?
 
+    /// Shows a window of its own that the control socket opened, behind
+    /// the window in front; a test swaps it for a recorder, so that no
+    /// window comes on the person's screen.
+    var orderIn: @MainActor (_ window: NSWindow, _ front: NSWindow?) -> Void = Terminals.orderIn
+
     private var entries: [Int: Entry] = [:]
     private var waiters: [Int: [Waiter]] = [:]
     private var lastID = 0
@@ -101,6 +106,23 @@ final class Terminals {
         entries.keys.sorted().map { ($0, entries[$0]!.window, entries[$0]!.view) }
     }
 
+    /// Puts `window` just behind `front` when `front` is on the screen,
+    /// else in front: all windows are minimized, or there is none.
+    static func orderIn(_ window: NSWindow, behind front: NSWindow?) {
+        if let front, front.isVisible {
+            window.order(.below, relativeTo: front.windowNumber)
+        } else {
+            window.orderFront(nil)
+        }
+    }
+
+    /// Gives a new `window` the size of `front`, its top left a step below
+    /// and to the right of `front`'s, as macOS cascades a new document.
+    static func cascade(_ window: NSWindow, from front: NSWindow) {
+        window.setFrame(front.frame, display: false)
+        window.setFrameTopLeftPoint(window.cascadeTopLeft(from: NSPoint(x: front.frame.minX, y: front.frame.maxY)))
+    }
+
     /// The terminal window in front: the key window, else the main window,
     /// else the frontmost one on the screen. Never the quick terminal's
     /// panel, which takes no tabs.
@@ -124,18 +146,20 @@ final class Terminals {
         switch request.call {
         case .list:
             answer(["tabs": .array(entries.keys.sorted().map(info))])
-        case .open(let command, let directory):
+        case .open(let command, let directory, let newWindow):
             let folder = directory.map { ($0 as NSString).expandingTildeInPath }
             if let folder, !folder.hasPrefix("/") || !FileManager.default.isFolder(atPath: folder) {
                 return fail(.badRequest, "`directory` is not a folder: \(folder).")
             }
             let front = frontWindow
-            guard let opened = open(command: command, directory: folder, beside: front) else {
+            guard let opened = open(command: command, directory: folder, beside: newWindow ? nil : front) else {
                 return fail(.badRequest, "Elabrava cannot open a tab now.")
             }
             // The new tab stays behind the person's tab, which keeps the
-            // keys; only a window of its own comes to the front.
-            if front == nil { opened.window.orderFront(nil) }
+            // keys: a new window goes behind the window in front, a step
+            // below it.
+            if newWindow, let front { Self.cascade(opened.window, from: front) }
+            if newWindow || front == nil { orderIn(opened.window, front) }
             answer(["tab": info(opened.id)])
         case .send(let tab, let text):
             entries[tab]!.view.send(text)

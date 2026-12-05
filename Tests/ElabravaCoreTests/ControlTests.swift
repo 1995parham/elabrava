@@ -20,7 +20,9 @@ import Testing
         let list = try Control.parse(#"{"id":"a","method":"list"}"#).get()
         #expect(list == Control.Request(id: "a", call: .list))
         let open = try Control.parse(#"{"id":3,"method":"open","params":{"directory":"/tmp"}}"#).get()
-        #expect(open.call == .open(command: nil, directory: "/tmp"))
+        #expect(open.call == .open(command: nil, directory: "/tmp", window: false))
+        let window = try Control.parse(#"{"id":3,"method":"open","params":{"window":true}}"#).get()
+        #expect(window.call == .open(command: nil, directory: nil, window: true))
         let keys = try Control.parse(#"{"id":4,"method":"keys","params":{"tab":1,"keys":["ctrl+c","Up","enter"]}}"#).get()
         #expect(keys.call == .keys(tab: 1, keys: ["ctrl+c", "up", "enter"].compactMap(KeyChord.init(named:))))
         let wait = try Control.parse(#"{"id":5,"method":"wait","params":{"tab":1,"regex":"^\\$ $"}}"#).get()
@@ -48,6 +50,7 @@ import Testing
         #expect(error(#"{"id":7,"method":"wait","params":{"tab":1,"text":"a","timeout_ms":60001}}"#) != nil)
         #expect(error(#"{"id":7,"method":"zoom","params":{"tab":1,"step":"up"}}"#) != nil)
         #expect(error(#"{"id":7,"method":"zoom","params":{"tab":1}}"#) != nil)
+        #expect(error(#"{"id":7,"method":"open","params":{"window":"yes"}}"#)?.contains("`window` is true or false.") == true)
     }
 
     @Test func aResponseIsOneLine() {
