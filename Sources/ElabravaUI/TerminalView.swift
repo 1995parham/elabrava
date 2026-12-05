@@ -70,6 +70,8 @@ public final class TerminalView: NSView {
     var pasteGuard = PasteGuard()
     /// The commands that ended, with their output (`TerminalView+CommandOutput`).
     let commandLog = CommandLog()
+    /// The block under the pointer and its menu (`TerminalView+CommandBlocks`).
+    var blocks = BlockState()
     /// A redraw for an image's next animation frame is on its way (`TerminalView+Images`).
     var imageRedrawPending = false
     /// The pointer's shape and its hiding while typing (`TerminalView+PointerShape`).
@@ -122,11 +124,13 @@ public final class TerminalView: NSView {
         connectAgentStatus()
         connectTouch()
         // Mouse motion with no button held, for a program that asked for
-        // every motion (`mouseMoved`), and the pointer's shape
+        // every motion (`mouseMoved`) and a command block's bar, which goes
+        // when the pointer leaves (`mouseExited`), and the pointer's shape
         // (`cursorUpdate`). The visible rect follows the frame.
         addTrackingArea(
             NSTrackingArea(
-                rect: .zero, options: [.mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
+                rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+                owner: self))
     }
 
     @available(*, unavailable)
@@ -174,6 +178,7 @@ public final class TerminalView: NSView {
         findBar?.terminalChanged()
         // The output may have moved the link under the pointer.
         if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
+        blocksMoved()
         // A program may have asked for another pointer (OSC 22).
         updatePointer()
         onChange?()
@@ -289,6 +294,7 @@ public final class TerminalView: NSView {
             drawLinkUnderline(row, y: y, runs: runs, top: top, left: origin.x, on: screen.background)
         }
         drawPromptMarks(origin: origin)
+        drawBlockBar(origin: origin)
         drawImages(images, layer: .aboveText, clip: grid)
 
         // Inside a right-to-left run the cursor shows on its cell's letter,
@@ -372,7 +378,8 @@ public final class TerminalView: NSView {
         if let output = pasteGuard.output { output(data) } else { send(data) }
     }
 
-    private func send(_ input: Data) {
+    /// Bytes as typed (`send(_:)` of a text).
+    func send(_ input: Data) {
         guard !input.isEmpty else { return }
         if !terminal.isAtBottom {
             terminal.scrollToBottom()

@@ -146,6 +146,8 @@ extension TerminalView {
 
     @objc private func windowFocusChanged(_ notification: Notification) {
         updateBlink()
+        // A block's bar shows only in the window in front.
+        if notification.name == NSWindow.didResignKeyNotification { hoverBlock(at: nil) }
         guard let window, window.firstResponder === self else { return }
         needsDisplay = true
         reportFocus(notification.name == NSWindow.didBecomeKeyNotification)

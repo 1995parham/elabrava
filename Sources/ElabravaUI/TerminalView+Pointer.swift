@@ -33,8 +33,9 @@ extension TerminalView: NSMenuItemValidation {
         guard rows != 0 else { return }
         report(terminal.wheel(rows: rows, at: location(of: event), modifiers: modifiers(of: event)))
         needsDisplay = true
-        // The rows moved under the pointer, and the hovered link with them.
+        // The rows moved under the pointer, and the hovered link and block with them.
         if links.hovered != nil { hoverLink(at: location(of: event), flags: event.modifierFlags) }
+        blocksMoved()
     }
 
     /// Shift-Page Up and Shift-Page Down move the viewport a screen; true
@@ -61,6 +62,8 @@ extension TerminalView: NSMenuItemValidation {
         let location = location(of: event)
         links.clicked = openLink(event, at: location)
         if links.clicked { return }
+        blocks.clicked = !sendsMouse(event) && showBlockMenu(event, anywhere: false)
+        if blocks.clicked { return }
         pointer.location = location
         pointer.reporting = sendsMouse(event)
         pointer.anchor = nil
@@ -76,7 +79,7 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     public override func mouseDragged(with event: NSEvent) {
-        if links.clicked { return }
+        if links.clicked || blocks.clicked { return }
         let location = location(of: event)
         pointer.location = location
         if pointer.reporting {
@@ -91,8 +94,9 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     public override func mouseUp(with event: NSEvent) {
-        if links.clicked {
+        if links.clicked || blocks.clicked {
             links.clicked = false
+            blocks.clicked = false
             return
         }
         let location = location(of: event)
@@ -113,11 +117,22 @@ extension TerminalView: NSMenuItemValidation {
         if let palette = commandPalette, palette.frame.contains(convert(event.locationInWindow, from: nil)) { return }
         let location = location(of: event)
         hoverLink(at: location, flags: event.modifierFlags)
+        hoverBlock(at: convert(event.locationInWindow, from: nil))
         report(terminal.hover(at: location, modifiers: modifiers(of: event)))
     }
 
+    /// The pointer left the view: no block is under it.
+    public override func mouseExited(with event: NSEvent) {
+        hoverBlock(at: nil)
+    }
+
+    /// A right click goes to a program that asked for the mouse; else, in
+    /// a command block, it shows the block's menu.
     public override func rightMouseDown(with event: NSEvent) {
-        guard sendsMouse(event) else { return super.rightMouseDown(with: event) }
+        guard sendsMouse(event) else {
+            if showBlockMenu(event, anywhere: true) { return }
+            return super.rightMouseDown(with: event)
+        }
         report(terminal.mouse(.press, button: .right, at: location(of: event), modifiers: modifiers(of: event)))
     }
 

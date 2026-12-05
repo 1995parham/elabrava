@@ -57,6 +57,7 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 ## Shell integration
 
 - On 2026-12-04 a test copy with a private tmux 3.8 showed what tmux passes from the server script: OSC 7 of the active pane, host included, only with `set-titles on` and the `osc7` terminal feature, and never OSC 133, 9, 777 or 7501.
+- On 2026-12-05 command blocks came (`CommandBlock`). The bar beside a block that fills a 200 by 60 screen took 8.1 ms to draw while `drawsRow` still counted the left padding, because every row's text was drawn again under the clip; with the padding left out it takes 2.4 ms, almost all of it the screen read that starts every drawing. Ask Agent puts its question in an environment variable that the shell expands inside double quotes, because quoting it into the `-c` string differs between shells (fish reads `\'` inside single quotes) and a program's output can hold anything; a file in the state folder would need its own clean-up. Run Again refuses a command line with control characters, because any program can send OSC 133 C with a command line of its own.
 
 ## Folder access
 

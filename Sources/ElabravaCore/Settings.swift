@@ -87,6 +87,12 @@ public struct Settings: Sendable, Equatable {
     /// A mark in the left padding at each prompt, red when its command
     /// failed (`[command_output] marks`).
     public var promptMarks = true
+    /// Each finished command is a block: a bar beside it under the pointer,
+    /// and a menu of its actions (`[command_output] blocks`).
+    public var commandBlocks = true
+    /// The command line of the agent that Ask Agent runs in a new tab;
+    /// empty hides the item (`[command_output] agent`).
+    public var commandAgent = ""
     /// Which theme shows (`[theme] mode`).
     public var themeMode: ThemeMode
     /// Costa Brava Day with the colours of `[theme.light]`.
@@ -166,6 +172,9 @@ public struct Settings: Sendable, Equatable {
             "shell_integration.notify_after", config.double, { (0...86_400).contains($0) }, else: fallback.notifyAfter)
         sshTerminfo = take("shell_integration.ssh_terminfo", config.bool, else: fallback.sshTerminfo)
         promptMarks = take("command_output.marks", config.bool, else: fallback.promptMarks)
+        commandBlocks = take("command_output.blocks", config.bool, else: fallback.commandBlocks)
+        commandAgent = take("command_output.agent", config.string, else: fallback.commandAgent)
+            .trimmingCharacters(in: .whitespaces)
         themeMode = take("theme.mode", { config.string($0).flatMap(ThemeMode.init(rawValue:)) }, else: fallback.themeMode)
         // The colours of `[theme]`, which config files had before the light
         // theme, are the dark theme's: `--print-config` wrote all of Night's

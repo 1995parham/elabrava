@@ -5,7 +5,8 @@ import GhosttyVt
 /// OSC 133 reports (`Terminal.PromptEvent`). Each keeps three cells that
 /// libghostty-vt tracks (`grid_ref_tracked.h`) as the rows scroll, leave
 /// the history or rewrap: the row its command is typed on (B, else A), where its output
-/// starts (C) and where it ends (D). So its output is read from the
+/// starts (C) and where it ends (D); the prompt shown now also keeps where
+/// its input starts (B), for Run Again. So its output is read from the
 /// terminal when asked, not copied as it comes. Use it from the terminal's
 /// thread.
 public final class CommandLog {
@@ -14,7 +15,11 @@ public final class CommandLog {
 
     /// One command, from its prompt to its end.
     private final class Entry {
+        /// Its block's id (`CommandBlock.id`).
+        let id: Int
         var prompt: GhosttyTrackedGridRef?
+        /// The cursor where the input starts (B), while it is the prompt shown now.
+        var input: GhosttyTrackedGridRef?
         var outputStart: GhosttyTrackedGridRef?
         var outputEnd: GhosttyTrackedGridRef?
         /// The cursor waited to wrap at the end: the last cell is its own.
@@ -26,11 +31,14 @@ public final class CommandLog {
         var exitCode: Int32?
         var seconds = 0.0
 
+        init(id: Int) { self.id = id }
+
         /// The tab may free its terminal first: the library detaches a
         /// terminal's tracked cells when it frees it, and allows their free
         /// after (`grid_ref_tracked.h`).
         deinit {
             ghostty_tracked_grid_ref_free(prompt)
+            ghostty_tracked_grid_ref_free(input)
             ghostty_tracked_grid_ref_free(outputStart)
             ghostty_tracked_grid_ref_free(outputEnd)
         }
@@ -41,6 +49,8 @@ public final class CommandLog {
     private var current: Entry?
     /// The finished commands, the oldest first.
     private var finished: [Entry] = []
+    /// The id of the last entry made.
+    private var lastID = 0
 
     public init(limit: Int = CommandLog.limit) {
         self.limit = max(limit, 1)
@@ -66,15 +76,18 @@ public final class CommandLog {
             // A prompt drawn again (a resize, an empty line) moves the
             // mark. A command that never reported its end ends here.
             if let current, current.command != nil { finish(current, exitCode: nil, in: terminal, at: time) }
-            let entry = current ?? Entry()
+            let entry = current ?? newEntry()
             terminal.trackCursor(&entry.prompt, rowStart: true)
+            ghostty_tracked_grid_ref_free(entry.input)
+            entry.input = nil
             current = entry
         case .inputStart:
             // The prompt's row is the one the command is typed on: the last
             // of a prompt of many lines.
-            let entry = current ?? Entry()
+            let entry = current ?? newEntry()
             guard entry.command == nil else { return }
             terminal.trackCursor(&entry.prompt, rowStart: true)
+            terminal.trackCursor(&entry.input, rowStart: false)
             current = entry
         case .commandStart(let command):
             if let current, let running = current.command {
@@ -87,7 +100,7 @@ public final class CommandLog {
                 }
                 finish(current, exitCode: nil, in: terminal, at: time)
             }
-            let entry = current ?? Entry()
+            let entry = current ?? newEntry()
             entry.command = command
             entry.folder = terminal.shellFolder?.shown
             entry.started = time
@@ -100,11 +113,18 @@ public final class CommandLog {
         }
     }
 
+    private func newEntry() -> Entry {
+        lastID += 1
+        return Entry(id: lastID)
+    }
+
     private func finish(_ entry: Entry, exitCode: Int32?, in terminal: Terminal, at time: Double) {
         entry.exitCode = exitCode
         entry.seconds = max(time - entry.started, 0)
         terminal.trackCursor(&entry.outputEnd, rowStart: false)
         entry.endWrapped = terminal.cursorWaitsToWrap
+        ghostty_tracked_grid_ref_free(entry.input)
+        entry.input = nil
         finished.append(entry)
         if finished.count > limit { finished.removeFirst(finished.count - limit) }
         current = nil
@@ -184,6 +204,56 @@ public final class CommandLog {
         return marks
     }
 
+    /// The finished commands as blocks of rows in the whole screen, the
+    /// oldest first: each from its prompt row to the last row of its
+    /// output (`CommandBlock.rows`). None on the alternate screen, whose
+    /// rows are not the shell's.
+    public func blocks(in terminal: Terminal) -> [CommandBlock] {
+        guard !terminal.isAlternateScreen else { return [] }
+        let place = { (ref: GhosttyTrackedGridRef?) in ref.flatMap(terminal.screenPoint(tracked:)) }
+        let entries = finished + (current.map { [$0] } ?? [])
+        return finished.indices.compactMap { index in
+            let entry = entries[index]
+            let next = index + 1 < entries.count ? place(entries[index + 1].prompt) : nil
+            guard
+                let rows = CommandBlock.rows(
+                    prompt: place(entry.prompt), outputStart: place(entry.outputStart), outputEnd: place(entry.outputEnd),
+                    endWrapped: entry.endWrapped, nextPrompt: next)
+            else { return nil }
+            return CommandBlock(id: entry.id, rows: rows, exitCode: entry.exitCode)
+        }
+    }
+
+    /// The block at row `row` of the viewport, from 0 at its top; nil
+    /// outside the viewport, on the alternate screen, or where no block is.
+    public func block(atViewportRow row: Int, in terminal: Terminal) -> CommandBlock? {
+        guard (0..<terminal.rowCount).contains(row), let top = terminal.viewportTop else { return nil }
+        return CommandBlock.at(row: top + row, in: blocks(in: terminal))
+    }
+
+    /// The block `id` and its rows in the viewport, while some of them show.
+    public func shownBlock(_ id: Int, in terminal: Terminal) -> (block: CommandBlock, rows: ClosedRange<Int>)? {
+        guard let top = terminal.viewportTop, let block = blocks(in: terminal).last(where: { $0.id == id }),
+            let rows = block.shown(top: top, count: terminal.rowCount)
+        else { return nil }
+        return (block, rows)
+    }
+
+    /// The index (0: the last finished command) of the block `id`; nil when
+    /// the log no longer keeps it.
+    public func index(of id: Int) -> Int? {
+        finished.lastIndex { $0.id == id }.map { finished.count - 1 - $0 }
+    }
+
+    /// Whether the shell waits at its prompt with nothing typed
+    /// (`CommandBlock.atPrompt`).
+    public func atPrompt(in terminal: Terminal) -> Bool {
+        let input = current?.input.flatMap(terminal.screenPoint(tracked:))
+        return CommandBlock.atPrompt(
+            running: current?.command != nil, alternateScreen: terminal.isAlternateScreen, inputStart: input,
+            cursor: terminal.cursorPoint)
+    }
+
     /// The cells between an entry's C and D, as they are now: `complete`
     /// is false when the history dropped the first rows, and the cells then
     /// start at the oldest row; `kept` is false when it dropped them all.
@@ -232,13 +302,17 @@ extension Terminal {
 
     /// Points `tracked` at the cursor, or at the first cell of its row.
     fileprivate func trackCursor(_ tracked: inout GhosttyTrackedGridRef?, rowStart: Bool) {
+        guard let cursor = cursorPoint else { return }
+        track(&tracked, rowStart ? GridPoint(column: 0, row: cursor.row) : cursor)
+    }
+
+    /// The cursor's cell in the whole screen.
+    fileprivate var cursorPoint: GridPoint? {
         var x: UInt16 = 0
         var y: UInt16 = 0
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &x)
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y)
-        guard let point = ref(GHOSTTY_POINT_TAG_ACTIVE, column: rowStart ? 0 : Int(x), row: Int(y)).flatMap(screenPoint)
-        else { return }
-        track(&tracked, point)
+        return ref(GHOSTTY_POINT_TAG_ACTIVE, column: Int(x), row: Int(y)).flatMap(screenPoint)
     }
 
     /// Whether the cursor sits on the last column waiting to wrap.

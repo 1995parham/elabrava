@@ -17,6 +17,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// orders in.
     var keyWindow: () -> NSWindow? = { NSApp.keyWindow }
     private(set) var control: ControlServer?
+    /// Makes the tabs' views and windows; set at launch.
+    private var factory: TerminalFactory?
     var live: LiveConfig?
     private var quick: QuickTerminalController?
     let dock = DockProgress()
@@ -84,6 +86,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let factory = TerminalFactory(
             app: self, live: live, environment: environment, notifier: notifier, folderGuard: folderGuard,
             secure: secure, paneModes: paneModes)
+        self.factory = factory
         tmux = TmuxHost(
             terminals: terminals, settings: { live.settings },
             makeView: { factory.view(tab: 0, command: nil, directory: nil) })
@@ -100,6 +103,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             guard let self else { return then(nil) }
             tab(ofPane: pane, then: then)
         }
+        Self.showAgentItem(settings, in: NSApp.mainMenu)
         live.onChange = { [weak self] settings in self?.apply(settings, environment: environment) }
         live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
         live.start()
@@ -138,6 +142,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private func apply(_ settings: Settings, environment: [String: String]) {
         if settings.desktopNotifications { notifier.prepare() }
         follow(socket: settings.agentSocket, environment: environment)
+        Self.showAgentItem(settings, in: NSApp.mainMenu)
         // A tmux tab's active pane is in `all` too: `tmux` applies to it and its window.
         for (window, view) in terminals.all where view.tmux.pane == nil {
             (window as? TerminalWindow)?.apply(settings)
@@ -212,6 +217,21 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     func openShellTab(beside front: NSWindow?) {
         guard let (_, window, _) = terminals.open(directory: terminals.folder(of: front), beside: front) else { return }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Ask Agent: a tab beside `window` (else the tab in front) that runs
+    /// the agent on a command's block, in the command's folder, else in
+    /// the folder of `window`'s shell, as ⌘T opens.
+    func openAgentTab(_ launch: CommandBlockAgent.Launch, beside window: NSWindow?) {
+        guard let factory else { return }
+        let front = window is TerminalWindow ? window : terminals.frontWindow
+        let directory = launch.directory ?? terminals.folder(of: front)
+        guard
+            let (_, tab, _) = terminals.open(
+                command: launch.command, directory: directory, beside: front,
+                make: { factory.window(tab: $0, command: $1, directory: $2, extra: launch.environment) })
+        else { return }
+        tab.makeKeyAndOrderFront(nil)
     }
 
     /// The tab bar's + button.

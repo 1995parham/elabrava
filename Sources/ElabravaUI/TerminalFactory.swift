@@ -18,11 +18,12 @@ struct TerminalFactory {
     /// is a tmux client.
     let paneModes: TmuxPaneModes
 
-    /// The terminal of tab `tab`: `command` (nil: the shell) in `directory`.
-    func view(tab: Int, command: String?, directory: String?) -> TerminalView {
+    /// The terminal of tab `tab`: `command` (nil: the shell) in `directory`,
+    /// with `extra` added to its environment.
+    func view(tab: Int, command: String?, directory: String?, extra: [String: String] = [:]) -> TerminalView {
         // The settings now: a change of the file reaches new tabs too.
         let settings = live.settings
-        var environment = TmuxTabs.outside(environment)
+        var environment = TmuxTabs.outside(environment).merging(extra) { $1 }
         if let control = app?.control {
             environment["ELABRAVA_SOCKET"] = control.path
             environment["ELABRAVA_TAB"] = String(tab)
@@ -45,13 +46,14 @@ struct TerminalFactory {
         view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
         view.tmuxPaneModes = { [paneModes] in paneModes.localModes(ofClient: $0) }
         view.tmux.start = { [weak app] gateway in app?.tmux?.start(gateway) }
+        view.blocks.openAgent = { [weak app, weak view] launch in app?.openAgentTab(launch, beside: view?.window) }
         return view
     }
 
     /// A window with the terminal of tab `tab`, as a native tab.
-    func window(tab: Int, command: String?, directory: String?) -> (NSWindow, TerminalView) {
+    func window(tab: Int, command: String?, directory: String?, extra: [String: String] = [:]) -> (NSWindow, TerminalView) {
         let settings = live.settings
-        let view = view(tab: tab, command: command, directory: directory)
+        let view = view(tab: tab, command: command, directory: directory, extra: extra)
         let window = TerminalWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
