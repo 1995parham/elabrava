@@ -54,6 +54,8 @@ public final class TerminalView: NSView {
     private var denials = DenialWatch()
     /// The wheel, the clicks and the drag (`TerminalView+Pointer`).
     var pointer = PointerState()
+    /// A finger on a touch screen (`TerminalView+Touch`).
+    var touch = TouchState()
     /// The link under the pointer while ⌘ is held (`TerminalView+Links`).
     var links = LinkState()
     /// The command the shell runs, from its reports (`TerminalView+ShellIntegration`).
@@ -118,6 +120,7 @@ public final class TerminalView: NSView {
         connectClipboard()
         connectDrop()
         connectAgentStatus()
+        connectTouch()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`), and the pointer's shape
         // (`cursorUpdate`). The visible rect follows the frame.
