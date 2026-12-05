@@ -16,10 +16,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// The window with the keys, for ⇧⌘P; a test gives a window it never
     /// orders in.
     var keyWindow: () -> NSWindow? = { NSApp.keyWindow }
-    private var control: ControlServer?
+    private(set) var control: ControlServer?
     var live: LiveConfig?
     private var quick: QuickTerminalController?
-    private let dock = DockProgress()
+    let dock = DockProgress()
     /// The session across launches and the closed tabs (`ElabravaApp+Session.swift`).
     var session: SessionKeeper?
     /// Secure keyboard entry (`ElabravaApp+SecureInput.swift`).
@@ -85,82 +85,26 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
                 TmuxTabs.clients(tmux: $0, environment: environment, timeout: 1)
             } ?? [:]
         }
-        let makeView = { [weak self, notifier, folderGuard, live, paneModes] (tab: Int, command: String?, directory: String?) in
-            // The settings now: a change of the file reaches new tabs too.
-            let settings = live.settings
-            var environment = TmuxTabs.outside(environment)
-            if let control = self?.control {
-                environment["ELABRAVA_SOCKET"] = control.path
-                environment["ELABRAVA_TAB"] = String(tab)
-            }
-            if settings.shellIntegration {
-                environment = ShellIntegration.environment(
-                    environment, shell: settings.shell, folder: Self.shellIntegration, sshTerminfo: settings.sshTerminfo)
-            }
-            let view = TerminalView(settings: settings, environment: environment, command: command, directory: directory)
-            view.onNotification = { [notifier, live] title, body in
-                if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
-            }
-            view.onDenial = { [weak view] in folderGuard.check(from: view?.window) }
-            view.status.onChange = { [weak self] in
-                self?.dock.refresh()
-                if let self { Self.showBlocked(in: self.terminals) }
-            }
-            view.secureManual = { [weak secure] in secure?.manual ?? false }
-            view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }
-            view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
-            view.tmuxPaneModes = { [paneModes] in paneModes.localModes(ofClient: $0) }
-            view.tmux.start = { [weak self] gateway in self?.tmux?.start(gateway) }
-            return view
-        }
-        tmux = TmuxHost(terminals: terminals, settings: { live.settings }, makeView: { makeView(0, nil, nil) })
-        terminals.makeWindow = { [live, notifier] tab, command, directory in
-            let settings = live.settings
-            let view = makeView(tab, command, directory)
-            let window = TerminalWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                backing: .buffered, defer: false)
-            window.tabbingIdentifier = TerminalWindow.tabbing
-            window.tabbingMode = .automatic
-            window.titlebarAppearsTransparent = true
-            window.title = "Elabrava"
-            window.apply(settings)
-            window.setTerminal(view, settings: settings)
-            window.center()
-            if tab == 1 { window.setFrameAutosaveName("Elabrava") }
-            view.onTitle = { [weak window] in window?.title = Tabs.title($0) }
-            // The settings at the command's end: a change of the file reaches old tabs too.
-            view.onCommandFinished = { [weak window, live, notifier] finished in
-                Self.commandFinished(finished, in: window, settings: live.settings, notifier: notifier)
-            }
-            // The last tab of the last window to close quits the app.
-            view.onExit = { [weak window] in window?.close() }
-            window.makeFirstResponder(view)
-            return (window, view)
-        }
+        let factory = TerminalFactory(
+            app: self, live: live, environment: environment, notifier: notifier, folderGuard: folderGuard,
+            secure: secure, paneModes: paneModes)
+        tmux = TmuxHost(
+            terminals: terminals, settings: { live.settings },
+            makeView: { factory.view(tab: 0, command: nil, directory: nil) })
+        terminals.makeWindow = { factory.window(tab: $0, command: $1, directory: $2) }
         dock.source = { [terminals] in Self.progress(of: terminals) }
         Self.watchBlocked(in: terminals)
         terminals.reload = { [live] in live.reload(again: true) }
         terminals.onPalette = { [weak self] view, text, show in self?.palette.handle(view, text: text, show: show) ?? [:] }
         palette.showTmuxWindow = { [weak self] in self?.tmuxWindowShower() }
         terminals.tabOfPane = { [weak self] in self?.tab(ofPane: $0) }
-        live.onChange = { [weak self, terminals, notifier] settings in
-            if settings.desktopNotifications { notifier.prepare() }
-            self?.follow(socket: settings.agentSocket, environment: environment)
-            // A tmux tab's active pane is in `all` too: `tmux` applies to it and its window.
-            for (window, view) in terminals.all where view.tmux.pane == nil {
-                (window as? TerminalWindow)?.apply(settings)
-                view.apply(settings)
-            }
-            self?.secureKeyboard?.apply(settings.security)
-            self?.tmux?.apply(settings)
-            self?.quick?.apply(settings)
-        }
+        live.onChange = { [weak self] settings in self?.apply(settings, environment: environment) }
         live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
         live.start()
         // `[quick_terminal] tmux_session`: the panel's terminal is a tmux client.
-        startQuickTerminal(settings, makeView: { [live] in makeView($0, Self.quickCommand(live.settings), nil) })
+        startQuickTerminal(
+            settings,
+            makeView: { [live] in factory.view(tab: $0, command: Self.quickCommand(live.settings), directory: nil) })
         let session = startSession(environment: environment, terminals: terminals)
         self.session = session
         terminals.onSession = { [weak self] in
@@ -176,31 +120,48 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         // Started behind (`open -g`): the lock of `secure_input = true`
         // shows on the tab that gets the keys.
         secure.refresh()
-
-        // A check of the drawing with no screen recording permission: the
-        // window in front, its title bar and tab bar too, drawn to a PNG two
-        // seconds after launch and again on each SIGUSR1 (`kill -USR1 <pid>`).
-        if let path = environment["ELABRAVA_SNAPSHOT"], !path.isEmpty {
-            let url = URL(filePath: path)
-            // The selected tab of the window in front: a tab behind it has no tab bar.
-            let snapshot = { [terminals] in
-                let front = terminals.frontWindow
-                ((front?.tabGroup?.selectedWindow ?? front) as? TerminalWindow)?.snapshot(to: url)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { snapshot() }
-            signal(SIGUSR1, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
-            source.setEventHandler { MainActor.assumeIsolated { snapshot() } }
-            source.resume()
-            snapshotSignal = source
-        }
-
+        startSnapshots(environment: environment)
         if let problem = live.launchProblem {
             let alert = NSAlert()
             alert.messageText = "Some settings were not taken"
             alert.informativeText = problem
             alert.beginSheetModal(for: window)
         }
+    }
+
+    /// A change of the config file or of the system's appearance, for
+    /// every tab, the control socket, secure input, tmux and the quick
+    /// terminal.
+    private func apply(_ settings: Settings, environment: [String: String]) {
+        if settings.desktopNotifications { notifier.prepare() }
+        follow(socket: settings.agentSocket, environment: environment)
+        // A tmux tab's active pane is in `all` too: `tmux` applies to it and its window.
+        for (window, view) in terminals.all where view.tmux.pane == nil {
+            (window as? TerminalWindow)?.apply(settings)
+            view.apply(settings)
+        }
+        secureKeyboard?.apply(settings.security)
+        tmux?.apply(settings)
+        quick?.apply(settings)
+    }
+
+    /// A check of the drawing with no screen recording permission: the
+    /// window in front, its title bar and tab bar too, drawn to a PNG two
+    /// seconds after launch and again on each SIGUSR1 (`kill -USR1 <pid>`).
+    private func startSnapshots(environment: [String: String]) {
+        guard let path = environment["ELABRAVA_SNAPSHOT"], !path.isEmpty else { return }
+        let url = URL(filePath: path)
+        // The selected tab of the window in front: a tab behind it has no tab bar.
+        let snapshot = { [terminals] in
+            let front = terminals.frontWindow
+            ((front?.tabGroup?.selectedWindow ?? front) as? TerminalWindow)?.snapshot(to: url)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { snapshot() }
+        signal(SIGUSR1, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { snapshot() } }
+        source.resume()
+        snapshotSignal = source
     }
 
     /// With the quick terminal on, the app keeps running for its hotkey.
