@@ -21,13 +21,19 @@ public enum TmuxTabs {
         /// A notification that names a tmux window when its bell, activity
         /// or silence flag comes on and its session's tab is not in front.
         public var notify: Bool
+        /// What an ssh tab does when ssh loses its connection (`Reconnect`).
+        public var reconnect: ReconnectMode
 
-        public init(enabled: Bool, session: String, layout: String = "", follow: Bool = true, notify: Bool = true) {
+        public init(
+            enabled: Bool, session: String, layout: String = "", follow: Bool = true, notify: Bool = true,
+            reconnect: ReconnectMode = .ask
+        ) {
             self.enabled = enabled
             self.session = session
             self.layout = layout
             self.follow = follow
             self.notify = notify
+            self.reconnect = reconnect
         }
     }
 

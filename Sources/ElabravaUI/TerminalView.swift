@@ -94,6 +94,9 @@ public final class TerminalView: NSView {
     /// The output started or ended a password prompt: the owner of secure
     /// input acts now, before the first key of the password, not at its next poll.
     var onPasswordPrompt: (() -> Void)?
+    /// An ssh tab's connection, which runs the command again when ssh
+    /// loses it (`TerminalView+Reconnect`).
+    var reconnect = ReconnectState()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -138,7 +141,13 @@ public final class TerminalView: NSView {
         super.viewDidMoveToWindow()
         updateBlink()
         watchWindow()
-        guard window != nil, pty == nil else { return }
+        guard window != nil, pty == nil, !reconnect.waits else { return }
+        startProgram()
+    }
+
+    /// Starts the shell, or the command with it, on a terminal of the
+    /// view's size; again when an ssh tab connects again (`TerminalView+Reconnect`).
+    func startProgram() {
         let (columns, rows) = grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
         do {
@@ -146,7 +155,7 @@ public final class TerminalView: NSView {
                 command: settings.shell, arguments: command.map { ["-c", $0] } ?? [], environment: environment,
                 directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
                 width: columns * terminal.cellWidth, height: rows * terminal.cellHeight,
-                onOutput: { [weak self] data in self?.output(data) }, onExit: { [weak self] in self?.onExit?() })
+                onOutput: { [weak self] data in self?.output(data) }, onExit: { [weak self] in self?.programEnded() })
         } catch {
             terminal.write("Elabrava could not start \(settings.shell): \(error)\r\n")
             needsDisplay = true
@@ -385,6 +394,7 @@ public final class TerminalView: NSView {
 
     /// Hangs up on the program, as when the window closes.
     func hangUp() {
+        reconnect.stop()
         pty?.terminate()
         leaveWindow()
     }

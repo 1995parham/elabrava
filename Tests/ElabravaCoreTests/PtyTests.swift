@@ -282,4 +282,24 @@ import Testing
         #expect(pty.foregroundGroup == nil)
         #expect(pty.terminalName == nil)
     }
+
+    /// After the end of file the program's exit status comes: its code,
+    /// nil for a signal.
+    @Test func theExitStatusComesAfterTheEnd() async throws {
+        for (script, expected) in [("exit 255", Int32?(255)), ("exit 0", 0), ("exit 3", 3), ("kill -TERM $$", nil)] {
+            var ended = false
+            var status: Int32?? = .none
+            let pty = try Pty(
+                command: "/bin/sh", arguments: ["-c", script], environment: [:], columns: 40, rows: 5, login: false,
+                onOutput: { _ in }, onExit: { ended = true })
+            defer { pty.terminate() }
+            let deadline = Date.now + 30
+            while !ended, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(ended)
+            pty.exitStatus { status = .some($0) }
+            while status == nil, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            let given = try #require(status, "\(script)")
+            #expect(given == expected, "\(script)")
+        }
+    }
 }
