@@ -129,7 +129,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.setTerminal(view, settings: settings)
             window.center()
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
-            view.onTitle = { [weak window] in window?.title = Tabs.title($0) }
+            view.onTitle = { [weak window] in window?.title = $0 }
             view.onCommandFinished = { [weak window, notifier] finished in
                 Self.commandFinished(finished, in: window, settings: settings, notifier: notifier)
             }

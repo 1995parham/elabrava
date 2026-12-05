@@ -451,7 +451,7 @@ public final class Terminal {
         let notify: GhosttyTerminalDesktopNotificationFn = { _, userdata, request in
             guard let userdata, let request else { return }
             Terminal.from(userdata).onNotification?(
-                String(request.pointee.title), String(request.pointee.body))
+                ProgramText.cleaned(String(request.pointee.title)), ProgramText.cleaned(String(request.pointee.body)))
         }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_WRITE_PTY, unsafeBitCast(reply, to: UnsafeRawPointer.self))
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, unsafeBitCast(title, to: UnsafeRawPointer.self))

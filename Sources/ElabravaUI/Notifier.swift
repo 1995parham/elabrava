@@ -43,7 +43,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.sound = .default
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         let log = log
-        log.info("a program asks for a notification: \(content.title, privacy: .public)")
+        log.info("a program asks for a notification: \(content.title, privacy: .private)")
         Task {
             do {
                 // Asks the first time and answers at once after that.
@@ -52,7 +52,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                     return
                 }
                 try await center.add(request)
-                log.info("notification shown: \(content.title, privacy: .public)")
+                log.info("notification shown: \(content.title, privacy: .private)")
             } catch {
                 log.error("notification failed: \(error.localizedDescription, privacy: .public)")
             }

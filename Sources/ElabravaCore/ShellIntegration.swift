@@ -92,11 +92,11 @@ public struct CommandWatch: Sendable {
             (exitCode ?? 0) == 0 ? "Command finished" : "Command failed"
         }
 
-        /// The command line on one line, its first `shownLength`
+        /// The command line on one line and cleaned (`ProgramText.cleaned`), its first `shownLength`
         /// characters, then the exit status and how long it ran:
         /// "make test\nExit status 2 after 1 min 5 s".
         public var body: String {
-            let line = command.split(whereSeparator: \.isNewline).joined(separator: " ")
+            let line = ProgramText.cleaned(command.split(whereSeparator: \.isNewline).joined(separator: " "))
             let shown = line.count > Self.shownLength ? String(line.prefix(Self.shownLength - 1)) + "…" : line
             let status = exitCode.map { "Exit status \($0)" } ?? "Ended"
             return (shown.isEmpty ? "" : shown + "\n") + "\(status) after \(Self.duration(seconds))"

@@ -70,6 +70,15 @@ import Testing
         #expect(SecureInput.withoutLock("🔒") == "🔒")
     }
 
+    /// A program's own lock never reaches the title, with secure input or
+    /// without, so the kept title is the program's text.
+    @Test func aProgramsLockIsNotShown() {
+        let program = Tabs.title("🔒 sudo")
+        #expect(SecureInput.title(program, secure: false) == "sudo")
+        #expect(SecureInput.title(program, secure: true) == "🔒 sudo")
+        #expect(SecureInput.withoutLock(SecureInput.title(program, secure: true)) == "sudo")
+    }
+
     @Test func theConfigSetsBoth() {
         #expect(Settings.defaults.security == SecureInput.Options(manual: false, automatic: true))
         let settings = Settings(config: ConfigFile(text: "[security]\nsecure_input = true\nauto_secure_input = false\n"))

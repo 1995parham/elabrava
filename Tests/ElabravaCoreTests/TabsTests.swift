@@ -36,6 +36,17 @@ import Testing
         #expect(Tabs.title("vim notes.md") == "vim notes.md")
     }
 
+    /// A program's title loses control and format characters, and a lock
+    /// in front, so the title cannot claim secure input that does not hold.
+    @Test func aProgramsTitleIsCleaned() {
+        #expect(Tabs.title("a\u{7}b\u{202E}c\u{9B}d") == "a bc d")
+        #expect(Tabs.title("ک\u{200C}ار") == "ک\u{200C}ار")
+        #expect(Tabs.title("🔒 sudo") == "sudo")
+        #expect(Tabs.title("\u{200B}🔒\u{FE0F}🔒  sudo") == "sudo")
+        #expect(Tabs.title("🔒") == "Elabrava")
+        #expect(Tabs.title("vim 🔒") == "vim 🔒")
+    }
+
     @Test func theCostaBravaBackgroundIsDark() {
         #expect(Settings.defaults.background.isDark)
         #expect(RGB(red: 0, green: 0, blue: 0).isDark)
