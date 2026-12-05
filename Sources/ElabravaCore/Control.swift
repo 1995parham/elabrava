@@ -98,7 +98,8 @@ public enum Control {
     /// What `wait` waits for on the screen.
     public enum Pattern: Sendable, Equatable {
         case text(String)
-        case regex(String)
+        /// Compiled once, in `parse` (`compiled`).
+        case regex(NSRegularExpression)
         /// The tab's program status (`AgentStatusWatch.current`) is in this
         /// state; `clear` stands for no status.
         case status(AgentReport.State)
@@ -109,8 +110,28 @@ public enum Control {
             return (status?.state ?? .clear) == state
         }
 
-        /// Whether the screen's lines, joined with newlines, hold it. A
-        /// regex that does not compile matches nothing; `parse` refuses one.
+        /// The longest `regex` that `wait` takes, in characters.
+        public static let longestRegex = 1000
+        /// The longest one look for a regex may take, in seconds: it runs on
+        /// the main queue after each output chunk, and a pattern that
+        /// backtracks without end must not hold the app.
+        public static let regexBudget = 0.05
+
+        /// A regex for `wait`, with `^` and `$` at each line; one that is too
+        /// long or does not compile is a bad request.
+        public static func compiled(_ source: String) throws(Failure) -> Pattern {
+            guard source.count <= longestRegex else {
+                throw Failure(.badRequest, "`regex` is at most \(longestRegex) characters.")
+            }
+            guard let regex = try? NSRegularExpression(pattern: source, options: [.anchorsMatchLines]) else {
+                throw Failure(.badRequest, "`regex` does not compile.")
+            }
+            return .regex(regex)
+        }
+
+        /// Whether the screen's lines, joined with newlines, hold it. A regex
+        /// look that takes longer than `regexBudget` stops and matches
+        /// nothing; the next output looks again.
         public func matches(_ lines: [String]) -> Bool {
             let screen = lines.joined(separator: "\n")
             switch self {
@@ -118,11 +139,20 @@ public enum Control {
                 return screen.contains(text)
             case .status:
                 return false
-            case .regex(let pattern):
-                guard let regex = try? NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines]) else {
-                    return false
+            case .regex(let regex):
+                let deadline = ProcessInfo.processInfo.systemUptime + Self.regexBudget
+                var found = false
+                regex.enumerateMatches(
+                    in: screen, options: [.reportProgress], range: NSRange(screen.startIndex..., in: screen)
+                ) { result, _, stop in
+                    if result != nil {
+                        found = true
+                        stop.pointee = true
+                    } else if ProcessInfo.processInfo.systemUptime > deadline {
+                        stop.pointee = true
+                    }
                 }
-                return regex.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)) != nil
+                return found
             }
         }
     }
@@ -214,10 +244,7 @@ public enum Control {
                 }
                 pattern = .status(state)
             case (nil, let regex?, nil):
-                guard (try? NSRegularExpression(pattern: regex)) != nil else {
-                    throw Failure(.badRequest, "`regex` does not compile.")
-                }
-                pattern = .regex(regex)
+                pattern = try Pattern.compiled(regex)
             default:
                 throw Failure(.badRequest, "`wait` needs one of `text`, `regex` and `status`.")
             }
@@ -306,10 +333,12 @@ public enum Control {
                 progress = percent
             }
             // A name goes in the report as it is, so it holds none of the
-            // report's own marks.
+            // report's own marks, and no control or format character (BEL,
+            // CAN, SUB or a C1 would end the OSC early). The zero-width
+            // non-joiner stays, as in `ProgramText.cleaned`: a Persian name needs it.
             for key in ["id", "app"] {
-                if let name = try string(key), name.contains(where: { ":=;".contains($0) || $0.isNewline || $0 == "\u{1B}" }) {
-                    throw Failure(.badRequest, "`\(key)` holds no `:`, `=`, `;` or control character.")
+                if let name = try string(key), !Self.isStatusName(name) {
+                    throw Failure(.badRequest, "`\(key)` holds no `:`, `=`, `;`, line break, control or format character.")
                 }
             }
             let report = statusReport(
@@ -325,6 +354,19 @@ public enum Control {
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
+    }
+
+    /// Whether `name` may go in an OSC 7501 report as it is (`status`'s
+    /// `id` and `app`).
+    static func isStatusName(_ name: String) -> Bool {
+        !name.contains { ":=;".contains($0) || $0.isNewline }
+            && name.unicodeScalars.allSatisfy {
+                switch $0.properties.generalCategory {
+                case .control: false
+                case .format: $0 == "\u{200C}"
+                default: true
+                }
+            }
     }
 
     public static let methods = [
