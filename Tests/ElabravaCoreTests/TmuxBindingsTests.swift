@@ -47,6 +47,11 @@ import Testing
             TmuxBindings.arguments(client: "/dev/ttys001", prefix: "C-Space", key: "f")
                 == ["send-keys", "-K", "-c", "/dev/ttys001", "C-Space", "f"])
         #expect(TmuxBindings.arguments(client: "/dev/ttys001", prefix: "C-b", key: ";").last == #"\;"#)
+        // tmux ends a command at any argument that ends in `;`, not only at `;`.
+        #expect(
+            TmuxBindings.arguments(client: "/dev/ttys001", prefix: "M-;", key: "M-;")
+                == ["send-keys", "-K", "-c", "/dev/ttys001", #"M-\;"#, #"M-\;"#])
+        #expect(TmuxTabs.argument("a;b") == "a;b")
     }
 
     @Test(.enabled(if: TmuxTabsTests.tmux != nil)) func aRealServerGivesItsPrefixAndBindings() throws {

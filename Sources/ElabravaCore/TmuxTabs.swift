@@ -147,6 +147,12 @@ public enum TmuxTabs {
         return "exec \(quoted(tmux)) new-session" + (name.isEmpty ? "" : " -A -s \(quoted(name))")
     }
 
+    /// An argument of a tmux command as tmux's parser keeps it: an argument
+    /// that ends in `;` ends the command, unless the `;` is written `\;`.
+    static func argument(_ text: String) -> String {
+        text.hasSuffix(";") ? String(text.dropLast()) + "\\;" : text
+    }
+
     /// `text` in single quotes for the shell, so no character in it acts.
     static func quoted(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"

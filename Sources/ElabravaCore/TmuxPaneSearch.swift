@@ -91,10 +91,9 @@ public enum TmuxPaneSearch {
 
     /// The tmux command that shows `line`: its window and pane, then copy
     /// mode at the latest place the text is (`search-backward-text`, not a
-    /// regular expression). tmux takes an argument that ends in `;` as
-    /// the end of a command, unless the `;` is written `\;`.
+    /// regular expression), with the text escaped (`TmuxTabs.argument`).
     public static func arguments(showing line: Line) -> [String] {
-        let text = line.text.hasSuffix(";") ? String(line.text.dropLast()) + "\\;" : line.text
+        let text = TmuxTabs.argument(line.text)
         return [
             "select-window", "-t", line.window.target, ";", "select-pane", "-t", line.pane, ";", "copy-mode", "-t", line.pane,
             ";", "send-keys", "-t", line.pane, "-X", "search-backward-text", text,

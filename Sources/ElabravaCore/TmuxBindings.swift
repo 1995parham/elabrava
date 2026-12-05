@@ -86,9 +86,9 @@ public enum TmuxBindings {
     }
 
     /// tmux's arguments that run the binding of `key` in `client`: the
-    /// prefix, then the key, through the client's key table. A key that is
-    /// `;` is written `\;`, which tmux would take as the end of a command.
+    /// prefix, then the key, through the client's key table. A key that
+    /// ends in `;` (`;`, `M-;`) is escaped (`TmuxTabs.argument`).
     public static func arguments(client: String, prefix: String, key: String) -> [String] {
-        ["send-keys", "-K", "-c", client, prefix, key == ";" ? "\\;" : key]
+        ["send-keys", "-K", "-c", client, TmuxTabs.argument(prefix), TmuxTabs.argument(key)]
     }
 }
