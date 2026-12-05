@@ -36,16 +36,19 @@ final class Terminals {
     var reload: (() -> ConfigState.Change)?
     /// The control socket's `quick`; the app delegate sets it.
     var onQuick: ((QuickTerminal.Action) -> Result<JSON, Control.Failure>)?
-    /// `session`: the tab of a tmux session, layout or host (`ElabravaApp+TmuxTabs`).
-    var onSession: ((Control.SessionTarget) -> Result<(tab: Int, opened: Bool), Control.Failure>)?
-    /// The tab whose tmux client shows the session of a pane (`%3`); the
-    /// app delegate asks tmux.
-    var tabOfPane: ((String) -> Int?)?
+    /// `session`: the tab of a tmux session, layout or host (`ElabravaApp+TmuxTabs`),
+    /// given back when tmux has answered.
+    var onSession:
+        ((Control.SessionTarget, @escaping @MainActor (Result<(tab: Int, opened: Bool), Control.Failure>) -> Void) -> Void)?
+    /// The tab whose tmux client shows the session of a pane (`%3`), given
+    /// back when tmux has answered; the app delegate asks tmux.
+    var tabOfPane: ((String, @escaping @MainActor (Int?) -> Void) -> Void)?
     /// A tab is closing, while its window is still in its tab group; the
     /// app delegate keeps it for ⇧⌘T.
     var onClosing: ((NSWindow, TerminalView) -> Void)?
-    /// The control socket's `palette` in a tab's window; the app delegate sets it.
-    var onPalette: ((TerminalView, String, Bool?) -> JSON)?
+    /// The control socket's `palette` in a tab's window, answered when tmux
+    /// has given its lines; the app delegate sets it.
+    var onPalette: ((TerminalView, String, Bool?, @escaping (JSON) -> Void) -> Void)?
 
     private var entries: [Int: Entry] = [:]
     private var waiters: [Int: [Waiter]] = [:]
@@ -190,25 +193,25 @@ final class Terminals {
             case .failure(let failure): reply(Control.Response(id: id, error: failure))
             case nil: fail(.badRequest, "Elabrava has no quick terminal now.")
             }
-        case .status(let target, let report):
-            let tab: Int
-            switch target {
-            case .tab(let id): tab = id
-            case .pane(let pane):
-                guard let id = tabOfPane?(pane), entries[id] != nil else {
+        case .status(.tab(let tab), let report):
+            answer(status(tab, report))
+        case .status(.pane(let pane), let report):
+            guard let tabOfPane else { return fail(.noSuchTab, "No tab shows the session of tmux pane \(pane).") }
+            tabOfPane(pane) { [weak self] tab in
+                guard let self, let tab, entries[tab] != nil else {
                     return fail(.noSuchTab, "No tab shows the session of tmux pane \(pane).")
                 }
-                tab = id
+                answer(status(tab, report))
             }
-            // As the program would have written it: the library checks it,
-            // and the title, the notification and the badge follow.
-            entries[tab]!.view.output(Data("\u{1B}]7501;\(report)\u{1B}\\".utf8))
-            answer(info(tab))
         case .session(let target):
-            switch onSession?(target) {
-            case .success(let shown): answer(["tab": info(shown.tab), "opened": .bool(shown.opened)])
-            case .failure(let failure): reply(Control.Response(id: id, error: failure))
-            case nil: fail(.badRequest, "[tmux] tabs is off, or tmux was not found.")
+            guard let onSession else { return fail(.badRequest, "[tmux] tabs is off, or tmux was not found.") }
+            onSession(target) { [weak self] shown in
+                switch shown {
+                case .success(let shown):
+                    guard let self, entries[shown.tab] != nil else { return fail(.noSuchTab, "The tab closed.") }
+                    answer(["tab": info(shown.tab), "opened": .bool(shown.opened)])
+                case .failure(let failure): reply(Control.Response(id: id, error: failure))
+                }
             }
         case .output(let tab, let index, let lines):
             switch entries[tab]!.view.commandOutput(index, tab: tab) {
@@ -218,11 +221,17 @@ final class Terminals {
         case .commands(let tab):
             answer(entries[tab]!.view.commandList)
         case .palette(let tab, let text, let show):
-            guard let result = onPalette?(entries[tab]!.view, text, show) else {
-                return fail(.badRequest, "Elabrava has no command palette now.")
-            }
-            answer(result)
+            guard let onPalette else { return fail(.badRequest, "Elabrava has no command palette now.") }
+            onPalette(entries[tab]!.view, text, show) { reply(Control.Response(id: id, result: $0)) }
         }
+    }
+
+    /// `status`: a report given to `tab` as the program would have written
+    /// it, so the library checks it, and the title, the notification and
+    /// the badge follow.
+    private func status(_ tab: Int, _ report: String) -> JSON {
+        entries[tab]!.view.output(Data("\u{1B}]7501;\(report)\u{1B}\\".utf8))
+        return info(tab)
     }
 
     private func info(_ tab: Int) -> JSON {

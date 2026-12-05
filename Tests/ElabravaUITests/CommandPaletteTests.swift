@@ -47,6 +47,23 @@ import Testing
         return (window, view)
     }
 
+    /// The lines that ask tmux, once tmux has answered.
+    private func tmuxEntries(_ view: TerminalView) async -> [CommandPaletteController.Entry] {
+        var entries: [CommandPaletteController.Entry] = []
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            controller.tmuxEntries(for: view) {
+                entries = $0
+                done.resume()
+            }
+        }
+        return entries
+    }
+
+    /// The control socket's `palette`, once it answers.
+    private func handle(_ view: TerminalView, text: String, show: Bool?) async -> JSON {
+        await withCheckedContinuation { done in controller.handle(view, text: text, show: show) { done.resume(returning: $0) } }
+    }
+
     private func key(
         _ code: Int, _ characters: String, ignoring: String? = nil, flags: NSEvent.ModifierFlags = [], in window: NSWindow
     ) -> NSEvent {
@@ -105,7 +122,7 @@ import Testing
             if: ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"].contains {
                 FileManager.default.isExecutableFile(atPath: $0)
             })
-    ) func everyTmuxWindowIsALineWhileTheTmuxTabsAreOn() throws {
+    ) func everyTmuxWindowIsALineWhileTheTmuxTabsAreOn() async throws {
         let tmux = try #require(
             ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"].first {
                 FileManager.default.isExecutableFile(atPath: $0)
@@ -132,14 +149,28 @@ import Testing
         controller.tmux = { (tmux, environment, server) }
         let (_, view) = open(title: "zsh")
         // With the tabs off there is no window line.
-        #expect(!controller.entries(for: view).contains { $0.item.id.hasPrefix("tmux-window:") })
+        #expect(await !tmuxEntries(view).contains { $0.item.id.hasPrefix("tmux-window:") })
         var shown: [String] = []
         controller.showTmuxWindow = { { shown.append($0.target) } }
-        let lines = controller.entries(for: view).filter { $0.item.id.hasPrefix("tmux-window:") }
+        let lines = await tmuxEntries(view).filter { $0.item.id.hasPrefix("tmux-window:") }
         #expect(lines.map(\.item.title) == ["Main: 0 first", "Main: 1 second"])
         lines.last?.run()
         #expect(shown == ["=Main:1"])
         #expect(controller.entries(for: view).contains { $0.item.id == "palette:tmux-search" })
+        // The palette opens at once, with no wait for tmux, and its lines
+        // join it when tmux answers.
+        let palette = controller.show(in: view, query: "second", focus: false)
+        #expect(!palette.items.contains { $0.id.hasPrefix("tmux-window:") })
+        let start = Date()
+        while !palette.items.contains(where: { $0.id.hasPrefix("tmux-window:") }), Date().timeIntervalSince(start) < 30 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(palette.rows.first?.item.title == "Main: 1 second")
+        #expect(palette.field.stringValue == "second")
+        // The control socket's answer has them too.
+        view.closePalette()
+        let answer = await handle(view, text: "first", show: nil)
+        #expect(answer["items"]?.array?.first?["title"] == "Main: 0 first")
     }
 
     @Test func typingFiltersAndReturnRunsAndGivesTheKeysBack() {
@@ -263,14 +294,14 @@ import Testing
         palette.pick(palette.rows.firstIndex { $0.item.id == id } ?? -1)
     }
 
-    @Test func eachPaletteRunsItsOwnWindowsActions() {
+    @Test func eachPaletteRunsItsOwnWindowsActions() async {
         let (first, one) = open()
         let (_, two) = open()
         let size = one.fontSize
         // The person's palette in the first window, then an agent's in the
         // second: a pick in the first still zooms the first.
         controller.show(in: one, query: "bigger", focus: true)
-        _ = controller.handle(two, text: "smaller", show: true)
+        _ = await handle(two, text: "smaller", show: true)
         first.sendEvent(key(kVK_Return, "\r", in: first))
         #expect(one.fontSize > size)
         #expect(two.fontSize == size)
@@ -362,14 +393,14 @@ import Testing
         #expect(window.firstResponder === palette.field.currentEditor())
     }
 
-    @Test func theControlSocketShowsRanksAndCloses() {
+    @Test func theControlSocketShowsRanksAndCloses() async {
         let (_, view) = open()
-        let shown = controller.handle(view, text: "smaller", show: true)
+        let shown = await handle(view, text: "smaller", show: true)
         #expect(shown["open"] == true)
         #expect(shown["items"]?.array?.first?["title"] == "Smaller")
         #expect(view.commandPalette?.field.stringValue == "smaller")
         #expect(view.window?.firstResponder === view)
-        let closed = controller.handle(view, text: "actual", show: false)
+        let closed = await handle(view, text: "actual", show: false)
         #expect(closed["open"] == false)
         #expect(closed["items"]?.array?.first?["title"] == "Actual Size")
         #expect(view.commandPalette == nil)

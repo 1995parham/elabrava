@@ -44,13 +44,13 @@ public enum TmuxTabs {
     }
 
     /// The names of the server's sessions, in tmux's order; empty when no
-    /// server runs or it does not answer within `timeout`. `server` is a
-    /// `-L` name; nil is the default server, which a tab's client also
-    /// finds, also when `environment` is in a tmux pane. Runs tmux, which
-    /// answers in a few milliseconds.
+    /// server runs, nil when tmux fails or does not answer within
+    /// `timeout`. `server` is a `-L` name; nil is the default server, which
+    /// a tab's client also finds, also when `environment` is in a tmux
+    /// pane. Runs tmux, which answers in a few milliseconds.
     public static func sessions(
         tmux: String, environment: [String: String], server: String? = nil, timeout: TimeInterval = 2
-    ) -> [String] {
+    ) -> [String]? {
         lines(tmux: tmux, ["list-sessions", "-F", "#{session_name}"], environment: environment, server: server, timeout: timeout)
     }
 
@@ -70,14 +70,14 @@ public enum TmuxTabs {
     }
 
     /// The clients of the server by their pid. A tab's shell `exec`s its
-    /// client, so the pid is the tab's. Empty as for `sessions`.
+    /// client, so the pid is the tab's. Empty or nil as for `sessions`.
     public static func clients(
         tmux: String, environment: [String: String], server: String? = nil, timeout: TimeInterval = 2
-    ) -> [Int32: Client] {
-        clients(
-            lines(
-                tmux: tmux, ["list-clients", "-F", "#{client_pid} #{client_name} #{pane_tty} #{session_name}"],
-                environment: environment, server: server, timeout: timeout))
+    ) -> [Int32: Client]? {
+        lines(
+            tmux: tmux, ["list-clients", "-F", "#{client_pid} #{client_name} #{pane_tty} #{session_name}"],
+            environment: environment, server: server, timeout: timeout
+        ).map(clients)
     }
 
     /// The lines of `list-clients -F '#{client_pid} #{client_name}
@@ -100,34 +100,61 @@ public enum TmuxTabs {
         let session = lines(
             tmux: tmux, ["display-message", "-p", "-t", pane, "#{session_name}"], environment: environment, server: server,
             timeout: 2
-        ).first
+        )?.first
         return session?.isEmpty == false ? session : nil
     }
 
-    /// The lines tmux writes for `arguments`; empty when it fails or does
-    /// not answer within `timeout`. `-u`: an app that the Dock starts has
-    /// no `LANG`, and without a UTF-8 locale tmux writes a control
-    /// character or a letter that is not ASCII (a session named in
-    /// Persian, an emoji) as `_`.
+    /// The lines tmux writes for `arguments`; empty when no server runs,
+    /// nil when tmux fails otherwise or does not answer within `timeout`,
+    /// so that a caller does not take a failure for a server with nothing.
+    /// `-u`: an app that the Dock starts has no `LANG`, and without a UTF-8
+    /// locale tmux writes a control character or a letter that is not
+    /// ASCII (a session named in Persian, an emoji) as `_`.
     static func lines(
         tmux: String, _ arguments: [String], environment: [String: String], server: String?, timeout: TimeInterval
-    ) -> [String] {
+    ) -> [String]? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tmux)
         process.environment = outside(environment)
         process.arguments = ["-u"] + (server.map { ["-L", $0] } ?? []) + arguments
         let output = Pipe()
+        let errors = Pipe()
         process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errors
         process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return [] }
+        do { try process.run() } catch { return nil }
         let timer = DispatchWorkItem { [process] in if process.isRunning { process.terminate() } }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
         let data = output.fileHandleForReading.readDataToEndOfFile()
+        let error = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         timer.cancel()
-        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return [] }
+        guard process.terminationReason == .exit else { return nil }
+        guard process.terminationStatus == 0 else {
+            return noServer(String(decoding: error, as: UTF8.self)) ? [] : nil
+        }
         return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+    }
+
+    /// Whether tmux's error says that no server runs: its socket is not
+    /// there, or no server listens on it. tmux 3.8 writes `error connecting
+    /// to <path> (No such file or directory)` for the first and `no server
+    /// running on <path>` for the second.
+    static func noServer(_ error: String) -> Bool {
+        error.hasPrefix("no server running on ")
+            || (error.hasPrefix("error connecting to ") && error.contains("(No such file or directory)"))
+    }
+
+    /// Runs `query`, which asks tmux, off the main thread and gives its
+    /// answer to `then` on the main actor. tmux answers in a few
+    /// milliseconds, but a server that hangs must not stop the keys.
+    public static func ask<Answer: Sendable>(
+        _ query: @escaping @Sendable () -> Answer, then: @escaping @Sendable @MainActor (Answer) -> Void
+    ) {
+        Task.detached(priority: .userInitiated) {
+            let answer = query()
+            await then(answer)
+        }
     }
 
     /// `environment` with no tmux pane in it. An app started from a tmux
@@ -145,6 +172,12 @@ public enum TmuxTabs {
     public static func command(tmux: String, session: String) -> String {
         let name = session.trimmingCharacters(in: .whitespaces)
         return "exec \(quoted(tmux)) new-session" + (name.isEmpty ? "" : " -A -s \(quoted(name))")
+    }
+
+    /// An argument of a tmux command as tmux's parser keeps it: an argument
+    /// that ends in `;` ends the command, unless the `;` is written `\;`.
+    static func argument(_ text: String) -> String {
+        text.hasSuffix(";") ? String(text.dropLast()) + "\\;" : text
     }
 
     /// `text` in single quotes for the shell, so no character in it acts.

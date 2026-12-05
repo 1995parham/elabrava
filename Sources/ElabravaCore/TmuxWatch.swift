@@ -49,11 +49,12 @@ public enum TmuxWatch {
         "#{window_activity_flag}", "#{window_silence_flag}",
     ].joined(separator: TmuxBindings.separator)
 
-    /// Every window of the server; empty as for `TmuxTabs.sessions`.
+    /// Every window of the server; empty when no server runs and when tmux
+    /// fails or does not answer, which a look takes alike (no look).
     public static func read(tmux: String, environment: [String: String], server: String? = nil) -> [Window] {
         parse(
             TmuxTabs.lines(
-                tmux: tmux, ["list-windows", "-a", "-F", format], environment: environment, server: server, timeout: 2))
+                tmux: tmux, ["list-windows", "-a", "-F", format], environment: environment, server: server, timeout: 2) ?? [])
     }
 
     static func parse(_ lines: [String]) -> [Window] {

@@ -80,11 +80,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let secure = startSecureKeyboard(settings)
         // A password prompt in a pane of the default tmux server, for a tab
         // whose program in front is one of its clients.
-        let paneModes = TmuxPaneModes {
-            TmuxTabs.program(environment: environment).map {
-                TmuxTabs.clients(tmux: $0, environment: environment, timeout: 1)
-            } ?? [:]
-        }
+        let paneModes = TmuxPaneModes(environment: environment)
         let makeView = { [weak self, notifier, folderGuard, live, paneModes] (tab: Int, command: String?, directory: String?) in
             // The settings now: a change of the file reaches new tabs too.
             let settings = live.settings
@@ -141,9 +137,15 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         dock.source = { [terminals] in Self.progress(of: terminals) }
         Self.watchBlocked(in: terminals)
         terminals.reload = { [live] in live.reload(again: true) }
-        terminals.onPalette = { [weak self] view, text, show in self?.palette.handle(view, text: text, show: show) ?? [:] }
+        terminals.onPalette = { [weak self] view, text, show, reply in
+            guard let self else { return reply([:]) }
+            palette.handle(view, text: text, show: show, reply: reply)
+        }
         palette.showTmuxWindow = { [weak self] in self?.tmuxWindowShower() }
-        terminals.tabOfPane = { [weak self] in self?.tab(ofPane: $0) }
+        terminals.tabOfPane = { [weak self] pane, then in
+            guard let self else { return then(nil) }
+            tab(ofPane: pane, then: then)
+        }
         live.onChange = { [weak self, terminals, notifier] settings in
             if settings.desktopNotifications { notifier.prepare() }
             self?.follow(socket: settings.agentSocket, environment: environment)
@@ -160,8 +162,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         startQuickTerminal(settings, makeView: { [live] in makeView($0, Self.quickCommand(live.settings), nil) })
         let session = startSession(environment: environment, terminals: terminals)
         self.session = session
-        terminals.onSession = { [weak self] in
-            self?.showTmuxSession($0) ?? .failure(Control.Failure(.badRequest, "Elabrava is quitting."))
+        terminals.onSession = { [weak self] target, then in
+            guard let self else { return then(.failure(Control.Failure(.badRequest, "Elabrava is quitting."))) }
+            showTmuxSession(target, then: then)
         }
         let sessions = openTmuxSessions()
         startTmuxWatch()
@@ -215,7 +218,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         session?.save(restore: live?.settings.restoreSession ?? true)
-        tmuxImages.save()
+        tmuxImages.save(waiting: true)
         control?.stop()
         quick?.stop()
         secureKeyboard?.stop()

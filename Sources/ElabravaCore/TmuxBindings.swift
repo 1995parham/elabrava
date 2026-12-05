@@ -26,17 +26,20 @@ public enum TmuxBindings {
 
     /// The prefix key (`prefix`, else `prefix2` when `prefix` is None) and
     /// the prefix table's bindings, in tmux's order. Nil when tmux does not
-    /// answer, as for `TmuxTabs.sessions`.
+    /// answer or no server runs.
     public static func read(tmux: String, environment: [String: String], server: String? = nil) -> (
         prefix: String, bindings: [Binding]
     )? {
         let format = ["#{key_string}", "#{key_note}", "#{key_command}"].joined(separator: separator)
-        let prefixes = TmuxTabs.lines(
-            tmux: tmux, ["show-options", "-gv", "prefix", ";", "show-options", "-gv", "prefix2"],
-            environment: environment, server: server, timeout: 2)
+        let prefixes =
+            TmuxTabs.lines(
+                tmux: tmux, ["show-options", "-gv", "prefix", ";", "show-options", "-gv", "prefix2"],
+                environment: environment, server: server, timeout: 2) ?? []
         guard let prefix = prefixes.first(where: { $0 != "None" }) else { return nil }
-        let lines = TmuxTabs.lines(
-            tmux: tmux, ["list-keys", "-T", "prefix", "-F", format], environment: environment, server: server, timeout: 2)
+        let lines =
+            TmuxTabs.lines(
+                tmux: tmux, ["list-keys", "-T", "prefix", "-F", format], environment: environment, server: server, timeout: 2)
+            ?? []
         return (prefix, parse(lines))
     }
 
@@ -86,9 +89,9 @@ public enum TmuxBindings {
     }
 
     /// tmux's arguments that run the binding of `key` in `client`: the
-    /// prefix, then the key, through the client's key table. A key that is
-    /// `;` is written `\;`, which tmux would take as the end of a command.
+    /// prefix, then the key, through the client's key table. A key that
+    /// ends in `;` (`;`, `M-;`) is escaped (`TmuxTabs.argument`).
     public static func arguments(client: String, prefix: String, key: String) -> [String] {
-        ["send-keys", "-K", "-c", client, prefix, key == ";" ? "\\;" : key]
+        ["send-keys", "-K", "-c", client, TmuxTabs.argument(prefix), TmuxTabs.argument(key)]
     }
 }
