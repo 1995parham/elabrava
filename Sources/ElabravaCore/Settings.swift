@@ -180,7 +180,9 @@ public struct Settings: Sendable, Equatable {
             enabled: take("quick_terminal.enabled", config.bool, else: quick.enabled),
             hotkey: take("quick_terminal.hotkey", { config.string($0).flatMap { try? Hotkey($0) } }, else: quick.hotkey),
             height: take("quick_terminal.height", config.double, { QuickTerminal.heights.contains($0) }, else: quick.height),
-            hideOnBlur: take("quick_terminal.hide_on_blur", config.bool, else: quick.hideOnBlur))
+            hideOnBlur: take("quick_terminal.hide_on_blur", config.bool, else: quick.hideOnBlur),
+            tmuxSession: take("quick_terminal.tmux_session", config.string, else: quick.tmuxSession)
+                .trimmingCharacters(in: .whitespaces))
         let bell = fallback.bell
         self.bell = BellOptions(
             visual: take("bell.visual", config.bool, else: bell.visual),
@@ -201,7 +203,9 @@ public struct Settings: Sendable, Equatable {
             session: take(
                 "tmux.session", config.string, { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
                 else: fallback.tmuxTabs.session),
-            layout: take("tmux.layout", config.string, else: fallback.tmuxTabs.layout).trimmingCharacters(in: .whitespaces))
+            layout: take("tmux.layout", config.string, else: fallback.tmuxTabs.layout).trimmingCharacters(in: .whitespaces),
+            follow: take("tmux.follow", config.bool, else: fallback.tmuxTabs.follow),
+            notify: take("tmux.notify", config.bool, else: fallback.tmuxTabs.notify))
         let pictures = fallback.images
         images = ImageOptions(
             enabled: take("images.enabled", config.bool, else: pictures.enabled),

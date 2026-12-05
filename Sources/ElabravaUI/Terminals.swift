@@ -38,6 +38,9 @@ final class Terminals {
     var onQuick: ((QuickTerminal.Action) -> Result<JSON, Control.Failure>)?
     /// `session`: the tab of a tmux session, layout or host (`ElabravaApp+TmuxTabs`).
     var onSession: ((Control.SessionTarget) -> Result<(tab: Int, opened: Bool), Control.Failure>)?
+    /// The tab whose tmux client shows the session of a pane (`%3`); the
+    /// app delegate asks tmux.
+    var tabOfPane: ((String) -> Int?)?
     /// A tab is closing, while its window is still in its tab group; the
     /// app delegate keeps it for ⇧⌘T.
     var onClosing: ((NSWindow, TerminalView) -> Void)?
@@ -187,6 +190,20 @@ final class Terminals {
             case .failure(let failure): reply(Control.Response(id: id, error: failure))
             case nil: fail(.badRequest, "Elabrava has no quick terminal now.")
             }
+        case .status(let target, let report):
+            let tab: Int
+            switch target {
+            case .tab(let id): tab = id
+            case .pane(let pane):
+                guard let id = tabOfPane?(pane), entries[id] != nil else {
+                    return fail(.noSuchTab, "No tab shows the session of tmux pane \(pane).")
+                }
+                tab = id
+            }
+            // As the program would have written it: the library checks it,
+            // and the title, the notification and the badge follow.
+            entries[tab]!.view.output(Data("\u{1B}]7501;\(report)\u{1B}\\".utf8))
+            answer(info(tab))
         case .session(let target):
             switch onSession?(target) {
             case .success(let shown): answer(["tab": info(shown.tab), "opened": .bool(shown.opened)])

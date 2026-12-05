@@ -18,12 +18,16 @@ public enum QuickTerminal {
         public var height: Double
         /// Hide the panel when another window or app takes the keys.
         public var hideOnBlur: Bool
+        /// A session of tmux's default server that the panel's terminal
+        /// attaches to, or makes; empty for a plain shell.
+        public var tmuxSession: String
 
-        public init(enabled: Bool, hotkey: Hotkey, height: Double, hideOnBlur: Bool) {
+        public init(enabled: Bool, hotkey: Hotkey, height: Double, hideOnBlur: Bool, tmuxSession: String = "") {
             self.enabled = enabled
             self.hotkey = hotkey
             self.height = height
             self.hideOnBlur = hideOnBlur
+            self.tmuxSession = tmuxSession
         }
     }
 

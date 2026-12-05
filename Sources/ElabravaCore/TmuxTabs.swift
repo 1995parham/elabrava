@@ -15,11 +15,19 @@ public enum TmuxTabs {
         /// A tmuxp layout, by its file's name without the extension, that
         /// makes the session at launch when no session runs; empty for none.
         public var layout: String
+        /// A session that appears while Elabrava runs, and that no client
+        /// shows, gets a tab behind the one in front (`TmuxWatch`).
+        public var follow: Bool
+        /// A notification that names a tmux window when its bell, activity
+        /// or silence flag comes on and its session's tab is not in front.
+        public var notify: Bool
 
-        public init(enabled: Bool, session: String, layout: String = "") {
+        public init(enabled: Bool, session: String, layout: String = "", follow: Bool = true, notify: Bool = true) {
             self.enabled = enabled
             self.session = session
             self.layout = layout
+            self.follow = follow
+            self.notify = notify
         }
     }
 
@@ -83,6 +91,17 @@ public enum TmuxTabs {
             clients[pid] = Client(name: parts[1], session: parts[3], paneTTY: parts[2])
         }
         return clients
+    }
+
+    /// The session of a pane (`%3`); nil when tmux does not know it.
+    public static func session(
+        ofPane pane: String, tmux: String, environment: [String: String], server: String? = nil
+    ) -> String? {
+        let session = lines(
+            tmux: tmux, ["display-message", "-p", "-t", pane, "#{session_name}"], environment: environment, server: server,
+            timeout: 2
+        ).first
+        return session?.isEmpty == false ? session : nil
     }
 
     /// The lines tmux writes for `arguments`; empty when it fails or does

@@ -15,7 +15,11 @@ extension TerminalView {
     }
 
     private func agentReported(_ report: AgentReport) {
-        if let pty, report.state == .working || report.state == .blocked {
+        // A tab whose shell `exec`ed tmux (`[tmux] tabs`) has tmux's client
+        // as its shell, and the client ends only with the tab: its group
+        // never holds anything but the "shell", and the watch would take
+        // each report away at once. The pane's program reports again.
+        if let pty, report.state == .working || report.state == .blocked, !TmuxPaneModes.isTmux(pty.pid) {
             var watch = status.foreground ?? ForegroundWatch(shell: pty.pid)
             watch.reported(foreground: pty.foregroundGroup)
             status.foreground = watch

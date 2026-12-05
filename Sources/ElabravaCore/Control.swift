@@ -46,10 +46,15 @@ public enum Control {
         /// `[tmux] tabs`: shows the tab of a tmux session, a tmuxp layout's
         /// session or an ssh host, and opens one when there is none.
         case session(SessionTarget)
+        /// A program status report (OSC 7501) for a tab, from a program that
+        /// cannot send it on the screen: a hook of an agent in a tmux pane,
+        /// whose tab is the one whose client shows the pane's session.
+        case status(StatusTarget, report: String)
 
         public var tab: Int? {
             switch self {
-            case .list, .open, .reload, .quick, .session: nil
+            case .status(.tab(let tab), _): tab
+            case .list, .open, .reload, .quick, .session, .status: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
                 .palette(let tab, _, _):
@@ -66,6 +71,28 @@ public enum Control {
         case layout(String)
         /// A host of ssh's config, with tmux on it.
         case host(String)
+    }
+
+    /// The tab of `status`: by its id, or by a tmux pane (`%3`, as
+    /// `$TMUX_PANE` gives it) of the default server.
+    public enum StatusTarget: Sendable, Equatable {
+        case tab(Int)
+        case pane(String)
+    }
+
+    /// The body of an OSC 7501 report: `state`, then each key that is
+    /// given, with `title` and `msg` in base64 as the protocol has them.
+    static func statusReport(
+        state: String, kind: String?, progress: Int?, id: String?, app: String?, title: String?, message: String?
+    ) -> String {
+        var pairs = ["state=\(state)"]
+        if let kind { pairs.append("kind=\(kind)") }
+        if let progress { pairs.append("progress=\(progress)") }
+        if let id { pairs.append("id=\(id)") }
+        if let app { pairs.append("app=\(app)") }
+        if let title { pairs.append("title=\(Data(title.utf8).base64EncodedString())") }
+        if let message { pairs.append("msg=\(Data(message.utf8).base64EncodedString())") }
+        return pairs.joined(separator: ":")
     }
 
     /// What `wait` waits for on the screen.
@@ -262,6 +289,39 @@ public enum Control {
                 }
             }
             return .session(target)
+        case "status":
+            let states = AgentReport.State.allCases.map(\.rawValue) + ["clear"]
+            guard let state = try string("state"), states.contains(state) else {
+                throw Failure(.badRequest, "`state` is one of \(states.joined(separator: ", ")).")
+            }
+            let kind = try string("kind")
+            if let kind, AgentReport.Kind(rawValue: kind) == nil {
+                throw Failure(.badRequest, "`kind` is one of permission, question and auth.")
+            }
+            var progress: Int?
+            if let value = params["progress"], value != .null {
+                guard let percent = value.int, (0...100).contains(percent) else {
+                    throw Failure(.badRequest, "`progress` is an integer from 0 to 100.")
+                }
+                progress = percent
+            }
+            // A name goes in the report as it is, so it holds none of the
+            // report's own marks.
+            for key in ["id", "app"] {
+                if let name = try string(key), name.contains(where: { ":=;".contains($0) || $0.isNewline || $0 == "\u{1B}" }) {
+                    throw Failure(.badRequest, "`\(key)` holds no `:`, `=`, `;` or control character.")
+                }
+            }
+            let report = statusReport(
+                state: state, kind: kind, progress: progress, id: try string("id"), app: try string("app"),
+                title: try string("title"), message: try string("msg"))
+            if let pane = try string("pane") {
+                guard pane.hasPrefix("%"), Int(pane.dropFirst()) != nil else {
+                    throw Failure(.badRequest, "`pane` is a tmux pane such as %3.")
+                }
+                return .status(.pane(pane), report: report)
+            }
+            return .status(.tab(try tab()), report: report)
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
@@ -269,7 +329,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands", "palette", "session",
+        "commands", "palette", "session", "status",
     ]
 
     static var keyNames: String {

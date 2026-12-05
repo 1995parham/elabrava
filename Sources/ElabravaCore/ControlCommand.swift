@@ -14,7 +14,8 @@ public enum ControlCommand {
         else as text; text, regex, command and directory are text unless
         quoted. `keys` also takes names with commas (keys=ctrl+c,enter).
         `tab` is $ELABRAVA_TAB when it is not given, so a shell in Elabrava
-        can name its own tab.
+        can name its own tab; `status` in a tmux pane names $TMUX_PANE
+        instead, and the app finds the tab that shows its session.
 
           Elabrava ctl list
           Elabrava ctl open directory=/tmp
@@ -33,6 +34,8 @@ public enum ControlCommand {
           Elabrava ctl session name=Main
           Elabrava ctl session layout=avee
           Elabrava ctl session host=death-star.home.1995parham.me
+          Elabrava ctl status state=blocked kind=permission app=claude-code msg="Run the tests?"
+          Elabrava ctl status state=clear
         """
 
     /// The request line for the arguments after `ctl`, or a message.
@@ -62,13 +65,22 @@ public enum ControlCommand {
             }
         }
         let tabless: Set = ["list", "open", "reload", "quick", "session"]
-        if !tabless.contains(method), params["tab"] == nil, let tab = environment["ELABRAVA_TAB"].flatMap(Int.init) {
+        // In a tmux pane `$ELABRAVA_TAB` is the tab that was there when the
+        // pane started, which a restart of the app changes: `status` names
+        // the pane, and the app finds its tab.
+        if method == "status", params["tab"] == nil, params["pane"] == nil,
+            let pane = environment["TMUX_PANE"], !pane.isEmpty
+        {
+            params["pane"] = .string(pane)
+        } else if !tabless.contains(method), params["tab"] == nil, params["pane"] == nil,
+            let tab = environment["ELABRAVA_TAB"].flatMap(Int.init)
+        {
             params["tab"] = .int(tab)
         }
         return .success(JSON.object(["id": 1, "method": .string(method), "params": .object(params)]).line)
     }
 
-    private static let textKeys: Set = ["text", "regex", "command", "directory"]
+    private static let textKeys: Set = ["text", "regex", "command", "directory", "title", "msg", "app", "id", "pane"]
 
     public struct Usage: Error, Equatable {
         public var message: String

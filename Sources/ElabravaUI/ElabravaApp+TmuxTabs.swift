@@ -107,6 +107,17 @@ extension ElabravaApp {
         return .success(shown)
     }
 
+    /// The tab whose tmux client shows the session of `pane` on the
+    /// default server: `status` from an agent's hook in that pane.
+    func tab(ofPane pane: String) -> Int? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let tmux = TmuxTabs.program(environment: environment),
+            let session = TmuxTabs.session(ofPane: pane, tmux: tmux, environment: environment)
+        else { return nil }
+        let clients = TmuxTabs.clients(tmux: tmux, environment: environment)
+        return terminals.tabs.first { $0.view.pid.flatMap { clients[$0]?.session } == session }?.id
+    }
+
     /// What the palette's window lines do while `[tmux] tabs` is on: show
     /// the session's tab (opening one when none shows it), then make the
     /// window its session's current one. Nil while the tabs are off.
@@ -232,6 +243,79 @@ struct TmuxOpener {
             return (TmuxLayouts.command(tmux: tmux, tmuxp: tmuxp, layout: layout), layout.session ?? layout.name)
         case .host(let host):
             return (SSHHosts.command(host: host, session: session), host)
+        }
+    }
+}
+
+/// `[tmux] follow` and `[tmux] notify` (`TmuxWatch`), and the quick
+/// terminal's tmux session.
+extension ElabravaApp {
+    /// The command of the quick terminal's shell: a tmux client of
+    /// `[quick_terminal] tmux_session`; nil for a plain shell, also when
+    /// tmux is not there.
+    static func quickCommand(_ settings: Settings) -> String? {
+        let session = settings.quickTerminal.tmuxSession
+        guard !session.isEmpty, let tmux = TmuxTabs.program(environment: ProcessInfo.processInfo.environment)
+        else { return nil }
+        return TmuxTabs.command(tmux: tmux, session: session)
+    }
+
+    /// A look at tmux every two seconds, while `[tmux] tabs` and one of
+    /// `follow` and `notify` are on.
+    func startTmuxWatch() {
+        tmuxWatchTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lookAtTmux() }
+        }
+    }
+
+    /// tmux answers in a few milliseconds, but off the main thread all the
+    /// same: a server that hangs does not stop the keys.
+    private func lookAtTmux() {
+        guard let options = live?.settings.tmuxTabs, options.enabled, options.follow || options.notify else {
+            // Turned on again later, the first look only learns.
+            tmuxWatch = TmuxWatch.State()
+            return
+        }
+        let environment = ProcessInfo.processInfo.environment
+        guard !tmuxLooking, let tmux = TmuxTabs.program(environment: environment) else { return }
+        tmuxLooking = true
+        Task.detached { [weak self] in
+            let windows = TmuxWatch.read(tmux: tmux, environment: environment)
+            await MainActor.run {
+                self?.tmuxLooking = false
+                // No answer, or no server: nothing is learnt, so a server
+                // that answers again brings back no old session as new.
+                guard !windows.isEmpty else { return }
+                self?.tmuxLooked(windows, tmux: tmux, environment: environment)
+            }
+        }
+    }
+
+    private func tmuxLooked(_ windows: [TmuxWatch.Window], tmux: String, environment: [String: String]) {
+        let changes = tmuxWatch.look(windows)
+        guard let options = live?.settings.tmuxTabs, !changes.sessions.isEmpty || !changes.alerts.isEmpty else { return }
+        if options.follow, let front = terminals.frontWindow {
+            for session in changes.sessions {
+                // Behind the tab in front: the person goes on where they were.
+                guard
+                    let (_, window, view) = terminals.open(command: TmuxTabs.command(tmux: tmux, session: session), beside: front)
+                else { continue }
+                keepImages(of: view, session: session)
+                window.title = session
+            }
+        }
+        guard options.notify, !changes.alerts.isEmpty else { return }
+        let clients = TmuxTabs.clients(tmux: tmux, environment: environment, timeout: 1)
+        for (window, alert) in changes.alerts {
+            let tab = terminals.tabs.first { $0.view.pid.flatMap { clients[$0]?.session } == window.session }
+            let inFront =
+                tab.map {
+                    BellWatch.inFront(
+                        appActive: NSApp.isActive, windowKey: $0.window.isKeyWindow, miniaturized: $0.window.isMiniaturized,
+                        takesKeysWithoutActivating: $0.window.styleMask.contains(.nonactivatingPanel))
+                } ?? false
+            // The tab in front shows the alert in tmux's status line.
+            if !inFront { notifier.show(title: window.title, body: alert.text) }
         }
     }
 }

@@ -23,6 +23,8 @@ public enum TmuxWindows {
         /// The target `select-window -t` takes; `=` matches the name
         /// exactly.
         public var target: String { "=\(session):\(index)" }
+        /// As the palette names it: "Main: 2 nvim".
+        public var title: String { "\(session): \(index) \(name)" }
     }
 
     /// Every session's windows, in tmux's order. Empty when tmux does not
@@ -49,7 +51,7 @@ public enum TmuxWindows {
     public static func items(_ windows: [Window], home: String) -> [PaletteItem] {
         windows.map { window in
             PaletteItem(
-                id: "tmux-window:\(window.index):\(window.session)", title: "\(window.session): \(window.index) \(window.name)",
+                id: "tmux-window:\(window.index):\(window.session)", title: window.title,
                 detail: window.folder.isEmpty ? "tmux window" : Palette.abbreviate(window.folder, home: home),
                 keywords: ["Go to Window", "tmux window"])
         }

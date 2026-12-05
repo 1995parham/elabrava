@@ -63,11 +63,13 @@ import Testing
                     hotkey = "cmd+shift+space"
                     height = 0.6
                     hide_on_blur = false
+                    tmux_session = " quick "
                     """))
         #expect(
             mine.quickTerminal
                 == QuickTerminal.Options(
-                    enabled: true, hotkey: try Hotkey("cmd+shift+space"), height: 0.6, hideOnBlur: false))
+                    enabled: true, hotkey: try Hotkey("cmd+shift+space"), height: 0.6, hideOnBlur: false,
+                    tmuxSession: "quick"))
         #expect(mine.refused.isEmpty)
         let broken = Settings(
             config: ConfigFile(text: "[quick_terminal]\nenabled = 1\nhotkey = \"q\"\nheight = 0\nhide_on_blur = \"no\"\n"))

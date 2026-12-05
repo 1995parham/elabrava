@@ -6,7 +6,7 @@ import ElabravaCore
 /// new window.
 @MainActor
 public final class ElabravaApp: NSObject, NSApplicationDelegate {
-    private let notifier = Notifier()
+    let notifier = Notifier()
     private let folderGuard = FolderGuard()
     private var snapshotSignal: DispatchSourceSignal?
     let terminals = Terminals()
@@ -40,6 +40,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         )?.appending(path: "images", directoryHint: .isDirectory))
     /// A save of `tmuxImages` is on its way.
     var tmuxImagesSaving = false
+    /// `[tmux] follow` and `[tmux] notify`: the server at the last look,
+    /// the timer of the looks, and whether a look is under way.
+    var tmuxWatch = TmuxWatch.State()
+    var tmuxWatchTimer: Timer?
+    var tmuxLooking = false
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -138,6 +143,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         terminals.reload = { [live] in live.reload(again: true) }
         terminals.onPalette = { [weak self] view, text, show in self?.palette.handle(view, text: text, show: show) ?? [:] }
         palette.showTmuxWindow = { [weak self] in self?.tmuxWindowShower() }
+        terminals.tabOfPane = { [weak self] in self?.tab(ofPane: $0) }
         live.onChange = { [weak self, terminals, notifier] settings in
             if settings.desktopNotifications { notifier.prepare() }
             self?.follow(socket: settings.agentSocket, environment: environment)
@@ -150,13 +156,15 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
         live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
         live.start()
-        startQuickTerminal(settings, makeView: { makeView($0, nil, nil) })
+        // `[quick_terminal] tmux_session`: the panel's terminal is a tmux client.
+        startQuickTerminal(settings, makeView: { [live] in makeView($0, Self.quickCommand(live.settings), nil) })
         let session = startSession(environment: environment, terminals: terminals)
         self.session = session
         terminals.onSession = { [weak self] in
             self?.showTmuxSession($0) ?? .failure(Control.Failure(.badRequest, "Elabrava is quitting."))
         }
         let sessions = openTmuxSessions()
+        startTmuxWatch()
         guard let window = sessions ?? (settings.restoreSession ? session.restore() : nil) ?? terminals.open()?.window
         else { return }
         window.makeKeyAndOrderFront(nil)

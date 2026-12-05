@@ -139,6 +139,7 @@ import Testing
         #expect(lines.map(\.item.title) == ["Main: 0 first", "Main: 1 second"])
         lines.last?.run()
         #expect(shown == ["=Main:1"])
+        #expect(controller.entries(for: view).contains { $0.item.id == "palette:tmux-search" })
     }
 
     @Test func typingFiltersAndReturnRunsAndGivesTheKeysBack() {

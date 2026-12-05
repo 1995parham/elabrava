@@ -109,6 +109,7 @@ final class CommandPaletteController {
         entries += tabEntries()
         entries += tmuxEntries(for: view)
         entries += tmuxWindowEntries()
+        entries += tmuxSearchEntries(for: view)
         entries += ownEntries()
         var seen = Set<String>()
         return entries.filter { seen.insert($0.item.id).inserted }
@@ -204,6 +205,41 @@ final class CommandPaletteController {
         let windows = TmuxWindows.read(tmux: tmux.program, environment: tmux.environment, server: tmux.server)
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return zip(TmuxWindows.items(windows, home: home), windows).map { item, window in (item, { show(window) }) }
+    }
+
+    static let tmuxSearchPlaceholder = "Find a line in every tmux pane"
+
+    /// "Search All tmux Panes", while `[tmux] tabs` is on: a palette of the
+    /// lines of every pane (`TmuxPaneSearch`) over `view`.
+    func tmuxSearchEntries(for view: TerminalView) -> [Entry] {
+        guard showTmuxWindow() != nil, tmux() != nil else { return [] }
+        let item = PaletteItem(
+            id: "palette:tmux-search", title: "Search All tmux Panes", detail: "tmux",
+            keywords: ["Find in Sessions", "Grep Panes"])
+        return [(item, { [weak self, weak view] in if let view { self?.searchTmux(over: view) } })]
+    }
+
+    /// Reads the panes off the main thread, then shows their lines over
+    /// `view`; the line picked shows in its pane, found in copy mode.
+    func searchTmux(over view: TerminalView) {
+        guard let tmux = tmux() else { return }
+        Task.detached { [weak self, weak view] in
+            let lines = TmuxPaneSearch.read(tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+            await MainActor.run {
+                guard let show = self?.showTmuxWindow(), let view else { return }
+                view.closePalette()
+                view.showPalette(
+                    items: TmuxPaneSearch.items(lines), recent: [], focus: true, placeholder: Self.tmuxSearchPlaceholder,
+                    rank: TmuxPaneSearch.rank
+                ) { item in
+                    guard let line = TmuxPaneSearch.line(item.id, in: lines) else { return }
+                    show(line.window)
+                    Self.run(
+                        tmux.program, TmuxPaneSearch.arguments(showing: line), environment: tmux.environment,
+                        server: tmux.server)
+                }
+            }
+        }
     }
 
     /// Runs tmux and does not wait for it.
