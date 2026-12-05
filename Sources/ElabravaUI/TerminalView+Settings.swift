@@ -20,6 +20,7 @@ extension TerminalView {
         if new.theme != old.theme { terminal.apply(new.theme) }
         terminal.apply(new.colorScheme)
         terminal.clipboard = new.clipboard
+        if new.tmuxTabs.reconnect != old.tmuxTabs.reconnect { applyReconnect(new.tmuxTabs.reconnect) }
         if new.images != old.images { terminal.apply(new.images) }
         if new.cursorOptions != old.cursorOptions {
             terminal.apply(new.cursorOptions)

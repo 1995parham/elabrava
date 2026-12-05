@@ -205,7 +205,10 @@ public struct Settings: Sendable, Equatable {
                 else: fallback.tmuxTabs.session),
             layout: take("tmux.layout", config.string, else: fallback.tmuxTabs.layout).trimmingCharacters(in: .whitespaces),
             follow: take("tmux.follow", config.bool, else: fallback.tmuxTabs.follow),
-            notify: take("tmux.notify", config.bool, else: fallback.tmuxTabs.notify))
+            notify: take("tmux.notify", config.bool, else: fallback.tmuxTabs.notify),
+            reconnect: take(
+                "tmux.reconnect", { config.string($0).flatMap(ReconnectMode.init(rawValue:)) },
+                else: fallback.tmuxTabs.reconnect))
         let pictures = fallback.images
         images = ImageOptions(
             enabled: take("images.enabled", config.bool, else: pictures.enabled),

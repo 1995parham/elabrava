@@ -82,9 +82,13 @@ extension TerminalView {
 
     /// The tab's title: the program's, after the bell's mark, the progress
     /// and the program status, and the lock while the tab wants secure input.
+    /// An ssh tab's is the host until the program sets one, with the
+    /// connection's mark first while it waits (`TerminalView+Reconnect`).
     func showTitle() {
+        let program = terminal.title.isEmpty ? reconnect.watch?.host ?? "" : terminal.title
         let title = Tabs.title(
-            terminal.title, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current)
+            program, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current,
+            connection: connectionMark)
         onTitle?(SecureInput.title(title, secure: wantsSecureInput))
     }
 }

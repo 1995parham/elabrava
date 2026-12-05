@@ -60,7 +60,8 @@ import Testing
         let tab = Control.Tab(id: 1, title: "zsh", columns: 80, rows: 24, pid: 42).json
         #expect(
             tab.line
-                == #"{"bell":false,"columns":80,"folder":null,"host":null,"id":1,"pid":42,"progress":null,"rows":24,"#
+                == #"{"bell":false,"columns":80,"connection":null,"folder":null,"host":null,"id":1,"pid":42,"#
+                + #""progress":null,"rows":24,"#
                 + #""secure_input":false,"status":null,"title":"zsh"}"#
         )
         let busy = Control.Tab(
@@ -73,6 +74,8 @@ import Testing
         let remote = Control.Tab(id: 4, title: "ssh", columns: 80, rows: 24, pid: 8, folder: "web1:/var/log", host: "web1")
         #expect(remote.json["folder"] == "web1:/var/log")
         #expect(remote.json["host"] == "web1")
+        let lost = Control.Tab(id: 5, title: "web1", columns: 80, rows: 24, pid: nil, connection: "lost")
+        #expect(lost.json["connection"] == "lost")
     }
 
     /// A regex is compiled once, in `parse`; one too long is refused, and

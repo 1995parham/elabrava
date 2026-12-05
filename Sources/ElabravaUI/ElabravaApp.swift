@@ -32,6 +32,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// The host of each ssh tab that ⌘T or `ctl session` opened, by tab id:
     /// tmux on the host cannot say which tab shows it.
     var tmuxHostTabs: [Int: String] = [:]
+    /// The network and the wake, for the ssh tabs that wait to connect
+    /// again; made with the first host's tab.
+    var connectionWatch: ConnectionWatch?
     /// The images of the tmux sessions, kept across a restart.
     lazy var tmuxImages = TmuxImageStore(
         folder: Session.stateFolder(

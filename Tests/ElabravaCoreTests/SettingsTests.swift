@@ -58,6 +58,15 @@ import Testing
         let tmux = Settings(config: ConfigFile(text: "[tmux]\ntabs = true\nsession = \"work\"\nlayout = \" main \"\n")).tmuxTabs
         #expect(tmux == TmuxTabs.Options(enabled: true, session: "work", layout: "main"))
         #expect(Settings.defaults.tmuxTabs.follow && Settings.defaults.tmuxTabs.notify)
+        #expect(Settings.defaults.tmuxTabs.reconnect == .ask)
+        for mode in ReconnectMode.allCases {
+            let config = ConfigFile(text: "[tmux]\nreconnect = \"\(mode.rawValue)\"\n")
+            #expect(Settings(config: config).tmuxTabs.reconnect == mode)
+        }
+        let always = Settings(config: ConfigFile(text: "[tmux]\nreconnect = \"always\"\n"))
+        #expect(always.tmuxTabs.reconnect == .ask)
+        #expect(always.refused == ["tmux.reconnect"])
+        #expect(Settings(config: ConfigFile(text: "[tmux]\nreconnect = true\n")).refused == ["tmux.reconnect"])
         let quiet = Settings(config: ConfigFile(text: "[tmux]\nfollow = false\nnotify = false\n")).tmuxTabs
         #expect(!quiet.follow && !quiet.notify)
         // An empty session keeps the default.

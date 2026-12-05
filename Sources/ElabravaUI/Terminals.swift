@@ -263,7 +263,7 @@ final class Terminals {
             id: tab, title: view.title, columns: view.columns, rows: view.rows, pid: view.pid, folder: folder?.shown,
             host: folder?.host,
             progress: view.status.progress.report, bell: view.status.bell.marked, status: view.status.agent,
-            secureInput: view.wantsSecureInput
+            secureInput: view.wantsSecureInput, connection: view.connection
         ).json
     }
 

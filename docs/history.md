@@ -28,6 +28,7 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 
 - On 2026-12-04 a test copy started from a shell inside tmux attached to the person's own `Main` session: `TMUX_TMPDIR` alone does not move a command off the pane's server. A check from inside tmux now runs tmux with `env -u TMUX`.
 - On 2026-12-05 a real run found that a replay of a tmux tab's images before tmux's `smcup` lands on the primary screen, where nothing shows.
+- On 2026-12-05 an ssh tab that lost its connection began to stay open (`[tmux] reconnect`), since tmux on the host keeps the session. A first try wrote `CSI ? 1049 l` before every attempt; on the primary screen it put the cursor back to the top left, and the next line wrote over the history. It is now written only from the alternate screen.
 
 ## tmux control mode
 

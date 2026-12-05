@@ -181,6 +181,36 @@ public final class Pty: @unchecked Sendable {
         Self.reap(pid)
     }
 
+    /// Gives `then` the program's exit status when it has ended: the code
+    /// it passed to `exit`, or nil when a signal ended it. For after
+    /// `onExit`: the end of file comes when every holder of the terminal
+    /// closed it, and the program may take a moment more to end. Reaps
+    /// the program, so `terminate` sends no signal after.
+    public func exitStatus(_ then: @escaping @MainActor (Int32?) -> Void) {
+        guard !terminated else { return }
+        terminated = true
+        stopSources()
+        let pid = pid
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        let done = Flag()
+        // On the main queue only, as the source's handler.
+        let collect: @Sendable () -> Void = {
+            guard !done.value else { return }
+            var status: Int32 = 0
+            let reaped = waitpid(pid, &status, WNOHANG)
+            guard reaped != 0 else { return }
+            done.value = true
+            source.cancel()
+            // `WIFEXITED` and `WEXITSTATUS`, which are macros.
+            let code: Int32? = reaped == pid && status & 0x7F == 0 ? (status >> 8) & 0xFF : nil
+            MainActor.assumeIsolated { then(code) }
+        }
+        source.setEventHandler(handler: collect)
+        source.resume()
+        // The program may have ended before the source watched it.
+        collect()
+    }
+
     /// Stops both sources, which closes the descriptor, and drops the
     /// input that did not go.
     private func stopSources() {
@@ -208,6 +238,11 @@ public final class Pty: @unchecked Sendable {
         var status: Int32 = 0
         if waitpid(pid, &status, WNOHANG) != 0 { source.cancel() }
     }
+}
+
+/// Whether `exitStatus` gave the status already; the main queue only.
+private final class Flag: @unchecked Sendable {
+    var value = false
 }
 
 /// The read handler's buffer, made once for a `Pty`.

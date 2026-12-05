@@ -211,7 +211,15 @@ extension ElabravaApp {
         if let session = context.session(of: target) { keepImages(of: view, session: session) }
         window.title = title
         window.makeKeyAndOrderFront(nil)
-        if case .host(let host) = target { tmuxHostTabs[id] = host }
+        if case .host(let host) = target {
+            tmuxHostTabs[id] = host
+            view.watchConnection(host: host, mode: context.options.reconnect)
+            if connectionWatch == nil {
+                connectionWatch = ConnectionWatch { [weak self] in
+                    self?.terminals.all.forEach { $0.view.connectionReturned() }
+                }
+            }
+        }
         return (id, true)
     }
 }

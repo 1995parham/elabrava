@@ -425,6 +425,12 @@ public struct ConfigFile: Sendable, Equatable {
         # with tmux's monitor-activity or monitor-silence on, when it has
         # output or goes silent, while its session's tab is not in front.
         notify = true
+        # When ssh loses an ssh tab's connection (exit 255), the tab stays,
+        # and tmux's session waits on the host. "ask": Return connects again,
+        # Escape closes. "auto": Elabrava connects again by itself, at once
+        # when the network comes back or the Mac wakes, else after 2, 5, 10,
+        # 30 and then every 60 seconds, for 30 minutes. "off": the tab closes.
+        reconnect = "ask"
 
         [images]
         # Show the images a program sends with the kitty graphics protocol,

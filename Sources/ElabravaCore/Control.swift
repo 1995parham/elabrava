@@ -428,12 +428,15 @@ public enum Control {
         /// The tab wants secure keyboard entry: the person turned it on, or
         /// its program asks for a password (`SecureInput.wanted`).
         public var secureInput = false
+        /// An ssh tab's connection (`Reconnect.connection`): connected,
+        /// lost or reconnecting; nil for every other tab.
+        public var connection: String?
 
         public init(
             id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil,
             host: String? = nil, progress: ProgressReport? = nil, bell: Bool = false,
             status: AgentStatusWatch = AgentStatusWatch(),
-            secureInput: Bool = false
+            secureInput: Bool = false, connection: String? = nil
         ) {
             self.id = id
             self.title = title
@@ -446,6 +449,7 @@ public enum Control {
             self.bell = bell
             self.status = status
             self.secureInput = secureInput
+            self.connection = connection
         }
 
         public var json: JSON {
@@ -454,7 +458,7 @@ public enum Control {
                 "pid": pid.map { .int(Int($0)) } ?? .null, "folder": folder.map(JSON.string) ?? .null,
                 "host": host.map(JSON.string) ?? .null,
                 "progress": progress?.json ?? .null, "bell": .bool(bell), "status": status.json,
-                "secure_input": .bool(secureInput),
+                "secure_input": .bool(secureInput), "connection": connection.map(JSON.string) ?? .null,
             ]
         }
     }

@@ -143,10 +143,10 @@ final class SessionKeeper {
     }
 
     /// The title a tab is kept with: none while its shell is on a server,
-    /// since it opens again as a local shell, and the title can name what
-    /// runs there.
+    /// or for an ssh tab of a host, since it opens again as a local shell,
+    /// and the title can name what runs there (or the connection's mark).
     static func title(of window: NSWindow, view: TerminalView?) -> String {
-        view?.shellFolder?.host == nil ? SecureInput.withoutLock(window.title) : ""
+        view?.shellFolder?.host == nil && view?.connection == nil ? SecureInput.withoutLock(window.title) : ""
     }
 
     /// ⇧⌘T: the tab closed last, with a new shell in its folder, in its
