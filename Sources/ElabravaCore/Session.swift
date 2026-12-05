@@ -98,13 +98,43 @@ public struct Session: Codable, Sendable, Equatable {
     /// Writes the session to `url` in one step (a reader never sees half a
     /// file), and makes its folder first. Window titles can hold what a
     /// command line held, so only the user may read them: a folder this
-    /// makes is 0700, as the control socket's, and the file is 0600.
+    /// makes is 0700, as the control socket's, and the file is 0600 from
+    /// its start: a new file in the same folder, made with `O_EXCL` and
+    /// that mode, written, synced, then renamed over the old one.
     public func save(to url: URL) throws {
+        let folder = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
-        try encoded().write(to: url, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let data = try encoded()
+        let temporary = folder.appending(path: ".\(url.lastPathComponent).\(UUID().uuidString)").path
+        func failure(_ call: String) -> Error {
+            let code = errno
+            return NSError(
+                domain: NSPOSIXErrorDomain, code: Int(code),
+                userInfo: [NSLocalizedDescriptionKey: "\(call) \(temporary): \(String(cString: strerror(code)))"])
+        }
+        let fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw failure("open") }
+        var written = 0
+        do {
+            defer { close(fd) }
+            guard fchmod(fd, 0o600) == 0 else { throw failure("fchmod") }
+            while written < data.count {
+                let count = data.withUnsafeBytes { write(fd, $0.baseAddress! + written, $0.count - written) }
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { throw failure("write") }
+                written += count
+            }
+            guard fsync(fd) == 0 else { throw failure("fsync") }
+        } catch {
+            unlink(temporary)
+            throw error
+        }
+        guard rename(temporary, url.path) == 0 else {
+            let error = failure("rename")
+            unlink(temporary)
+            throw error
+        }
     }
 
     // MARK: The place

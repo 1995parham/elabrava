@@ -66,6 +66,14 @@ import Testing
         try session.save(to: url)
         let again = try manager.attributesOfItem(atPath: url.path)
         #expect((again[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        // A file another program left open to all is replaced by a new one
+        // of the user, and no temporary file stays.
+        try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        try session.save(to: url)
+        let replaced = try manager.attributesOfItem(atPath: url.path)
+        #expect((replaced[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+        #expect(Session.load(from: url) == session)
+        #expect(try manager.contentsOfDirectory(atPath: url.deletingLastPathComponent().path) == ["session.json"])
     }
 
     @Test func onlyTheCommandLineMakesATestCopy() {
