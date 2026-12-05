@@ -155,6 +155,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             }
             self?.secureKeyboard?.apply(settings.security)
             self?.tmux?.apply(settings)
+            self?.quick?.apply(settings)
         }
         live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
         live.start()
@@ -228,7 +229,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     private func startQuickTerminal(_ settings: Settings, makeView: @escaping (Int) -> TerminalView) {
         let quick = QuickTerminalController(
             options: settings.quickTerminal, terminals: terminals, background: NSColor(settings.background),
-            appearance: NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua), makeView: makeView)
+            appearance: QuickTerminalController.appearance(settings), makeView: makeView)
         quick.start()
         terminals.onQuick = { [weak quick] in quick?.handle($0) ?? .failure(Control.Failure(.badRequest, "No quick terminal.")) }
         self.quick = quick

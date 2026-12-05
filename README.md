@@ -75,7 +75,7 @@ Run `tmux -CC` (for example `tmux -CC new -A -s Main`, also over ssh) in a tab, 
 
 A global hotkey slides a terminal down from the top of the screen that has the pointer, above every other window and on the Space you are on; the same hotkey slides it up again. Its shell keeps running while it is hidden, so the next press brings back the same session. It hides by itself when you click another window (`hide_on_blur`), and ⌘W in it ends its shell. With Reduce Motion on in System Settings › Accessibility › Display, it shows and hides without the slide.
 
-It is off by default, because the hotkey is taken from every app while Elabrava runs. To turn it on, set this in the config file and start Elabrava again:
+It is off by default, because the hotkey is taken from every app while Elabrava runs. To turn it on, set this in the config file. Elabrava takes a change at once, as for the other settings: a new hotkey, `enabled` and the colours apply when you save, and `height` and `hide_on_blur` at the next show.
 
 ```toml
 [quick_terminal]
