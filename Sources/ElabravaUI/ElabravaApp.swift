@@ -130,8 +130,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             window.center()
             if tab == 1 { window.setFrameAutosaveName("Elabrava") }
             view.onTitle = { [weak window] in window?.title = Tabs.title($0) }
-            view.onCommandFinished = { [weak window, notifier] finished in
-                Self.commandFinished(finished, in: window, settings: settings, notifier: notifier)
+            // The settings at the command's end: a change of the file reaches old tabs too.
+            view.onCommandFinished = { [weak window, live, notifier] finished in
+                Self.commandFinished(finished, in: window, settings: live.settings, notifier: notifier)
             }
             // The last tab of the last window to close quits the app.
             view.onExit = { [weak window] in window?.close() }
