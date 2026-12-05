@@ -32,6 +32,14 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// The host of each ssh tab that ⌘T or `ctl session` opened, by tab id:
     /// tmux on the host cannot say which tab shows it.
     var tmuxHostTabs: [Int: String] = [:]
+    /// The images of the tmux sessions, kept across a restart.
+    lazy var tmuxImages = TmuxImageStore(
+        folder: Session.stateFolder(
+            environment: ProcessInfo.processInfo.environment,
+            ignoresPersistence: Session.ignoresPersistence(arguments: ProcessInfo.processInfo.arguments)
+        )?.appending(path: "images", directoryHint: .isDirectory))
+    /// A save of `tmuxImages` is on its way.
+    var tmuxImagesSaving = false
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -65,7 +73,14 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         if settings.desktopNotifications { notifier.prepare() }
         if settings.agentSocket { listen(environment: environment) }
         let secure = startSecureKeyboard(settings)
-        let makeView = { [weak self, notifier, folderGuard, live] (tab: Int, command: String?, directory: String?) in
+        // A password prompt in a pane of the default tmux server, for a tab
+        // whose program in front is one of its clients.
+        let paneModes = TmuxPaneModes {
+            TmuxTabs.program(environment: environment).map {
+                TmuxTabs.clients(tmux: $0, environment: environment, timeout: 1)
+            } ?? [:]
+        }
+        let makeView = { [weak self, notifier, folderGuard, live, paneModes] (tab: Int, command: String?, directory: String?) in
             // The settings now: a change of the file reaches new tabs too.
             let settings = live.settings
             var environment = TmuxTabs.outside(environment)
@@ -89,6 +104,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             view.secureManual = { [weak secure] in secure?.manual ?? false }
             view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }
             view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
+            view.tmuxPaneModes = { [paneModes] in paneModes.localModes(ofClient: $0) }
             view.tmux.start = { [weak self] gateway in self?.tmux?.start(gateway) }
             return view
         }
@@ -121,6 +137,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         Self.watchBlocked(in: terminals)
         terminals.reload = { [live] in live.reload(again: true) }
         terminals.onPalette = { [weak self] view, text, show in self?.palette.handle(view, text: text, show: show) ?? [:] }
+        palette.showTmuxWindow = { [weak self] in self?.tmuxWindowShower() }
         live.onChange = { [weak self, terminals, notifier] settings in
             if settings.desktopNotifications { notifier.prepare() }
             self?.follow(socket: settings.agentSocket, environment: environment)
@@ -190,6 +207,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         session?.save(restore: live?.settings.restoreSession ?? true)
+        tmuxImages.save()
         control?.stop()
         quick?.stop()
         secureKeyboard?.stop()

@@ -100,6 +100,47 @@ import Testing
         #expect(controller.entries(for: view).map(\.item.title).contains("Find Next"))
     }
 
+    @Test(
+        .enabled(
+            if: ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"].contains {
+                FileManager.default.isExecutableFile(atPath: $0)
+            })
+    ) func everyTmuxWindowIsALineWhileTheTmuxTabsAreOn() throws {
+        let tmux = try #require(
+            ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"].first {
+                FileManager.default.isExecutableFile(atPath: $0)
+            })
+        let server = "elabrava-test-\(getpid())-palette-windows"
+        let environment = TmuxTabs.outside(ProcessInfo.processInfo.environment)
+        func run(_ arguments: String...) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: tmux)
+            process.arguments = ["-L", server, "-f", "/dev/null"] + arguments
+            process.environment = environment
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try? process.run()
+            process.waitUntilExit()
+        }
+        run("new-session", "-d", "-s", "Main", "-n", "first", "exec cat")
+        defer {
+            run("kill-server")
+            let folder = environment["TMUX_TMPDIR"].flatMap { $0.isEmpty ? nil : $0 } ?? "/tmp"
+            try? FileManager.default.removeItem(atPath: "\(folder)/tmux-\(getuid())/\(server)")
+        }
+        run("new-window", "-t", "Main", "-n", "second", "exec cat")
+        controller.tmux = { (tmux, environment, server) }
+        let (_, view) = open(title: "zsh")
+        // With the tabs off there is no window line.
+        #expect(!controller.entries(for: view).contains { $0.item.id.hasPrefix("tmux-window:") })
+        var shown: [String] = []
+        controller.showTmuxWindow = { { shown.append($0.target) } }
+        let lines = controller.entries(for: view).filter { $0.item.id.hasPrefix("tmux-window:") }
+        #expect(lines.map(\.item.title) == ["Main: 0 first", "Main: 1 second"])
+        lines.last?.run()
+        #expect(shown == ["=Main:1"])
+    }
+
     @Test func typingFiltersAndReturnRunsAndGivesTheKeysBack() {
         let (window, view) = open()
         controller.toggle(in: view)

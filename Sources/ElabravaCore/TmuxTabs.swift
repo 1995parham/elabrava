@@ -46,15 +46,18 @@ public enum TmuxTabs {
         lines(tmux: tmux, ["list-sessions", "-F", "#{session_name}"], environment: environment, server: server, timeout: timeout)
     }
 
-    /// A client of the server: its name (its tty, as `-c` takes it) and
-    /// the session it shows.
+    /// A client of the server: its name (its tty, as `-c` takes it), the
+    /// session it shows and the tty of the pane it shows (`TmuxPaneModes`).
     public struct Client: Sendable, Equatable {
         public var name: String
         public var session: String
+        /// Empty when tmux gives none.
+        public var paneTTY: String
 
-        public init(name: String, session: String) {
+        public init(name: String, session: String, paneTTY: String = "") {
             self.name = name
             self.session = session
+            self.paneTTY = paneTTY
         }
     }
 
@@ -65,18 +68,19 @@ public enum TmuxTabs {
     ) -> [Int32: Client] {
         clients(
             lines(
-                tmux: tmux, ["list-clients", "-F", "#{client_pid} #{client_name} #{session_name}"],
+                tmux: tmux, ["list-clients", "-F", "#{client_pid} #{client_name} #{pane_tty} #{session_name}"],
                 environment: environment, server: server, timeout: timeout))
     }
 
     /// The lines of `list-clients -F '#{client_pid} #{client_name}
-    /// #{session_name}'`; a session's name may hold spaces.
+    /// #{pane_tty} #{session_name}'`; a session's name may hold spaces, so
+    /// it is last.
     static func clients(_ lines: [String]) -> [Int32: Client] {
         var clients: [Int32: Client] = [:]
         for line in lines {
-            let parts = line.split(separator: " ", maxSplits: 2).map(String.init)
-            guard parts.count == 3, let pid = Int32(parts[0]) else { continue }
-            clients[pid] = Client(name: parts[1], session: parts[2])
+            let parts = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 4, let pid = Int32(parts[0]), !parts[1].isEmpty, !parts[3].isEmpty else { continue }
+            clients[pid] = Client(name: parts[1], session: parts[3], paneTTY: parts[2])
         }
         return clients
     }

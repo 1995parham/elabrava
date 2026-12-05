@@ -38,9 +38,12 @@ extension ElabravaApp {
             tabs = [start.tab]
             problem = start.problem
         }
+        // The images of sessions that ended have nothing to come back to.
+        tmuxImages.keep(only: Set(running))
         var opened: [NSWindow] = []
         for tab in tabs {
-            guard let (_, window, _) = terminals.open(command: tab.command, beside: opened.last) else { continue }
+            guard let (_, window, view) = terminals.open(command: tab.command, beside: opened.last) else { continue }
+            keepImages(of: view, session: tab.title)
             window.title = tab.title
             if opened.isEmpty, let frame = session?.lastFrame() { window.setFrame(frame, display: false) }
             opened.append(window)
@@ -104,6 +107,40 @@ extension ElabravaApp {
         return .success(shown)
     }
 
+    /// What the palette's window lines do while `[tmux] tabs` is on: show
+    /// the session's tab (opening one when none shows it), then make the
+    /// window its session's current one. Nil while the tabs are off.
+    func tmuxWindowShower() -> ((TmuxWindows.Window) -> Void)? {
+        guard live?.settings.tmuxTabs.enabled == true,
+            let tmux = TmuxTabs.program(environment: ProcessInfo.processInfo.environment)
+        else { return nil }
+        return { [weak self] window in
+            guard case .success = self?.showTmuxSession(.name(window.session)) else { return }
+            CommandPaletteController.run(
+                tmux, ["select-window", "-t", window.target], environment: ProcessInfo.processInfo.environment,
+                server: nil)
+        }
+    }
+
+    /// A new tab of `session` gets the session's images back before tmux
+    /// draws, and its own images are kept from then on, saved two seconds
+    /// after a change and when the app quits. A tab of a host is not kept:
+    /// its session is on the host.
+    private func keepImages(of view: TerminalView, session: String) {
+        let replay = tmuxImages.replay(session: session)
+        if !replay.isEmpty { view.replayImages(replay) }
+        view.onOutputData = { [weak self] data in
+            guard let self, tmuxImages.record(data, session: session), !tmuxImagesSaving else { return }
+            tmuxImagesSaving = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.tmuxImagesSaving = false
+                    self?.tmuxImages.save()
+                }
+            }
+        }
+    }
+
     /// Shows the tab of `target`: the tab whose tmux client shows its
     /// session, or the ssh tab of its host; else opens a new tab beside
     /// `front`. Nil for the shell and for a layout that is gone.
@@ -126,8 +163,9 @@ extension ElabravaApp {
             return (open, false)
         }
         guard let (command, title) = context.opener.tab(for: target),
-            let (id, window, _) = terminals.open(command: command, beside: front)
+            let (id, window, view) = terminals.open(command: command, beside: front)
         else { return nil }
+        if let session = context.session(of: target) { keepImages(of: view, session: session) }
         window.title = title
         window.makeKeyAndOrderFront(nil)
         if case .host(let host) = target { tmuxHostTabs[id] = host }

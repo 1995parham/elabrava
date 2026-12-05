@@ -192,10 +192,14 @@ import Testing
 
     @Test func eachClientShowsASession() {
         #expect(
-            TmuxTabs.clients(["4242 /dev/ttys001 Main", "77 /dev/ttys002 Hatchup IO", "x /dev/ttys3 Main", "9 /dev/ttys4"])
+            TmuxTabs.clients([
+                "4242 /dev/ttys001 /dev/ttys005 Main", "77 /dev/ttys002 /dev/ttys006 Hatchup  IO",
+                "78 /dev/ttys007  Main", "x /dev/ttys3 /dev/ttys4 Main", "9 /dev/ttys4 /dev/ttys5", "10 /dev/ttys4 /dev/ttys5 ",
+            ])
                 == [
-                    4242: TmuxTabs.Client(name: "/dev/ttys001", session: "Main"),
-                    77: TmuxTabs.Client(name: "/dev/ttys002", session: "Hatchup IO"),
+                    4242: TmuxTabs.Client(name: "/dev/ttys001", session: "Main", paneTTY: "/dev/ttys005"),
+                    77: TmuxTabs.Client(name: "/dev/ttys002", session: "Hatchup  IO", paneTTY: "/dev/ttys006"),
+                    78: TmuxTabs.Client(name: "/dev/ttys007", session: "Main"),
                 ])
     }
 

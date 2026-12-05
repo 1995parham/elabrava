@@ -44,6 +44,9 @@ final class CommandPaletteController {
         let environment = ProcessInfo.processInfo.environment
         return TmuxTabs.program(environment: environment).map { ($0, environment, nil) }
     }
+    /// Shows a tmux window: its session's tab, then the window. Nil while
+    /// `[tmux] tabs` is off, and then the palette lists no windows.
+    var showTmuxWindow: () -> ((TmuxWindows.Window) -> Void)? = { nil }
     private(set) var history = PaletteHistory()
 
     init(terminals: Terminals, configURL: URL) {
@@ -105,6 +108,7 @@ final class CommandPaletteController {
         if let menu = menu() { entries += menuEntries(menu, title: "", from: view) }
         entries += tabEntries()
         entries += tmuxEntries(for: view)
+        entries += tmuxWindowEntries()
         entries += ownEntries()
         var seen = Set<String>()
         return entries.filter { seen.insert($0.item.id).inserted }
@@ -191,6 +195,15 @@ final class CommandPaletteController {
             let arguments = TmuxBindings.arguments(client: client.name, prefix: prefix, key: key)
             return (item, { Self.run(tmux.program, arguments, environment: tmux.environment, server: tmux.server) })
         }
+    }
+
+    /// "Main: 2 nvim" for every window of every session of the default
+    /// server, while `[tmux] tabs` is on.
+    func tmuxWindowEntries() -> [Entry] {
+        guard let show = showTmuxWindow(), let tmux = tmux() else { return [] }
+        let windows = TmuxWindows.read(tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return zip(TmuxWindows.items(windows, home: home), windows).map { item, window in (item, { show(window) }) }
     }
 
     /// Runs tmux and does not wait for it.

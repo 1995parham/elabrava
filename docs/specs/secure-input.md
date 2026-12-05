@@ -6,7 +6,7 @@ Both apps protect a password that a program in a tab asks for. The program sets 
 
 ## The data
 
-A password prompt is a terminal whose local modes (`c_lflag` of the termios) have `ECHO` off and `ICANON` on: the program reads a line and does not show it. sudo, ssh, gopass and `read -s` in zsh and bash set it so. A shell's line editor, vim, less and other full-screen programs turn `ICANON` off too, so they are not a prompt. Each app reads the modes with `tcgetattr` on the master side of the pty, which shares the termios with the program's side.
+A password prompt is a terminal whose local modes (`c_lflag` of the termios) have `ECHO` off and `ICANON` on: the program reads a line and does not show it. sudo, ssh, gopass and `read -s` in zsh and bash set it so. A shell's line editor, vim, less and other full-screen programs turn `ICANON` off too, so they are not a prompt. Each app reads the modes with `tcgetattr` on the master side of the pty, which shares the termios with the program's side. In a tab whose program in front is a tmux client, the pty is tmux's and always raw; the modes are then those of the pane the client shows, read on the pane's own tty (`tmux-tabs.md`, item 10).
 
 ## The settings
 

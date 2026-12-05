@@ -74,6 +74,16 @@ public final class TerminalView: NSView {
     var pointerShapes = PointerShapeState()
     /// The program reads a password: no echo, canonical mode (`TerminalView+SecureInput`).
     var passwordPrompt = false
+    /// The modes of the pane that a tmux client with this pid shows
+    /// (`TmuxPaneModes`): in a tab whose program in front is tmux, a
+    /// password prompt is on the pane's tty, not on this pty.
+    var tmuxPaneModes: ((pid_t) -> tcflag_t?)?
+    /// Sees the program's output before the screen takes it: the images
+    /// of a tmux tab are kept (`TmuxImageStore`).
+    var onOutputData: ((Data) -> Void)?
+    /// Images for the alternate screen, held until the program enters it
+    /// (`replayImages`).
+    var heldImages: Data?
     /// Whether the person turned secure keyboard entry on; the app delegate sets it.
     var secureManual: () -> Bool = { false }
     /// Whether this tab has the keys, or had them last while the app is
@@ -147,7 +157,12 @@ public final class TerminalView: NSView {
     /// control mode takes its part of it first (`takeTmux`).
     func output(_ data: Data) {
         guard let data = takeTmux(data) else { return }
+        onOutputData?(data)
         terminal.write(data)
+        if let images = heldImages, terminal.isAlternateScreen {
+            heldImages = nil
+            writeQuietly(images)
+        }
         if !holdsDrawing {
             redraw(terminal.changedRows())
             updateBlink()
@@ -161,6 +176,23 @@ public final class TerminalView: NSView {
         if settings.askAgain, denials.feed(data, at: ProcessInfo.processInfo.systemUptime) { onDenial?() }
         if checkPasswordPrompt() { onPasswordPrompt?() }
         checkForeground()
+    }
+
+    /// Gives the screen kitty graphics commands that the program sent to
+    /// an earlier terminal (`TmuxImageStore`). The terminal keeps images
+    /// per screen and tmux draws on the alternate screen, so they wait for
+    /// the output that enters it and go in before it is drawn: the images
+    /// are there when tmux draws their placeholder cells.
+    func replayImages(_ commands: Data) {
+        heldImages = commands
+    }
+
+    /// Writes to the screen with no answer to the program.
+    private func writeQuietly(_ commands: Data) {
+        let reply = terminal.onReply
+        terminal.onReply = nil
+        terminal.write(commands)
+        terminal.onReply = reply
     }
 
     public override func setFrameSize(_ newSize: NSSize) {
