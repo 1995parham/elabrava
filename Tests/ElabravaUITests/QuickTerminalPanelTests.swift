@@ -54,6 +54,33 @@ import Testing
         #expect(!controller.shown)
     }
 
+    @Test func aChangeOfTheConfigReachesTheQuickTerminal() throws {
+        let controller = QuickTerminalController(
+            options: Settings.standard.quickTerminal, terminals: Terminals(), background: .black, appearance: nil,
+            makeView: { _ in TerminalView(settings: .standard, environment: [:]) })
+        // Still off, with another hotkey and height: nothing registers.
+        let settings = Settings(
+            config: ConfigFile(text: "[quick_terminal]\nhotkey = \"cmd+shift+t\"\nheight = 0.6\nhide_on_blur = false\n"))
+        controller.apply(settings)
+        #expect(controller.options == settings.quickTerminal)
+        #expect(controller.options.height == 0.6)
+        #expect(!controller.options.hideOnBlur)
+        let status = try controller.handle(.status).get()
+        let hotkey = settings.quickTerminal.hotkey
+        #expect(hotkey != Settings.standard.quickTerminal.hotkey)
+        #expect(
+            status == [
+                "enabled": false, "hotkey": .string(hotkey.description), "registered": false, "visible": false, "tab": nil,
+            ])
+        #expect(controller.panel == nil)
+    }
+
+    @Test func thePanelLooksLikeTheThemeThatShows() {
+        #expect(QuickTerminalController.appearance(.standard)?.name == .darkAqua)
+        let light = Settings(config: ConfigFile(text: "[theme]\nmode = \"light\"\n"))
+        #expect(QuickTerminalController.appearance(light.appearance(systemIsDark: false))?.name == .aqua)
+    }
+
     @Test func theHotkeyGetsCarbonsModifiers() {
         #expect(GlobalHotkey.carbonModifiers(.control) == UInt32(controlKey))
         #expect(GlobalHotkey.carbonModifiers([.command, .shift]) == UInt32(cmdKey | shiftKey))

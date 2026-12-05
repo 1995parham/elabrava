@@ -45,11 +45,11 @@ final class QuickTerminalPanel: NSPanel {
 /// is a tab of `Terminals`, so the control socket reaches it as any other.
 @MainActor
 final class QuickTerminalController {
-    let options: QuickTerminal.Options
+    private(set) var options: QuickTerminal.Options
     private let terminals: Terminals
     private let makeView: (Int) -> TerminalView
-    private let background: NSColor
-    private let appearance: NSAppearance?
+    private var background: NSColor
+    private var appearance: NSAppearance?
     private var hotkey: GlobalHotkey?
     private(set) var panel: QuickTerminalPanel?
     private var tab: Int?
@@ -82,6 +82,29 @@ final class QuickTerminalController {
     func stop() {
         hotkey?.unregister()
         hotkey = nil
+    }
+
+    /// A change of the config file or of the system's appearance. The
+    /// panel takes the new look at once (its terminal is a tab of
+    /// `Terminals`, which the app delegate applies to); the height and
+    /// `hide_on_blur` apply at the next show; a new hotkey, or the quick
+    /// terminal turned on or off, registers the hotkey again or gives it
+    /// back, and an off quick terminal hides its panel.
+    func apply(_ settings: Settings) {
+        let old = options
+        options = settings.quickTerminal
+        background = NSColor(settings.background)
+        appearance = Self.appearance(settings)
+        panel?.backgroundColor = background
+        panel?.appearance = appearance
+        guard options.enabled != old.enabled || options.hotkey != old.hotkey else { return }
+        stop()
+        if options.enabled { start() } else { hide() }
+    }
+
+    /// The panel's look for the theme that shows, as a terminal window's.
+    static func appearance(_ settings: Settings) -> NSAppearance? {
+        NSAppearance(named: settings.background.isDark ? .darkAqua : .aqua)
     }
 
     var status: QuickTerminal.Status {

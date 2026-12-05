@@ -78,7 +78,7 @@ final class TmuxWindowView: NSView {
     var ordered: [TerminalView] { (layout?.panes ?? []).compactMap { panes[$0.pane] } }
 
     /// The window's content goes under its transparent title bar.
-    private var titlebarHeight: CGFloat { window.map { $0.frame.height - $0.contentLayoutRect.height } ?? 0 }
+    private var titlebarHeight: CGFloat { window?.titlebarHeight ?? 0 }
 
     /// The top left of the grid: the padding, below the title bar.
     private var origin: CGPoint {
@@ -104,10 +104,9 @@ final class TmuxWindowView: NSView {
 
     /// The columns and rows inside the padding and below the title bar.
     var grid: (columns: Int, rows: Int) {
-        let padding = CGFloat(settings.padding)
-        let columns = Int((bounds.width - 2 * padding) / cell.width)
-        let rows = Int((bounds.height - 2 * padding - titlebarHeight) / cell.height)
-        return (max(columns, 2), max(rows, 1))
+        GridGeometry(cellWidth: Double(cell.width), cellHeight: Double(cell.height)).grid(
+            width: Double(bounds.width), height: Double(bounds.height), padding: Double(settings.padding),
+            titlebar: Double(titlebarHeight))
     }
 
     override func setFrameSize(_ newSize: NSSize) {

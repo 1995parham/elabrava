@@ -94,13 +94,17 @@ extension TerminalView {
         if !options.enabled, status.agent.clear() { agentStatusChanged() }
     }
 
+    /// Done and error records wait for the window to become key.
+    func waitForAgentShown() {
+        guard status.agent.waitsToBeShown, status.agentShownObserver == nil, let window else { return }
+        status.agentShownObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.agentStatusShown() } }
+    }
+
     private func agentStatusChanged() {
         showTitle()
-        if status.agent.waitsToBeShown, status.agentShownObserver == nil, let window {
-            status.agentShownObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
-            ) { [weak self] _ in MainActor.assumeIsolated { self?.agentStatusShown() } }
-        }
+        waitForAgentShown()
         status.onChange?()
         // For `ctl wait status=`: showing the tab or a reload changes the
         // status with no output.

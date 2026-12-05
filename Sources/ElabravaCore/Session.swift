@@ -203,3 +203,11 @@ public struct ClosedTabs<Place> {
     /// The tab closed last, taken off the stack.
     public mutating func pop() -> Entry? { entries.popLast() }
 }
+
+extension FileManager {
+    /// Whether `path` is a folder now (a link to one counts).
+    public func isFolder(atPath path: String) -> Bool {
+        var isFolder: ObjCBool = false
+        return fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
+    }
+}

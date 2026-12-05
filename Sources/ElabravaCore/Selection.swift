@@ -77,4 +77,13 @@ public struct GridGeometry: Sendable, Equatable {
     public func location(x: Double, y: Double) -> GridLocation {
         GridLocation(x: x / cellWidth, y: y / cellHeight)
     }
+
+    /// The columns and rows that fit in a view of `width` by `height`
+    /// points, inside `padding` on each side and below a title bar
+    /// `titlebar` points high: at least two columns and one row.
+    public func grid(width: Double, height: Double, padding: Double, titlebar: Double) -> (columns: Int, rows: Int) {
+        let columns = Int((width - 2 * padding) / cellWidth)
+        let rows = Int((height - 2 * padding - titlebar) / cellHeight)
+        return (max(columns, 2), max(rows, 1))
+    }
 }

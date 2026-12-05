@@ -149,7 +149,7 @@ extension TerminalView: NSMenuItemValidation {
         }
     }
 
-    private func stopAutoscroll() {
+    func stopAutoscroll() {
         pointer.autoscroll?.invalidate()
         pointer.autoscroll = nil
     }

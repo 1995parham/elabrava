@@ -84,6 +84,18 @@ import Testing
         #expect(!finished.notifies(after: 0, inFront: false))
     }
 
+    @Test func theQuickTerminalWithTheKeysGetsNoNoticeOfItsCommand() {
+        let finished = CommandWatch.Finished(command: "sleep 12", exitCode: 0, seconds: 12)
+        // The panel has the keys while another app stays active: in front.
+        let panel = BellWatch.inFront(
+            appActive: false, windowKey: true, miniaturized: false, takesKeysWithoutActivating: true)
+        #expect(!finished.notifies(after: 10, inFront: panel))
+        // A window of the inactive app is behind.
+        let window = BellWatch.inFront(
+            appActive: false, windowKey: true, miniaturized: false, takesKeysWithoutActivating: false)
+        #expect(finished.notifies(after: 10, inFront: window))
+    }
+
     @Test func theSettingsHaveTheirSection() {
         #expect(Settings.defaults.shellIntegration)
         #expect(Settings.defaults.notifyAfter == 10)

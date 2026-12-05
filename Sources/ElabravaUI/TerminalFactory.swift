@@ -1,0 +1,77 @@
+import AppKit
+import ElabravaCore
+
+/// Makes a tab's terminal view with the app's callbacks, and the window
+/// it is a tab of. The app delegate makes one at launch; `Terminals`
+/// (⌘T, ⌘N, the session, the control socket's `open`), tmux's panes and
+/// the quick terminal use it.
+@MainActor
+struct TerminalFactory {
+    weak var app: ElabravaApp?
+    let live: LiveConfig
+    /// The app's environment, which each tab's environment starts from.
+    let environment: [String: String]
+    let notifier: Notifier
+    let folderGuard: FolderGuard
+    let secure: SecureKeyboard
+    /// The password prompt of a tmux pane, for a tab whose program in front
+    /// is a tmux client.
+    let paneModes: TmuxPaneModes
+
+    /// The terminal of tab `tab`: `command` (nil: the shell) in `directory`.
+    func view(tab: Int, command: String?, directory: String?) -> TerminalView {
+        // The settings now: a change of the file reaches new tabs too.
+        let settings = live.settings
+        var environment = TmuxTabs.outside(environment)
+        if let control = app?.control {
+            environment["ELABRAVA_SOCKET"] = control.path
+            environment["ELABRAVA_TAB"] = String(tab)
+        }
+        if settings.shellIntegration {
+            environment = ShellIntegration.environment(
+                environment, shell: settings.shell, folder: ElabravaApp.shellIntegration, sshTerminfo: settings.sshTerminfo)
+        }
+        let view = TerminalView(settings: settings, environment: environment, command: command, directory: directory)
+        view.onNotification = { [notifier, live] title, body in
+            if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
+        }
+        view.onDenial = { [weak view, folderGuard] in folderGuard.check(from: view?.window) }
+        view.status.onChange = { [weak app] in
+            app?.dock.refresh()
+            if let app { ElabravaApp.showBlocked(in: app.terminals) }
+        }
+        view.secureManual = { [weak secure] in secure?.manual ?? false }
+        view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }
+        view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
+        view.tmuxPaneModes = { [paneModes] in paneModes.localModes(ofClient: $0) }
+        view.tmux.start = { [weak app] gateway in app?.tmux?.start(gateway) }
+        return view
+    }
+
+    /// A window with the terminal of tab `tab`, as a native tab.
+    func window(tab: Int, command: String?, directory: String?) -> (NSWindow, TerminalView) {
+        let settings = live.settings
+        let view = view(tab: tab, command: command, directory: directory)
+        let window = TerminalWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 560),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
+        window.tabbingIdentifier = TerminalWindow.tabbing
+        window.tabbingMode = .automatic
+        window.titlebarAppearsTransparent = true
+        window.title = "Elabrava"
+        window.apply(settings)
+        window.setTerminal(view, settings: settings)
+        window.center()
+        if tab == 1 { window.setFrameAutosaveName("Elabrava") }
+        view.onTitle = { [weak window] in window?.title = Tabs.title($0) }
+        // The settings at the command's end: a change of the file reaches old tabs too.
+        view.onCommandFinished = { [weak window, live, notifier] finished in
+            ElabravaApp.commandFinished(finished, in: window, settings: live.settings, notifier: notifier)
+        }
+        // The last tab of the last window to close quits the app.
+        view.onExit = { [weak window] in window?.close() }
+        window.makeFirstResponder(view)
+        return (window, view)
+    }
+}

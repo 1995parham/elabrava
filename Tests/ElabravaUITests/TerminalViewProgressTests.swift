@@ -90,4 +90,19 @@ import Testing
             #expect(flash.hitTest(NSPoint(x: 5, y: 5)) == nil)
         }
     }
+
+    @Test func aClosedTabStopsItsWaitsAndTheAutoscroll() {
+        let (view, _) = view()
+        let center = NotificationCenter.default
+        let name = Notification.Name("ElabravaTestNotification")
+        view.status.shownObserver = center.addObserver(forName: name, object: nil, queue: nil) { _ in }
+        view.status.agentShownObserver = center.addObserver(forName: name, object: nil, queue: nil) { _ in }
+        let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in }
+        view.pointer.autoscroll = timer
+        view.hangUp()
+        #expect(view.status.shownObserver == nil)
+        #expect(view.status.agentShownObserver == nil)
+        #expect(view.pointer.autoscroll == nil)
+        #expect(!timer.isValid)
+    }
 }

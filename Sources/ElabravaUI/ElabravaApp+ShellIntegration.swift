@@ -13,13 +13,18 @@ extension ElabravaApp {
 
     /// A command in `window`'s tab ended: a notification through the
     /// notifier when it ran longer than `[shell_integration] notify_after`
-    /// and its tab was not the selected tab of the active app.
+    /// and its tab was not in front: the bell's rule (`BellWatch.inFront`,
+    /// which counts the quick terminal's panel with the keys) and the
+    /// selected tab of its group.
     static func commandFinished(
         _ finished: CommandWatch.Finished, in window: NSWindow?, settings: Settings, notifier: Notifier
     ) {
         guard let window, settings.desktopNotifications else { return }
         let inFront =
-            NSApp.isActive && !window.isMiniaturized && (window.tabGroup?.selectedWindow ?? window) === window
+            BellWatch.inFront(
+                appActive: NSApp.isActive, windowKey: window.isKeyWindow, miniaturized: window.isMiniaturized,
+                takesKeysWithoutActivating: window.styleMask.contains(.nonactivatingPanel))
+            && (window.tabGroup?.selectedWindow ?? window) === window
         guard finished.notifies(after: settings.notifyAfter, inFront: inFront) else { return }
         log.info(
             "a command ended behind after \(finished.seconds, format: .fixed(precision: 1), privacy: .public) s, exit status \(finished.exitCode.map(String.init) ?? "none", privacy: .public)"

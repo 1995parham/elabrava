@@ -126,11 +126,7 @@ final class Terminals {
             answer(["tabs": .array(entries.keys.sorted().map(info))])
         case .open(let command, let directory):
             let folder = directory.map { ($0 as NSString).expandingTildeInPath }
-            var isFolder: ObjCBool = false
-            if let folder,
-                !folder.hasPrefix("/") || !FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder)
-                    || !isFolder.boolValue
-            {
+            if let folder, !folder.hasPrefix("/") || !FileManager.default.isFolder(atPath: folder) {
                 return fail(.badRequest, "`directory` is not a folder: \(folder).")
             }
             let front = frontWindow
@@ -251,8 +247,7 @@ final class Terminals {
     /// still a folder: a new tab beside it starts there.
     func folder(of window: NSWindow?) -> String? {
         guard let window, let folder = entries.values.first(where: { $0.window === window })?.view.folder else { return nil }
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder) && isFolder.boolValue ? folder : nil
+        return FileManager.default.isFolder(atPath: folder) ? folder : nil
     }
 
     private func screen(_ tab: Int) -> JSON {
