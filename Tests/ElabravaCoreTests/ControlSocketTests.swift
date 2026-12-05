@@ -90,6 +90,81 @@ import Testing
         #expect(FileManager.default.contents(atPath: path) == Data("mine".utf8))
     }
 
+    @Test func aFolderOthersMayWriteToIsRefused() throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        chmod(folder, 0o777)
+        #expect(throws: ControlServer.Failure.unsafeFolder(path: folder)) { try self.server(folder + "/control.sock") }
+        chmod(folder, 0o775)
+        #expect(throws: ControlServer.Failure.unsafeFolder(path: folder)) { try self.server(folder + "/control.sock") }
+        // /tmp is root's.
+        #expect(throws: ControlServer.Failure.unsafeFolder(path: "/tmp")) { try self.server("/tmp/control.sock") }
+        chmod(folder, 0o755)
+        try self.server(folder + "/control.sock").stop()
+    }
+
+    /// Writes `lines` on one connection and reads `count` answer lines, or
+    /// nil when the server closes first.
+    private nonisolated func exchange(_ path: String, _ lines: [String], count: Int) async throws -> [String]? {
+        try await Task.detached {
+            let fd = try ControlClient.connect(path)
+            defer { close(fd) }
+            var limit = timeval(tv_sec: 20, tv_usec: 0)
+            _ = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
+            let request = Data(lines.map { $0 + "\n" }.joined().utf8)
+            _ = request.withUnsafeBytes { write(fd, $0.baseAddress!, $0.count) }
+            var received = Data()
+            var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+            while received.filter({ $0 == UInt8(ascii: "\n") }).count < count {
+                let read = read(fd, &buffer, buffer.count)
+                guard read > 0 else { return nil }
+                received.append(contentsOf: buffer[0..<read])
+            }
+            return String(decoding: received, as: UTF8.self).split(separator: "\n").map(String.init)
+        }.value
+    }
+
+    @Test func aConnectionHoldsFewWaitingRequests() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let path = folder + "/control.sock"
+        var held: [(Control.Response) -> Void] = []
+        let server = try ControlServer(path: path, limits: .init(pending: 2)) { _, reply in held.append(reply) }
+        defer { server.stop() }
+        let requests = (1...3).map { #"{"id":\#($0),"method":"list"}"# }
+        let answers = try #require(try await exchange(path, requests, count: 1))
+        #expect(answers.first?.contains(#""code":"bad_request""#) == true)
+        #expect(answers.first?.contains(#""id":3"#) == true)
+        #expect(held.count == 2)
+    }
+
+    @Test func aClientThatDoesNotReadIsClosed() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let path = folder + "/control.sock"
+        let server = try ControlServer(path: path, limits: .init(output: 4096)) { request, reply in
+            reply(Control.Response(id: request.id, result: ["lines": .array(Array(repeating: "x", count: 50_000))]))
+        }
+        defer { server.stop() }
+        #expect(try await exchange(path, [#"{"id":1,"method":"screen","params":{"tab":1}}"#], count: 1) == nil)
+    }
+
+    /// Past the high-water mark the server stops reading, and reads again
+    /// once the client takes the answers.
+    @Test func aConnectionPastItsHighWaterIsReadAgainLater() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let path = folder + "/control.sock"
+        let server = try ControlServer(path: path, limits: .init(highWater: 1)) { request, reply in
+            reply(Control.Response(id: request.id, result: ["lines": .array(Array(repeating: "x", count: 50_000))]))
+        }
+        defer { server.stop() }
+        let requests = (1...4).map { #"{"id":\#($0),"method":"screen","params":{"tab":1}}"# }
+        let answers = try #require(try await exchange(path, requests, count: 4))
+        #expect(answers.count == 4)
+    }
+
     @Test func noServerIsNotRunning() {
         #expect(throws: ControlClient.Failure.notRunning) {
             try ControlClient.call(path: "/tmp/elabrava-test-none/control.sock", line: "{}")
