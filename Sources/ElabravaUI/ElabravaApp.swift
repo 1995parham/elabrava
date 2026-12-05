@@ -148,7 +148,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         live.onChange = { [weak self, terminals, notifier] settings in
             if settings.desktopNotifications { notifier.prepare() }
             self?.follow(socket: settings.agentSocket, environment: environment)
-            for (window, view) in terminals.all {
+            // A tmux tab's active pane is in `all` too: `tmux` applies to it and its window.
+            for (window, view) in terminals.all where view.tmux.pane == nil {
                 (window as? TerminalWindow)?.apply(settings)
                 view.apply(settings)
             }
