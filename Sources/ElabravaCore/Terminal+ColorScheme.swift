@@ -22,7 +22,7 @@ extension Terminal {
     func connectColorScheme() {
         let query: GhosttyTerminalColorSchemeFn = { _, userdata, out in
             guard let userdata, let out else { return false }
-            let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            let terminal = Terminal.from(userdata)
             out.pointee = terminal.scheme == .dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT
             return true
         }

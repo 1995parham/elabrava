@@ -62,7 +62,7 @@ extension Terminal {
     func connectShell() {
         let prompt: GhosttyTerminalSemanticPromptFn = { _, userdata, event in
             guard let userdata, let event else { return }
-            let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            let terminal = Terminal.from(userdata)
             let step: PromptEvent? =
                 switch event.pointee.kind {
                 case GHOSTTY_SEMANTIC_PROMPT_PROMPT_START:
@@ -77,7 +77,7 @@ extension Terminal {
         }
         let folder: GhosttyTerminalPwdChangedFn = { _, userdata in
             guard let userdata else { return }
-            let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            let terminal = Terminal.from(userdata)
             terminal.folderChanged()
             terminal.onFolder?(terminal.folder)
         }

@@ -128,7 +128,16 @@ extension Terminal {
     /// are joined, spaces at the ends of lines dropped, and right-to-left
     /// text kept in logical order. Nil when nothing is selected.
     public var selectedText: String? {
-        guard var selection = currentSelection else { return nil }
+        guard let selection = currentSelection else { return nil }
+        return formattedText(selection)
+    }
+
+    /// The text of `selection` as Copy gives it, from the library's
+    /// formatter with unwrap and trim on: rows that only wrapped are
+    /// joined, spaces at the ends of lines dropped, right-to-left text in
+    /// logical order. Nil when the formatter fails.
+    func formattedText(_ selection: GhosttySelection) -> String? {
+        var selection = selection
         var formatter: GhosttyFormatter?
         guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else {
             return nil
@@ -233,11 +242,17 @@ extension Terminal {
         ref(GHOSTTY_POINT_TAG_SCREEN, column: point.column, row: point.row)
     }
 
-    func ref(_ tag: GhosttyPointTag, column: Int, row: Int) -> GhosttyGridRef? {
+    /// The library's point for a cell; nil for a negative column or row.
+    func point(_ tag: GhosttyPointTag, column: Int, row: Int) -> GhosttyPoint? {
         guard column >= 0, row >= 0 else { return nil }
         var point = GhosttyPoint()
         point.tag = tag
         point.value.coordinate = GhosttyPointCoordinate(x: UInt16(column), y: UInt32(row))
+        return point
+    }
+
+    func ref(_ tag: GhosttyPointTag, column: Int, row: Int) -> GhosttyGridRef? {
+        guard let point = point(tag, column: column, row: row) else { return nil }
         var ref = GhosttyGridRef()
         guard ghostty_terminal_grid_ref(terminal, point, &ref) == GHOSTTY_SUCCESS else { return nil }
         return ref

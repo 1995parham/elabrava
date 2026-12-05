@@ -162,6 +162,21 @@ import Testing
         #expect(output?.unicodeScalars.first == "س")
     }
 
+    @Test func theLogOutlivesItsTerminal() {
+        // A tab frees its terminal before its log, which frees the tracked
+        // cells after the terminal is gone: the library allows that.
+        var terminal: Terminal? = Terminal(columns: 30, rows: 6, settings: .standard)
+        let log = CommandLog()
+        terminal?.onPrompt = { [unowned log, unowned terminal = terminal!] in log.record($0, in: terminal, at: 1) }
+        terminal?.write("\u{1b}]133;A\u{07}$ \u{1b}]133;B\u{07}ls\r\n\u{1b}]133;C;cmdline_url=ls\u{07}a\r\n")
+        terminal?.write("\u{1b}]133;D;0\u{07}\u{1b}]133;A\u{07}$ ")
+        #expect(log.count == 1)
+        weak var freed = terminal
+        terminal = nil
+        #expect(freed == nil)
+        #expect(log.commands.map(\.command) == ["ls"])
+    }
+
     @Test func theLogKeepsItsLimit() {
         let shell = Shell(limit: 3)
         for number in 1...5 { shell.run("echo \(number)", output: "\(number)\r\n") }

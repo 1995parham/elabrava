@@ -32,11 +32,12 @@ extension Terminal {
         let decode: GhosttySysDecodePngFn = { _, allocator, data, length, out in
             guard let data, let out else { return false }
             let png = Data(bytes: data, count: length)
-            guard let (width, height) = PNG.size(png) else { return false }
+            guard let image = PNG.image(png) else { return false }
+            let (width, height) = (image.width, image.height)
             let (bytes, overflow) = (width * height).multipliedReportingOverflow(by: 4)
             // The allocator says no to an image larger than the storage may take.
             guard !overflow, let buffer = ghostty_alloc(allocator, bytes) else { return false }
-            guard PNG.decode(png, width: width, height: height, into: buffer) else {
+            guard PNG.decode(image, into: buffer) else {
                 ghostty_free(allocator, buffer, bytes)
                 return false
             }
