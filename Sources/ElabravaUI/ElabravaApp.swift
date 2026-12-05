@@ -80,11 +80,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let secure = startSecureKeyboard(settings)
         // A password prompt in a pane of the default tmux server, for a tab
         // whose program in front is one of its clients.
-        let paneModes = TmuxPaneModes {
-            TmuxTabs.program(environment: environment).flatMap {
-                TmuxTabs.clients(tmux: $0, environment: environment, timeout: 1)
-            } ?? [:]
-        }
+        let paneModes = TmuxPaneModes(environment: environment)
         let makeView = { [weak self, notifier, folderGuard, live, paneModes] (tab: Int, command: String?, directory: String?) in
             // The settings now: a change of the file reaches new tabs too.
             let settings = live.settings

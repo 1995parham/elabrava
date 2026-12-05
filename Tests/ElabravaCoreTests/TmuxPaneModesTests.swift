@@ -5,7 +5,7 @@ import Testing
 @testable import ElabravaCore
 
 /// Secure input in a tmux tab: the modes of the pane the client shows.
-@Suite struct TmuxPaneModesTests {
+@MainActor @Suite struct TmuxPaneModesTests {
     /// A pty whose program side has `-echo icanon`, as at sudo's prompt.
     private static func prompt() throws -> (master: Int32, slave: Int32, path: String) {
         var master: Int32 = -1
@@ -25,7 +25,7 @@ import Testing
             close(pty.master)
         }
         let modes = TmuxPaneModes {
-            [42: TmuxTabs.Client(name: "/dev/ttys900", session: "Main", paneTTY: pty.path)]
+            $0([42: TmuxTabs.Client(name: "/dev/ttys900", session: "Main", paneTTY: pty.path)])
         }
         let read = try #require(modes.localModes(ofClient: 42))
         #expect(SecureInput.isPasswordPrompt(localModes: read))
@@ -37,7 +37,7 @@ import Testing
         var time: TimeInterval = 100
         let modes = TmuxPaneModes(interval: 1, now: { time }) {
             asked += 1
-            return [:]
+            $0([:])
         }
         _ = modes.localModes(ofClient: 1)
         _ = modes.localModes(ofClient: 1)
@@ -49,12 +49,54 @@ import Testing
         #expect(asked == 2)
     }
 
+    /// A read never waits for tmux: it uses the last answer, one ask is out
+    /// at a time, and a failed ask keeps the clients it had.
+    @Test func aReadUsesTheLastAnswerWhileTmuxIsAsked() throws {
+        let pty = try Self.prompt()
+        defer {
+            close(pty.slave)
+            close(pty.master)
+        }
+        var answers: [@Sendable @MainActor ([Int32: TmuxTabs.Client]?) -> Void] = []
+        var time: TimeInterval = 100
+        let modes = TmuxPaneModes(interval: 1, now: { time }) { answers.append($0) }
+        #expect(modes.localModes(ofClient: 42) == nil)
+        time += 5
+        #expect(modes.localModes(ofClient: 42) == nil)
+        #expect(answers.count == 1)
+        answers[0]([42: TmuxTabs.Client(name: "/dev/ttys900", session: "Main", paneTTY: pty.path)])
+        #expect(modes.localModes(ofClient: 42) != nil)
+        #expect(answers.count == 2)
+        answers[1](nil)
+        time += 5
+        #expect(modes.localModes(ofClient: 42) != nil)
+        #expect(answers.count == 3)
+    }
+
+    /// The app's asker runs tmux off the main actor and answers on it.
+    @Test func theDefaultAskRunsTmuxInTheBackground() async throws {
+        let pty = try Self.prompt()
+        defer {
+            close(pty.slave)
+            close(pty.master)
+        }
+        let bin = try TmuxPickerTests.Folder()
+        try bin.write("tmux", "#!/bin/sh\necho '42 /dev/ttys900 \(pty.path) Main'\n", executable: true)
+        let modes = TmuxPaneModes(environment: ["PATH": bin.path])
+        let start = Date()
+        while modes.localModes(ofClient: 42) == nil, Date().timeIntervalSince(start) < 30 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let read = try #require(modes.localModes(ofClient: 42))
+        #expect(SecureInput.isPasswordPrompt(localModes: read))
+    }
+
     @Test func aPaneWithoutATTYOrOneThatIsGoneHasNoModes() {
         let modes = TmuxPaneModes {
-            [
+            $0([
                 1: TmuxTabs.Client(name: "c", session: "s"),
                 2: TmuxTabs.Client(name: "c", session: "s", paneTTY: "/dev/nothing-here"),
-            ]
+            ])
         }
         #expect(modes.localModes(ofClient: 1) == nil)
         #expect(modes.localModes(ofClient: 2) == nil)
@@ -102,8 +144,9 @@ import Testing
             var status: Int32 = 0
             waitpid(client, &status, 0)
         }
+        // Answered at once, so that the loops below see each new answer.
         let modes = TmuxPaneModes(interval: 0) {
-            TmuxTabs.clients(tmux: tmux, environment: ProcessInfo.processInfo.environment, server: server) ?? [:]
+            $0(TmuxTabs.clients(tmux: tmux, environment: ProcessInfo.processInfo.environment, server: server))
         }
         func prompt() -> Bool? { modes.localModes(ofClient: client).map(SecureInput.isPasswordPrompt) }
         // Wait for the client, then for the read.
