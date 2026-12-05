@@ -84,11 +84,14 @@ public struct Reconnect: Sendable, Equatable {
     private var lastReached = true
     /// `auto` passed `limit` and waits as `ask` does.
     public private(set) var gaveUp = false
+    /// The waits of `auto`: `delays`, or a test's own.
+    private let schedule: [TimeInterval]
 
     /// A tab whose ssh starts at `now`.
-    public init(host: String, mode: ReconnectMode, at now: TimeInterval) {
+    public init(host: String, mode: ReconnectMode, at now: TimeInterval, schedule: [TimeInterval] = Reconnect.delays) {
         self.host = host
         self.mode = mode
+        self.schedule = schedule
         state = .connected(since: now)
     }
 
@@ -172,7 +175,7 @@ public struct Reconnect: Sendable, Equatable {
     /// Waits as the mode says: `auto` retries after the delay for its
     /// failures, until `limit` since the loss; else the person decides.
     private mutating func wait(at now: TimeInterval) -> Action {
-        let at = now + Self.delays[min(failures, Self.delays.count - 1)]
+        let at = now + schedule[min(failures, schedule.count - 1)]
         if mode == .auto, !gaveUp, at - (lostAt ?? now) <= Self.limit {
             state = .retrying(at: at)
         } else {

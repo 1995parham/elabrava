@@ -26,9 +26,10 @@ struct ReconnectState {
 
 extension TerminalView {
     /// Makes this tab a host's: from now on an exit 255 of its program
-    /// keeps the tab.
-    func watchConnection(host: String, mode: ReconnectMode) {
-        reconnect.watch = Reconnect(host: host, mode: mode, at: ProcessInfo.processInfo.systemUptime)
+    /// keeps the tab. A test gives `auto` a longer `schedule`.
+    func watchConnection(host: String, mode: ReconnectMode, schedule: [TimeInterval] = Reconnect.delays) {
+        reconnect.watch = Reconnect(
+            host: host, mode: mode, at: ProcessInfo.processInfo.systemUptime, schedule: schedule)
     }
 
     /// The program's end of file: a host's tab asks for the exit status

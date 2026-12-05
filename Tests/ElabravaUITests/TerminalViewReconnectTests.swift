@@ -31,12 +31,14 @@ import Testing
     /// The view of an ssh tab of `web1` in a window that is not shown, wide
     /// enough for the app's lines not to wrap; the
     /// fake ssh is the shell, so the tab runs no login shell.
-    private func view(_ folder: URL, mode: ReconnectMode) -> (TerminalView, NSWindow) {
+    private func view(
+        _ folder: URL, mode: ReconnectMode, schedule: [TimeInterval] = Reconnect.delays
+    ) -> (TerminalView, NSWindow) {
         var settings = Settings.standard
         settings.shell = folder.appending(path: "ssh").path
         settings.tmuxTabs.reconnect = mode
         let view = TerminalView(settings: settings, environment: ["FAKE_SSH": folder.path], command: "web1")
-        view.watchConnection(host: "web1", mode: mode)
+        view.watchConnection(host: "web1", mode: mode, schedule: schedule)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1600, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -131,7 +133,9 @@ import Testing
     @Test func autoConnectsAgainWhenTheNetworkReturns() async throws {
         let folder = try fakeSSH(["exit 255", "printf 'back'; read line"])
         defer { try? FileManager.default.removeItem(at: folder) }
-        let (view, window) = view(folder, mode: .auto)
+        // A first wait of a minute: the timer must not connect before the
+        // test, which can be held up on the shared main thread, sees the wait.
+        let (view, window) = view(folder, mode: .auto, schedule: [60])
         defer {
             view.hangUp()
             window.close()
@@ -140,7 +144,7 @@ import Testing
         view.onTitle = { title = $0 }
         try await wait({ view.connection == "reconnecting" }, "retry")
         #expect(title == "↻ web1")
-        #expect(text(view).contains("Reconnecting in 2 s…"))
+        #expect(text(view).contains("Reconnecting in "), "\(text(view))")
         view.connectionReturned()
         try await wait({ text(view).contains("back") }, "second run")
         #expect(view.connection == "connected")

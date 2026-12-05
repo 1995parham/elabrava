@@ -84,8 +84,9 @@ import Testing
     /// The bar of a command block under the pointer, beside every row of
     /// the screen, draws only its strip of the left padding: no row's text.
     /// Most of its time is the screen read that every drawing starts with
-    /// (2.4 ms in all; 8.1 ms when the rows were drawn too, clipped to the
-    /// strip, 2026-12-05).
+    /// (2.4 ms of a 10.5 ms frame; 8.1 ms when the rows were drawn too,
+    /// clipped to the strip, 2026-12-05). It is measured against a full
+    /// frame of the same view, so a busy machine slows both.
     @Test func aBlocksBarDrawsOnlyItsStrip() throws {
         let view = fullView(command: true)
         view.blocks.hovered = try #require(view.commandLog.blocks(in: view.terminal).first?.id)
@@ -94,11 +95,14 @@ import Testing
         let strip = view.blockBarRect(rows)
         let rep = view.bitmapImageRepForCachingDisplay(in: strip)!
         let bar = milliseconds(50) { view.cacheDisplay(in: strip, to: rep) }
+        let full = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let frame = milliseconds(15) { view.cacheDisplay(in: view.bounds, to: full) }
         if ProcessInfo.processInfo.environment["ELABRAVA_SPEED"] != nil {
-            print("speed of a block's bar beside \(rows.count) rows: \(String(format: "%.2f", bar)) ms")
+            print(
+                "speed of a block's bar beside \(rows.count) rows: \(String(format: "%.2f", bar)) ms,"
+                    + " frame \(String(format: "%.2f", frame)) ms")
         }
-        let slack = ProcessInfo.processInfo.environment["CI"] == nil ? 1.0 : 2.0
-        #expect(bar < 6 * slack, "the bar took \(bar) ms")
+        #expect(bar < frame / 2, "the bar took \(bar) ms, a frame \(frame) ms")
     }
 
     /// With `font.features` the letters are shaped by Core Text; a shaped
