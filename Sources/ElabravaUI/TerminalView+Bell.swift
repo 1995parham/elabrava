@@ -33,7 +33,7 @@ extension TerminalView {
         status.onChange?()
     }
 
-    private func waitToBeShown() {
+    func waitToBeShown() {
         guard let window, status.shownObserver == nil else { return }
         status.shownObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main

@@ -137,6 +137,7 @@ public final class TerminalView: NSView {
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateBlink()
+        watchWindow()
         guard window != nil, pty == nil, tmux.pane == nil else { return }
         let (columns, rows) = grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
@@ -393,5 +394,25 @@ public final class TerminalView: NSView {
     func hangUp() {
         tmuxHangUp()
         pty?.terminate()
+        leaveWindow()
+    }
+
+    /// The waits for the window to become key (the bell's mark, the done
+    /// and error records) and the autoscroll belong to one window: they
+    /// stop when the view leaves it or the tab closes, which leaves the
+    /// view in its window.
+    func leaveWindow() {
+        for observer in [status.shownObserver, status.agentShownObserver].compactMap(\.self) {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        status.shownObserver = nil
+        status.agentShownObserver = nil
+        stopAutoscroll()
+    }
+
+    /// In a new window the waits start again.
+    private func watchWindow() {
+        if status.bell.marked { waitToBeShown() }
+        waitForAgentShown()
     }
 }

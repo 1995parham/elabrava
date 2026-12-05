@@ -131,6 +131,7 @@ extension TerminalView {
 
     public override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
+        if newWindow !== window { leaveWindow() }
         let center = NotificationCenter.default
         if let window {
             center.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
