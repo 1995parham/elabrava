@@ -34,6 +34,12 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 - On 2026-12-04 a `refresh-client` written as the tabs closed ran in zsh, after Escape, a killed client and a failed attach: the gateway's pty was the shell's again. Nothing now goes to tmux before `%session-changed` or after the detach or the end.
 - On 2026-12-04 every pane's cursor was at 0, 0: a session change asked for while effects ran reached tmux in another order than the replies were queued in, so a pane got another command's reply as its cursor. `TmuxController.run` now makes it wait.
 
+## Tab colours
+
+- On 2026-12-05 tab colours came back as rules (`[tab_colors]`), but not on the tab bar: 0.4.6 had dropped `tab_accent` and `tab_selected_title` because AppKit gives no way to colour a native tab and in full screen the tab bar is in another window. The colour shows as a strip under the tab bar and as an emoji square in the title, which is plain text and shows wherever the title does.
+- The same day the first Persian test failed: `کار*` did not match `کار‌ها`, because the ZWNJ after `ر` makes one grapheme of the two, and the pattern compared graphemes. Patterns now compare Unicode scalars.
+- Before this change a tmux tab lost its session's name at the first bell or progress report: the app set `window.title` to the name, and `showTitle` wrote the program's title over it ("Elabrava" when tmux sets none). The name is now the tab's `givenTitle`.
+
 ## Program status
 
 - Before 0.4.2 a program's end was seen only when the shell took the terminal back, which missed a program in a nested shell, a shell without job control and a program that reported and quit before the chunk was read. `ForegroundWatch` now looks at the foreground group's members.

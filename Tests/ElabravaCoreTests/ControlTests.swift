@@ -33,6 +33,16 @@ import Testing
         let zoom = try Control.parse(#"{"id":6,"method":"zoom","params":{"tab":2,"step":"out"}}"#).get()
         #expect(zoom.call == .zoom(tab: 2, step: .smaller))
         #expect(zoom.call.tab == 2)
+        let color = try Control.parse(##"{"id":7,"method":"color","params":{"tab":3,"color":"#F80"}}"##).get()
+        #expect(color.call == .color(tab: 3, color: .rgb(RGB(hex: "#ff8800")!)))
+        #expect(color.call.tab == 3)
+        let named = try Control.parse(#"{"id":7,"method":"color","params":{"tab":3,"color":"bright-blue"}}"#).get()
+        #expect(named.call == .color(tab: 3, color: .palette(12)))
+        // Empty, null or missing gives the tab back to the rules.
+        for params in [#"{"tab":3,"color":""}"#, #"{"tab":3,"color":null}"#, #"{"tab":3}"#] {
+            let clear = try Control.parse(#"{"id":7,"method":"color","params":\#(params)}"#).get()
+            #expect(clear.call == .color(tab: 3, color: nil))
+        }
     }
 
     @Test func aBadRequestSaysWhyWithItsId() {
@@ -51,6 +61,8 @@ import Testing
         #expect(error(#"{"id":7,"method":"zoom","params":{"tab":1,"step":"up"}}"#) != nil)
         #expect(error(#"{"id":7,"method":"zoom","params":{"tab":1}}"#) != nil)
         #expect(error(#"{"id":7,"method":"open","params":{"window":"yes"}}"#)?.contains("`window` is true or false.") == true)
+        #expect(error(#"{"id":7,"method":"color","params":{"tab":1,"color":"orange"}}"#)?.contains("`color` is") == true)
+        #expect(error(#"{"id":7,"method":"color","params":{"color":"red"}}"#) != nil)
     }
 
     @Test func aResponseIsOneLine() {
@@ -60,7 +72,7 @@ import Testing
         let tab = Control.Tab(id: 1, title: "zsh", columns: 80, rows: 24, pid: 42).json
         #expect(
             tab.line
-                == #"{"bell":false,"columns":80,"folder":null,"host":null,"id":1,"pid":42,"progress":null,"rows":24,"#
+                == #"{"bell":false,"color":null,"columns":80,"folder":null,"host":null,"id":1,"pid":42,"progress":null,"rows":24,"#
                 + #""secure_input":false,"status":null,"title":"zsh"}"#
         )
         let busy = Control.Tab(
@@ -73,6 +85,8 @@ import Testing
         let remote = Control.Tab(id: 4, title: "ssh", columns: 80, rows: 24, pid: 8, folder: "web1:/var/log", host: "web1")
         #expect(remote.json["folder"] == "web1:/var/log")
         #expect(remote.json["host"] == "web1")
+        let colored = Control.Tab(id: 5, title: "prod", columns: 80, rows: 24, pid: 9, color: RGB(hex: "#e5484d"))
+        #expect(colored.json["color"] == "#e5484d")
     }
 
     /// A regex is compiled once, in `parse`; one too long is refused, and

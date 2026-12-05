@@ -356,6 +356,18 @@ public struct MCPServer {
                 "layout": ["type": "string", "description": "A tmuxp layout; loaded when its session does not run."],
                 "host": ["type": "string", "description": "A host of ssh's config; ssh, then tmux on the host."],
             ], required: []),
+        Tool(
+            name: "elabrava_color", method: "color",
+            description:
+                "Colour a tab, over the rules of the config's [tab_colors]: a strip under the tab bar and a coloured square before its title. An empty color gives the tab back to the rules. Gives the tab, with its `color`.",
+            properties: [
+                "tab": tab,
+                "color": [
+                    "type": "string",
+                    "description":
+                        "#rgb, #rrggbb, or a colour of the theme (black, red, green, yellow, blue, magenta, cyan, white, bright-red and so on); empty to clear.",
+                ],
+            ], required: ["tab", "color"]),
     ]
 
     // MARK: The process

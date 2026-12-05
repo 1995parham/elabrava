@@ -454,6 +454,28 @@ public struct ConfigFile: Sendable, Equatable {
         # line by line). A lock shows in the tab's title meanwhile.
         auto_secure_input = true
 
+        [tab_colors]
+        # A colour for each tab, so you tell them apart at a glance. Each
+        # rule is "kind:pattern colour", and the first that matches colours
+        # the tab. The kinds: host (the ssh host the tab is on), session
+        # (its tmux session), folder (the shell's folder on this Mac) and
+        # title (its title). In a pattern * is any text and ? one
+        # character, case ignored; in a folder * stays in one folder's
+        # name, ** crosses folders, ~ is your home, and "~/work/**" is
+        # ~/work and every folder in it. A colour is "#rgb", "#rrggbb" or
+        # a colour of the theme, which follows light and dark: black, red,
+        # green, yellow, blue, magenta, cyan, white, or bright-red and so
+        # on. The list stays on one line, for example:
+        # rules = ["host:prod-* #e5484d", "session:Main #fd9720", "folder:~/work/** blue"]
+        rules = []
+        # Where the colour shows: "strip" (a thin line under the tab bar),
+        # "title" (a coloured square before the tab's title, which the tab
+        # bar shows) or "both".
+        style = "both"
+        # A program may colour its own tab with iTerm2's OSC 6 when no rule
+        # does.
+        from_programs = true
+
         [theme]
         # "system" follows the macOS appearance: "Costa Brava Night" when
         # it is dark and "Costa Brava Day" when it is light. "light" and

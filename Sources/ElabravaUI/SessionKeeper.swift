@@ -146,7 +146,7 @@ final class SessionKeeper {
     /// since it opens again as a local shell, and the title can name what
     /// runs there.
     static func title(of window: NSWindow, view: TerminalView?) -> String {
-        view?.shellFolder?.host == nil ? SecureInput.withoutLock(window.title) : ""
+        view?.shellFolder?.host == nil ? TabColors.withoutMark(SecureInput.withoutLock(window.title)) : ""
     }
 
     /// ⇧⌘T: the tab closed last, with a new shell in its folder, in its

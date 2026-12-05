@@ -141,6 +141,11 @@ public final class Terminal {
     public var onProgress: ((ProgressReport) -> Void)?
     /// A program status report (OSC 7501; `Terminal+AgentStatus`).
     public var onAgentStatus: ((AgentReport) -> Void)?
+    /// The tab colour a program set with OSC 6 (`Terminal+TabColor`); nil
+    /// before one and after a reset to the default.
+    public internal(set) var tabColor: RGB?
+    /// `tabColor` changed.
+    public var onTabColor: ((RGB?) -> Void)?
     /// A program began (true) or ended (false) a render hold with
     /// synchronized output, mode 2026 (`Terminal+Hold`).
     public var onRenderHold: ((Bool) -> Void)?
@@ -466,6 +471,7 @@ public final class Terminal {
         connectColorScheme()
         clusterGraphemes()
         connectIdentity()
+        connectTabColor()
     }
 
     /// The `Terminal` a callback's `userdata` names (`GHOSTTY_TERMINAL_OPT_USERDATA`).

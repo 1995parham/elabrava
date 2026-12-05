@@ -126,6 +126,8 @@ public struct Settings: Sendable, Equatable {
     public var hideWhileTyping = true
     /// Secure keyboard entry (`[security]`).
     public var security = Settings.securityDefaults
+    /// A colour for each tab, by rules (`[tab_colors]`).
+    public var tabColors = TabColors.Options()
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -226,6 +228,21 @@ public struct Settings: Sendable, Equatable {
         security = SecureInput.Options(
             manual: take("security.secure_input", config.bool, else: secure.manual),
             automatic: take("security.auto_secure_input", config.bool, else: secure.automatic))
+        // A rule that cannot be read is named with what is wrong with it.
+        var rules = fallback.tabColors.rules
+        if config["tab_colors.rules"] != nil {
+            switch config.strings("tab_colors.rules").map(TabColors.rules) {
+            case .success(let read)?: rules = read
+            case .failure(let problem)?: refused.append("tab_colors.rules (\(problem.message))")
+            case nil: refused.append("tab_colors.rules")
+            }
+        }
+        tabColors = TabColors.Options(
+            rules: rules,
+            style: take(
+                "tab_colors.style", { config.string($0).flatMap(TabColors.Style.init(rawValue:)) },
+                else: fallback.tabColors.style),
+            fromPrograms: take("tab_colors.from_programs", config.bool, else: fallback.tabColors.fromPrograms))
         self.refused = refused
     }
 

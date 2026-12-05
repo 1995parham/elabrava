@@ -37,6 +37,8 @@ public enum ControlCommand {
           Elabrava ctl session host=death-star.home.1995parham.me
           Elabrava ctl status state=blocked kind=permission app=claude-code msg="Run the tests?"
           Elabrava ctl status state=clear
+          Elabrava ctl color tab=1 color=#e5484d
+          Elabrava ctl color tab=1 color=
         """
 
     /// The request line for the arguments after `ctl`, or a message.
@@ -81,7 +83,9 @@ public enum ControlCommand {
         return .success(JSON.object(["id": 1, "method": .string(method), "params": .object(params)]).line)
     }
 
-    private static let textKeys: Set = ["text", "regex", "command", "directory", "title", "msg", "app", "id", "pane"]
+    private static let textKeys: Set = [
+        "text", "regex", "command", "directory", "title", "msg", "app", "id", "pane", "color",
+    ]
 
     public struct Usage: Error, Equatable {
         public var message: String

@@ -43,14 +43,18 @@ extension ElabravaApp {
         // a tmux that did not answer says nothing of which ended.
         if let answer { tmuxImages.keep(only: Set(answer)) }
         var opened: [NSWindow] = []
+        var shown: NSWindow?
         for tab in tabs {
             guard let (_, window, view) = terminals.open(command: tab.command, beside: opened.last) else { continue }
             keepImages(of: view, session: tab.title)
-            window.title = tab.title
+            view.showsSession(tab.title)
+            view.give(title: tab.title)
             if opened.isEmpty, let frame = session?.lastFrame() { window.setFrame(frame, display: false) }
             opened.append(window)
+            // The title may carry the colour's square: the name decides.
+            if tab.title == context.options.session { shown = shown ?? window }
         }
-        let shown = opened.first { $0.title == context.options.session } ?? opened.first
+        shown = shown ?? opened.first
         if let problem { (shown as? TerminalWindow)?.showBanner(problem) }
         return shown
     }
@@ -208,10 +212,16 @@ extension ElabravaApp {
         guard let (command, title) = context.opener.tab(for: target),
             let (id, window, view) = terminals.open(command: command, beside: front)
         else { return nil }
-        if let session = context.session(of: target) { keepImages(of: view, session: session) }
-        window.title = title
+        if let session = context.session(of: target) {
+            keepImages(of: view, session: session)
+            view.showsSession(session)
+        }
+        if case .host(let host) = target {
+            tmuxHostTabs[id] = host
+            view.tabColor.host = host
+        }
+        view.give(title: title)
         window.makeKeyAndOrderFront(nil)
-        if case .host(let host) = target { tmuxHostTabs[id] = host }
         return (id, true)
     }
 }
@@ -296,7 +306,29 @@ extension ElabravaApp {
     /// `follow` and `notify` are on.
     func startTmuxWatch() {
         tmuxWatchTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.lookAtTmux() }
+            MainActor.assumeIsolated {
+                self?.lookAtTmux()
+                self?.lookAtTabSessions()
+            }
+        }
+    }
+
+    /// The session each tab's tmux client shows, for the rules of
+    /// `[tab_colors]` that name one: a client can switch sessions, and a
+    /// session can be renamed. Only while such a rule is there; a tmux that
+    /// does not answer, and a tab tmux does not name yet, change nothing.
+    private func lookAtTabSessions() {
+        guard let settings = live?.settings, settings.tabColors.rules.contains(where: { $0.kind == .session }) else { return }
+        let environment = ProcessInfo.processInfo.environment
+        guard !tabSessionsLooking, let tmux = TmuxTabs.program(environment: environment) else { return }
+        tabSessionsLooking = true
+        TmuxTabs.ask({ TmuxTabs.clients(tmux: tmux, environment: environment, timeout: 1) }) { [weak self] clients in
+            guard let self else { return }
+            tabSessionsLooking = false
+            guard let clients else { return }
+            for (_, _, view) in terminals.tabs {
+                if let session = view.pid.flatMap({ clients[$0]?.session }) { view.showsSession(session) }
+            }
         }
     }
 
@@ -329,11 +361,11 @@ extension ElabravaApp {
         if options.follow, let front = terminals.frontWindow {
             for session in changes.sessions {
                 // Behind the tab in front: the person goes on where they were.
-                guard
-                    let (_, window, view) = terminals.open(command: TmuxTabs.command(tmux: tmux, session: session), beside: front)
+                guard let (_, _, view) = terminals.open(command: TmuxTabs.command(tmux: tmux, session: session), beside: front)
                 else { continue }
                 keepImages(of: view, session: session)
-                window.title = session
+                view.showsSession(session)
+                view.give(title: session)
             }
         }
         guard options.notify, !changes.alerts.isEmpty else { return }

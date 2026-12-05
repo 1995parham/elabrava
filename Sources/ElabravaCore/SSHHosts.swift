@@ -105,6 +105,86 @@ public enum SSHHosts {
         return (0..<Int(found.gl_pathc)).compactMap { found.gl_pathv[$0].map { String(cString: $0) } }
     }
 
+    /// The host of an ssh command line, as the shell integration reports
+    /// it (OSC 133 C): `ssh -p 2222 deploy@prod-1 uptime` is `prod-1`. Words
+    /// before `ssh` that set a variable (`TERM=xterm ssh …`) are skipped;
+    /// the options that take a value are OpenSSH's. Nil for any other
+    /// command.
+    public static func destination(ofCommand command: String) -> String? {
+        var words = shellWords(command)[...]
+        while let first = words.first, first.contains("="), !first.hasPrefix("-") { words = words.dropFirst() }
+        guard let program = words.first, program == "ssh" || program.hasSuffix("/ssh") else { return nil }
+        words = words.dropFirst()
+        let takesValue = Set("BbcDEeFIiJLlmOoPpQRSWw")
+        while let word = words.first {
+            words = words.dropFirst()
+            if word == "--" { return words.first.flatMap(host) }
+            guard word.hasPrefix("-"), word.count > 1 else { return host(word) }
+            // `-tt`, `-p22` and `-p 22`: the first letter that takes a value
+            // takes the rest of the word, or the next word when it is last.
+            for (offset, letter) in word.dropFirst().enumerated() where takesValue.contains(letter) {
+                if offset == word.count - 2 { words = words.dropFirst() }
+                break
+            }
+        }
+        return nil
+    }
+
+    /// The host of a destination: `user@host`, `ssh://user@host:port`.
+    private static func host(_ destination: String) -> String? {
+        var host = Substring(destination)
+        let url = host.hasPrefix("ssh://")
+        if url { host = host.dropFirst(6) }
+        if let at = host.lastIndex(of: "@") { host = host[host.index(after: at)...] }
+        if url {
+            if host.hasPrefix("["), let end = host.firstIndex(of: "]") {
+                host = host[host.index(after: host.startIndex)..<end]
+            } else if let colon = host.firstIndex(of: ":") {
+                host = host[..<colon]
+            }
+        }
+        return host.isEmpty ? nil : String(host)
+    }
+
+    /// A command line's words as a shell splits them, with single and
+    /// double quotes and backslashes; nothing is expanded.
+    static func shellWords(_ line: String) -> [String] {
+        var words: [String] = []
+        var word = ""
+        var started = false
+        var quote: Character?
+        var escaped = false
+        for character in line {
+            if escaped {
+                word.append(character)
+                escaped = false
+            } else if let open = quote {
+                if character == open {
+                    quote = nil
+                } else if character == "\\" && open == "\"" {
+                    escaped = true
+                } else {
+                    word.append(character)
+                }
+            } else if character == "\\" {
+                escaped = true
+                started = true
+            } else if character == "'" || character == "\"" {
+                quote = character
+                started = true
+            } else if character.isWhitespace {
+                if started { words.append(word) }
+                word = ""
+                started = false
+            } else {
+                word.append(character)
+                started = true
+            }
+        }
+        if started { words.append(word) }
+        return words
+    }
+
     /// The command a tab's shell runs for `host`: ssh with a terminal, and
     /// on the host the login shell runs tmux, attached to `session` or
     /// making it; a host without tmux gives its login shell. `TERM` is
