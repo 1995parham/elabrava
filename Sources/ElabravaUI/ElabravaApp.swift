@@ -142,7 +142,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             palette.handle(view, text: text, show: show, reply: reply)
         }
         palette.showTmuxWindow = { [weak self] in self?.tmuxWindowShower() }
-        terminals.tabOfPane = { [weak self] in self?.tab(ofPane: $0) }
+        terminals.tabOfPane = { [weak self] pane, then in
+            guard let self else { return then(nil) }
+            tab(ofPane: pane, then: then)
+        }
         live.onChange = { [weak self, terminals, notifier] settings in
             if settings.desktopNotifications { notifier.prepare() }
             self?.follow(socket: settings.agentSocket, environment: environment)
@@ -159,8 +162,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         startQuickTerminal(settings, makeView: { [live] in makeView($0, Self.quickCommand(live.settings), nil) })
         let session = startSession(environment: environment, terminals: terminals)
         self.session = session
-        terminals.onSession = { [weak self] in
-            self?.showTmuxSession($0) ?? .failure(Control.Failure(.badRequest, "Elabrava is quitting."))
+        terminals.onSession = { [weak self] target, then in
+            guard let self else { return then(.failure(Control.Failure(.badRequest, "Elabrava is quitting."))) }
+            showTmuxSession(target, then: then)
         }
         let sessions = openTmuxSessions()
         startTmuxWatch()
