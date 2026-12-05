@@ -245,10 +245,7 @@ extension Terminal {
     }
 
     private func track(_ tracked: inout GhosttyTrackedGridRef?, _ tag: GhosttyPointTag, column: Int, row: Int) -> Bool {
-        guard column >= 0, row >= 0 else { return false }
-        var point = GhosttyPoint()
-        point.tag = tag
-        point.value.coordinate = GhosttyPointCoordinate(x: UInt16(column), y: UInt32(row))
+        guard let point = point(tag, column: column, row: row) else { return false }
         if let tracked { return ghostty_tracked_grid_ref_set(tracked, terminal, point) == GHOSTTY_SUCCESS }
         return ghostty_terminal_grid_ref_track(terminal, point, &tracked) == GHOSTTY_SUCCESS
     }

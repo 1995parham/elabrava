@@ -242,11 +242,17 @@ extension Terminal {
         ref(GHOSTTY_POINT_TAG_SCREEN, column: point.column, row: point.row)
     }
 
-    func ref(_ tag: GhosttyPointTag, column: Int, row: Int) -> GhosttyGridRef? {
+    /// The library's point for a cell; nil for a negative column or row.
+    func point(_ tag: GhosttyPointTag, column: Int, row: Int) -> GhosttyPoint? {
         guard column >= 0, row >= 0 else { return nil }
         var point = GhosttyPoint()
         point.tag = tag
         point.value.coordinate = GhosttyPointCoordinate(x: UInt16(column), y: UInt32(row))
+        return point
+    }
+
+    func ref(_ tag: GhosttyPointTag, column: Int, row: Int) -> GhosttyGridRef? {
+        guard let point = point(tag, column: column, row: row) else { return nil }
         var ref = GhosttyGridRef()
         guard ghostty_terminal_grid_ref(terminal, point, &ref) == GHOSTTY_SUCCESS else { return nil }
         return ref
