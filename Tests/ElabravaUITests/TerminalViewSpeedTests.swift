@@ -82,15 +82,25 @@ import Testing
     /// With `font.features` the letters are shaped by Core Text; a shaped
     /// run is cached, so a frame of the same text costs little more, and
     /// the first frame, which shapes every row, stays under the budget too.
+    /// The first frame is timed on three new views, each with a cold cache
+    /// of its own, and the fastest counts: one sample on the shared CI
+    /// runner took 333 ms once (2026-12-05) while the code was unchanged.
     @Test func aFrameWithLigaturesFitsTheBudget() {
         let settings = Settings(
             config: ConfigFile(text: "[font]\nfamily = \"Maple Mono\"\nfeatures = [\"calt\", \"cv04\"]\n"))
-        let view = fullView(settings)
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
-        let start = ContinuousClock.now
-        view.cacheDisplay(in: view.bounds, to: rep)
-        let elapsed = ContinuousClock.now - start
-        let first = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+        var view = fullView(settings)
+        var rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        var first = Double.infinity
+        for run in 0..<3 {
+            if run > 0 {
+                view = fullView(settings)
+                rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+            }
+            let start = ContinuousClock.now
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let elapsed = ContinuousClock.now - start
+            first = min(first, Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15)
+        }
         let frame = milliseconds(20) { view.cacheDisplay(in: view.bounds, to: rep) }
         if ProcessInfo.processInfo.environment["ELABRAVA_SPEED"] != nil {
             print("speed with features: first \(String(format: "%.2f", first)) ms, frame \(String(format: "%.2f", frame)) ms")
