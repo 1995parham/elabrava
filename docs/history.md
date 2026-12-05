@@ -5,7 +5,8 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 ## Fonts
 
 - The app does not use `Bundle.module` because 0.2.1 crashed at launch on every Mac but the CI runner: the accessor that SwiftPM generated on the runner looked only at the top of the app folder and at the runner's build folder, and stopped the app with `fatalError` when neither had the bundle. A check on CI did not see it, because the build folder was still there.
-- Before 0.4.2 italic Persian was upright on macOS 26, because macOS 26 ignores the cascade's matrix; `TerminalFonts.font(for:bold:italic:)` now makes the slanted Vazir Code itself.
+- Before 0.4.2 italic Persian was upright on macOS 26, because macOS 26 ignores the cascade's matrix; 0.4.2 made a slanted Vazir Code of its own (`TerminalFonts.font(for:bold:italic:)`). For the same reason `TerminalView.drawGlyph` scaled an icon that was still wider than its cells.
+- 0.6.0 requires macOS 27, which applies the cascade's matrix, and dropped both workarounds. On 2026-12-05 on macOS 27.2.1, at 9 to 30 points in JetBrains Mono and Maple Mono, the italic faces' Persian drew the same pixels as the face of its own at the same baseline (through `draw(at:)` the face of its own sat one pixel lower from 17 points, because its ascender is larger than the main family's, which every other cell uses), and no icon of Symbols Nerd Font Mono was wider than its cell in any of the four faces.
 
 ## Drawing the cells
 
