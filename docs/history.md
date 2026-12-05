@@ -12,6 +12,10 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 
 - 0.4.7: a font's Powerline half circle is as tall as its em, so with `font.line_height` above 1 the cell's background showed above and below it. The app now draws half an ellipse as tall as the cell.
 
+## Find bar and command palette
+
+- 0.6.0 put the find bar and the command palette on interactive glass (`GlassPanel`) with corners concentric with the window. The snapshot cannot show glass; on 2026-12-05 Parham opened both in the built app on macOS 27.2.1 and saw them on glass.
+
 ## Drawing speed
 
 - On 2026-12-03 a full frame of `TerminalViewSpeedTests` took 60 ms with one `NSAttributedString` for each cell. After drawing letters by row (`GlyphRow`), shaping each right-to-left run once (`ShapedLines`) and redrawing only the changed rows, a full frame took 12 ms and a row 3 ms.
