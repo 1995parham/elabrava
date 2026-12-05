@@ -120,10 +120,8 @@ import Testing
         #expect(bar.field.superview === bar.content)
         #expect(bar.count.superview === bar.content)
         #expect(bar.glass.cornerRadius >= FindBar.radius)
-        if #available(macOS 27, *) {
-            #expect(bar.glass.effectIsInteractive)
-            #expect(bar.cornerConfiguration != nil)
-        }
+        #expect(bar.glass.effectIsInteractive)
+        #expect(bar.cornerConfiguration != nil)
     }
 
     @Test func aClickOnTheGlassBesideTheControlsStaysOnTheBar() {

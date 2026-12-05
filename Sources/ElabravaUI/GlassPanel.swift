@@ -26,7 +26,7 @@ class GlassPanel: NSView {
         glass.autoresizingMask = [.width, .height]
         glass.cornerRadius = radius
         glass.tintColor = NSColor(settings.background).withAlphaComponent(0.6)
-        if #available(macOS 27, *) { glass.effectIsInteractive = true }
+        glass.effectIsInteractive = true
         content.frame = bounds
         content.autoresizingMask = [.width, .height]
         glass.contentView = content
@@ -40,14 +40,12 @@ class GlassPanel: NSView {
 
     /// Each corner follows the container's corner it is near, and is never
     /// sharper than `radius`.
-    @available(macOS 27, *)
     override var cornerConfiguration: NSViewCornerConfiguration? {
         .corners(radius: .containerConcentric(radius))
     }
 
     /// The glass has one radius for its four corners: the largest of the
     /// effective ones, so a corner near the window's corner follows it.
-    @available(macOS 27, *)
     override func viewDidChangeEffectiveCornerRadii() {
         super.viewDidChangeEffectiveCornerRadii()
         guard let radii = effectiveCornerRadii else { return }

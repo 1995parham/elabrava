@@ -25,11 +25,9 @@ extension TerminalView: NSGestureRecognizerDelegate {
     func connectTouch() {
         let pan = NSPanGestureRecognizer(target: self, action: #selector(touchPanned(_:)))
         pan.buttonMask = 0
-        if #available(macOS 27, *) {
-            // One finger: two fingers are the system's.
-            pan.minimumNumberOfTouches = 1
-            pan.maximumNumberOfTouches = 1
-        }
+        // One finger: two fingers are the system's.
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 1
         let press = NSPressGestureRecognizer(target: self, action: #selector(touchPressed(_:)))
         press.buttonMask = 0
         let doubleTap = NSClickGestureRecognizer(target: self, action: #selector(touchTapped(_:)))
@@ -38,8 +36,6 @@ extension TerminalView: NSGestureRecognizerDelegate {
         let tap = NSClickGestureRecognizer(target: self, action: #selector(touchTapped(_:)))
         tap.buttonMask = 0
         for recognizer in [pan, press, doubleTap, tap] as [NSGestureRecognizer] {
-            // The default from macOS 27; before it, none.
-            recognizer.allowedTouchTypes = .direct
             // After the button mask, which sets it for the buttons it names.
             recognizer.delaysPrimaryMouseButtonEvents = true
             recognizer.delegate = self

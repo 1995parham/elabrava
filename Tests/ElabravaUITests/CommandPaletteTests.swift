@@ -417,17 +417,15 @@ import Testing
         for item in [palette.field, palette.empty] { #expect(item.superview === palette.content) }
         #expect(palette.table.isDescendant(of: palette.content))
         #expect(palette.glass.cornerRadius >= CommandPalette.radius)
-        if #available(macOS 27, *) {
-            #expect(palette.glass.effectIsInteractive)
-            #expect(palette.cornerConfiguration != nil)
-            // The glass takes the largest effective radius, never one under
-            // the palette's own.
-            palette.viewDidChangeEffectiveCornerRadii()
-            let radii = try! #require(palette.effectiveCornerRadii)
-            let largest = max(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight)
-            #expect(palette.glass.cornerRadius == largest)
-            #expect(min(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight) >= CommandPalette.radius)
-        }
+        #expect(palette.glass.effectIsInteractive)
+        #expect(palette.cornerConfiguration != nil)
+        // The glass takes the largest effective radius, never one under
+        // the palette's own.
+        palette.viewDidChangeEffectiveCornerRadii()
+        let radii = try! #require(palette.effectiveCornerRadii)
+        let largest = max(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight)
+        #expect(palette.glass.cornerRadius == largest)
+        #expect(min(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight) >= CommandPalette.radius)
     }
 
     @Test func aClickAndTheWheelOnTheGlassDoNotReachTheTerminal() {
