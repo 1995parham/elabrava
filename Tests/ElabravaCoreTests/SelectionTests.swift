@@ -36,6 +36,15 @@ import Testing
         #expect(GridLocation(x: 200, y: -1).cell(columns: 80, rows: 24) == (79, 0))
     }
 
+    @Test func theGridFitsInsideThePaddingAndBelowTheTitleBar() {
+        let geometry = GridGeometry(cellWidth: 8.5, cellHeight: 17)
+        // (900 - 24) / 8.5 = 103.06; (560 - 24 - 28) / 17 = 29.88.
+        #expect(geometry.grid(width: 900, height: 560, padding: 12, titlebar: 28) == (103, 29))
+        #expect(geometry.grid(width: 900, height: 560, padding: 0, titlebar: 0) == (105, 32))
+        // A view too small for a cell still has two columns and a row.
+        #expect(geometry.grid(width: 10, height: 10, padding: 12, titlebar: 28) == (2, 1))
+    }
+
     private func terminal(_ text: String, rows: Int = 3) -> Terminal {
         let terminal = Terminal(columns: 20, rows: rows)
         terminal.resize(columns: 20, rows: rows, cellWidth: 8, cellHeight: 16)

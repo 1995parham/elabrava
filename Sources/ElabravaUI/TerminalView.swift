@@ -211,16 +211,15 @@ public final class TerminalView: NSView {
 
     /// The columns and rows that fit inside the padding.
     private func grid() -> (Int, Int) {
-        let padding = gridPadding
-        let columns = Int((bounds.width - 2 * padding) / cell.width)
-        let rows = Int((bounds.height - 2 * padding - titlebarHeight) / cell.height)
-        return (max(columns, 2), max(rows, 1))
+        GridGeometry(cellWidth: Double(cell.width), cellHeight: Double(cell.height)).grid(
+            width: Double(bounds.width), height: Double(bounds.height), padding: Double(gridPadding),
+            titlebar: Double(titlebarHeight))
     }
 
     /// The window's content goes under its transparent title bar; the text starts below it.
     var titlebarHeight: CGFloat {
         guard let window, tmux.pane == nil else { return 0 }
-        return window.frame.height - window.contentLayoutRect.height
+        return window.titlebarHeight
     }
 
     // MARK: Drawing
@@ -415,4 +414,10 @@ public final class TerminalView: NSView {
         if status.bell.marked { waitToBeShown() }
         waitForAgentShown()
     }
+}
+
+extension NSWindow {
+    /// The height of the title bar (and the tab bar) over the content,
+    /// which goes under them (`.fullSizeContentView`).
+    var titlebarHeight: CGFloat { frame.height - contentLayoutRect.height }
 }
