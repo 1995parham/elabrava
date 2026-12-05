@@ -141,6 +141,13 @@ import UniformTypeIdentifiers
         #expect(PNG.image(Data(PNG.signature + [UInt8](repeating: 0, count: 32))) == nil)
     }
 
+    @Test func rgbaIsCopiedAsItIs() {
+        // Bytes past the image are left out.
+        let image = (rgba + [9, 9, 9, 9]).withUnsafeBytes { ImageFormat.rgba.image($0, width: 2, height: 2) }
+        #expect(image.map(bytes) == rgba)
+        #expect(rgba.dropLast().withUnsafeBytes { ImageFormat.rgba.image($0, width: 2, height: 2) } == nil)
+    }
+
     @Test func placeholderCellsShowAVirtualPlacement() {
         let (terminal, _) = terminal()
         // A virtual placement of two cells (U=1), then its two cells: the

@@ -128,7 +128,7 @@ public enum ImageFormat: Int, Sendable {
             let source = bytes.bindMemory(to: UInt8.self)
             switch self {
             case .rgba:
-                for index in 0..<(count * 4) { out[index] = source[index] }
+                if let to = out.baseAddress, let from = source.baseAddress { to.update(from: from, count: count * 4) }
             case .rgb:
                 for pixel in 0..<count {
                     out[pixel * 4] = source[pixel * 3]
