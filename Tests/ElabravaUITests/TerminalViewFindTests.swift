@@ -108,4 +108,43 @@ import Testing
         // The click did not reach the terminal, which kept its selection.
         #expect(view.terminal.selectedText == "costa brava")
     }
+
+    @Test func theBarIsOnInteractiveGlassWithConcentricCorners() {
+        let view = view("hola")
+        view.showFind("hola")
+        let bar = try! #require(view.findBar)
+        #expect(bar.glass.superview === bar)
+        #expect(bar.glass.contentView === bar.content)
+        #expect(bar.glass.frame == bar.bounds)
+        #expect(bar.content.frame == bar.bounds)
+        #expect(bar.field.superview === bar.content)
+        #expect(bar.count.superview === bar.content)
+        #expect(bar.glass.cornerRadius >= FindBar.radius)
+        if #available(macOS 27, *) {
+            #expect(bar.glass.effectIsInteractive)
+            #expect(bar.cornerConfiguration != nil)
+        }
+    }
+
+    @Test func aClickOnTheGlassBesideTheControlsStaysOnTheBar() {
+        let view = view("costa brava")
+        view.terminal.selectAll()
+        view.showFind("costa")
+        let bar = try! #require(view.findBar)
+        // Between the field and the count, on the glass: the view that the
+        // hit test finds is inside the bar, and its click goes up the chain
+        // to the bar, not to the terminal.
+        let point = bar.convert(NSPoint(x: bar.count.frame.minX - 4, y: FindBar.size.height / 2), to: view)
+        let hit = try! #require(view.hitTest(view.convert(point, to: view.superview)))
+        #expect(hit !== view)
+        #expect(hit.isDescendant(of: bar))
+        let event = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: NSPoint(x: point.x, y: view.bounds.height - point.y), modifierFlags: [],
+            timestamp: 1, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        hit.mouseDown(with: event)
+        hit.mouseUp(with: event)
+        hit.rightMouseDown(with: event)
+        hit.otherMouseDown(with: event)
+        #expect(view.terminal.selectedText == "costa brava")
+    }
 }

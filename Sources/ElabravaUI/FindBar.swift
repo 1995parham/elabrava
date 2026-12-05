@@ -6,8 +6,10 @@ import ElabravaCore
 /// The search is the core's `TerminalSearch`; the bar only turns keys and
 /// clicks into its calls. Return and ⌘G go to the next match, toward the
 /// older output; Shift-Return and ⇧⌘G to the previous one; Escape closes.
+/// It is a `GlassPanel`: interactive glass, concentric corners, and every
+/// mouse button stays on it.
 @MainActor
-final class FindBar: NSView, NSTextFieldDelegate {
+final class FindBar: GlassPanel, NSTextFieldDelegate {
     let search: TerminalSearch
     let field = NSTextField()
     let count = NSTextField(labelWithString: "")
@@ -19,15 +21,11 @@ final class FindBar: NSView, NSTextFieldDelegate {
     private var refreshing = false
 
     static let size = NSSize(width: 360, height: 34)
+    static let radius: CGFloat = 7
 
     init(search: TerminalSearch, settings: Settings) {
         self.search = search
-        super.init(frame: NSRect(origin: .zero, size: Self.size))
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(settings.palette[0]).cgColor
-        layer?.borderColor = NSColor(settings.palette[8]).cgColor
-        layer?.borderWidth = 1
-        layer?.cornerRadius = 7
+        super.init(frame: NSRect(origin: .zero, size: Self.size), radius: Self.radius, settings: settings)
 
         field.placeholderString = "Find"
         field.bezelStyle = .roundedBezel
@@ -51,26 +49,11 @@ final class FindBar: NSView, NSTextFieldDelegate {
         }
         count.frame = NSRect(x: right - 84, y: (height - 16) / 2, width: 80, height: 16)
         field.frame = NSRect(x: 8, y: (height - 24) / 2, width: right - 84 - 14, height: 24)
-        for item in [field, count, previous, next, close] { addSubview(item) }
+        for item in [field, count, previous, next, close] { content.addSubview(item) }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-    override var isFlipped: Bool { true }
-
-    // A click on the bar outside its controls stays on the bar: in the
-    // terminal view under it, it would take the keys from the field and
-    // reach the program as a click on the rows below.
-    override func mouseDown(with event: NSEvent) {}
-    override func mouseDragged(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) {}
-    override func rightMouseDown(with event: NSEvent) {}
-    override func rightMouseDragged(with event: NSEvent) {}
-    override func rightMouseUp(with event: NSEvent) {}
-    override func otherMouseDown(with event: NSEvent) {}
-    override func otherMouseDragged(with event: NSEvent) {}
-    override func otherMouseUp(with event: NSEvent) {}
 
     private func button(_ symbol: String, _ tip: String, _ action: Selector) -> NSButton {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip) ?? NSImage()

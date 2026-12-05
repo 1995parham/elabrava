@@ -405,4 +405,56 @@ import Testing
         #expect(closed["items"]?.array?.first?["title"] == "Actual Size")
         #expect(view.commandPalette == nil)
     }
+
+    @Test func itIsOnInteractiveGlassWithConcentricCorners() {
+        let (_, view) = open()
+        controller.show(in: view, focus: true)
+        let palette = try! #require(view.commandPalette)
+        palette.layoutSubtreeIfNeeded()
+        #expect(palette.glass.superview === palette)
+        #expect(palette.glass.contentView === palette.content)
+        #expect(palette.content.frame == palette.bounds)
+        for item in [palette.field, palette.empty] { #expect(item.superview === palette.content) }
+        #expect(palette.table.isDescendant(of: palette.content))
+        #expect(palette.glass.cornerRadius >= CommandPalette.radius)
+        if #available(macOS 27, *) {
+            #expect(palette.glass.effectIsInteractive)
+            #expect(palette.cornerConfiguration != nil)
+            // The glass takes the largest effective radius, never one under
+            // the palette's own.
+            palette.viewDidChangeEffectiveCornerRadii()
+            let radii = try! #require(palette.effectiveCornerRadii)
+            let largest = max(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight)
+            #expect(palette.glass.cornerRadius == largest)
+            #expect(min(radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight) >= CommandPalette.radius)
+        }
+    }
+
+    @Test func aClickAndTheWheelOnTheGlassDoNotReachTheTerminal() {
+        let (window, view) = open()
+        view.terminal.write((1...200).map { "line \($0)" }.joined(separator: "\r\n"))
+        view.terminal.selectAll()
+        let selected = view.terminal.selectedText
+        controller.show(in: view, focus: true)
+        let palette = try! #require(view.commandPalette)
+        palette.layoutSubtreeIfNeeded()
+        let top = view.terminal.screen().lines.first
+        // Left of the field, on the glass: the hit view is inside the
+        // palette, and its events go up the chain to the palette.
+        let point = palette.convert(NSPoint(x: 4, y: CommandPalette.header / 2), to: view)
+        let hit = try! #require(view.hitTest(view.convert(point, to: view.superview)))
+        #expect(hit.isDescendant(of: palette))
+        let click = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 1,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        hit.mouseDown(with: click)
+        hit.mouseUp(with: click)
+        hit.rightMouseDown(with: click)
+        let wheel = NSEvent(
+            cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 5, wheel2: 0, wheel3: 0)!)!
+        hit.scrollWheel(with: wheel)
+        #expect(view.terminal.selectedText == selected)
+        #expect(view.terminal.screen().lines.first == top)
+        #expect(view.commandPalette != nil)
+    }
 }
