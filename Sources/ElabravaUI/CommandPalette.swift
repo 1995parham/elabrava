@@ -156,6 +156,21 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
         onResize?()
     }
 
+    /// Adds lines that came later (tmux's, which are asked off the main
+    /// thread), keeping the text and a line the person selected.
+    func add(_ more: [PaletteItem]) {
+        let ids = Set(items.map(\.id))
+        let more = more.filter { !ids.contains($0.id) }
+        guard !more.isEmpty else { return }
+        let chosen = selected > 0 ? rows[selected].item.id : nil
+        items += more
+        rows = rank(items, field.stringValue, recent)
+        table.reloadData()
+        empty.isHidden = !rows.isEmpty
+        select(chosen.flatMap { id in rows.firstIndex { $0.item.id == id } } ?? (rows.isEmpty ? -1 : 0))
+        onResize?()
+    }
+
     /// Called after `filter` changes the number of lines, to fit the height.
     var onResize: (() -> Void)?
 

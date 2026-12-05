@@ -145,6 +145,18 @@ public enum TmuxTabs {
             || (error.hasPrefix("error connecting to ") && error.contains("(No such file or directory)"))
     }
 
+    /// Runs `query`, which asks tmux, off the main thread and gives its
+    /// answer to `then` on the main actor. tmux answers in a few
+    /// milliseconds, but a server that hangs must not stop the keys.
+    public static func ask<Answer: Sendable>(
+        _ query: @escaping @Sendable () -> Answer, then: @escaping @Sendable @MainActor (Answer) -> Void
+    ) {
+        Task.detached(priority: .userInitiated) {
+            let answer = query()
+            await then(answer)
+        }
+    }
+
     /// `environment` with no tmux pane in it. An app started from a tmux
     /// pane (`open -n` there) has the pane's `TMUX`, and with it a tab's
     /// tmux would go to that server, not the default one, and refuse to

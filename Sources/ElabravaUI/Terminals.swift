@@ -44,8 +44,9 @@ final class Terminals {
     /// A tab is closing, while its window is still in its tab group; the
     /// app delegate keeps it for ⇧⌘T.
     var onClosing: ((NSWindow, TerminalView) -> Void)?
-    /// The control socket's `palette` in a tab's window; the app delegate sets it.
-    var onPalette: ((TerminalView, String, Bool?) -> JSON)?
+    /// The control socket's `palette` in a tab's window, answered when tmux
+    /// has given its lines; the app delegate sets it.
+    var onPalette: ((TerminalView, String, Bool?, @escaping (JSON) -> Void) -> Void)?
 
     private var entries: [Int: Entry] = [:]
     private var waiters: [Int: [Waiter]] = [:]
@@ -218,10 +219,8 @@ final class Terminals {
         case .commands(let tab):
             answer(entries[tab]!.view.commandList)
         case .palette(let tab, let text, let show):
-            guard let result = onPalette?(entries[tab]!.view, text, show) else {
-                return fail(.badRequest, "Elabrava has no command palette now.")
-            }
-            answer(result)
+            guard let onPalette else { return fail(.badRequest, "Elabrava has no command palette now.") }
+            onPalette(entries[tab]!.view, text, show) { reply(Control.Response(id: id, result: $0)) }
         }
     }
 

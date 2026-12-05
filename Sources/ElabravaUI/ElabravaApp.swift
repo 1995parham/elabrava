@@ -137,7 +137,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         dock.source = { [terminals] in Self.progress(of: terminals) }
         Self.watchBlocked(in: terminals)
         terminals.reload = { [live] in live.reload(again: true) }
-        terminals.onPalette = { [weak self] view, text, show in self?.palette.handle(view, text: text, show: show) ?? [:] }
+        terminals.onPalette = { [weak self] view, text, show, reply in
+            guard let self else { return reply([:]) }
+            palette.handle(view, text: text, show: show, reply: reply)
+        }
         palette.showTmuxWindow = { [weak self] in self?.tmuxWindowShower() }
         terminals.tabOfPane = { [weak self] in self?.tab(ofPane: $0) }
         live.onChange = { [weak self, terminals, notifier] settings in

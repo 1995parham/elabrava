@@ -64,55 +64,115 @@ final class CommandPaletteController {
     }
 
     /// Opens the palette over `view` with `query`, or gives an open one the
-    /// text.
+    /// text. tmux's lines (`tmuxEntries`) join it when tmux answers, unless
+    /// `tmux` gives them already.
     @discardableResult
-    func show(in view: TerminalView, query: String = "", focus: Bool) -> CommandPalette {
+    func show(in view: TerminalView, query: String = "", focus: Bool, tmux: [Entry]? = nil) -> CommandPalette {
         if let open = view.commandPalette {
             return view.showPalette(items: open.items, recent: history.ids, query: query, focus: focus) { _ in }
         }
         // Each palette keeps its own actions: their targets come from its
         // view, and another window's palette may be open at the same time.
-        let entries = self.entries(for: view)
-        let actions = Dictionary(entries.map { ($0.item.id, $0.run) }, uniquingKeysWith: { first, _ in first })
-        return view.showPalette(items: entries.map(\.item), recent: history.ids, query: query, focus: focus) {
+        let actions = Actions(entries(for: view) + (tmux ?? []))
+        let palette = view.showPalette(items: actions.items, recent: history.ids, query: query, focus: focus) {
             [weak self] item in
-            guard let action = actions[item.id] else { return }
+            guard let action = actions.runs[item.id] else { return }
             self?.history.use(item.id)
             action()
+        }
+        if tmux == nil {
+            tmuxEntries(for: view) { [weak palette, weak view] more in
+                guard let palette, let view, view.commandPalette === palette else { return }
+                palette.add(actions.add(more))
+            }
+        }
+        return palette
+    }
+
+    /// The actions of one palette, by item id; tmux's come later.
+    private final class Actions {
+        private(set) var items: [PaletteItem] = []
+        private(set) var runs: [String: () -> Void] = [:]
+
+        init(_ entries: [Entry]) { _ = add(entries) }
+
+        /// Adds the entries whose id is new; their items.
+        func add(_ entries: [Entry]) -> [PaletteItem] {
+            let new = entries.filter { runs[$0.item.id] == nil }
+            for entry in new { runs[entry.item.id] = entry.run }
+            items += new.map(\.item)
+            return new.map(\.item)
         }
     }
 
     /// The control socket's `palette`: opens (`show` true) or closes (false)
-    /// the palette over `view`, and gives the items `text` finds.
-    func handle(_ view: TerminalView, text: String, show: Bool?) -> JSON {
-        switch show {
-        case true?: self.show(in: view, query: text, focus: false)
-        case false?: view.closePalette()
-        case nil: break
+    /// the palette over `view`, and gives the items `text` finds, tmux's
+    /// lines included, once tmux has answered.
+    func handle(_ view: TerminalView, text: String, show: Bool?, reply: @escaping (JSON) -> Void) {
+        tmuxEntries(for: view) { [weak self, weak view] more in
+            guard let self, let view else { return reply(Control.palette([], open: false)) }
+            switch show {
+            case true?: self.show(in: view, query: text, focus: false, tmux: more)
+            case false?: view.closePalette()
+            case nil: break
+            }
+            if let open = view.commandPalette, open.field.stringValue == text {
+                return reply(Control.palette(open.rows, open: true))
+            }
+            let rows = Palette.rank((entries(for: view) + more).map(\.item), query: text, recent: history.ids)
+            reply(Control.palette(rows, open: view.commandPalette != nil))
         }
-        if let open = view.commandPalette, open.field.stringValue == text {
-            return Control.palette(open.rows, open: true)
-        }
-        let rows = Palette.rank(entries(for: view).map(\.item), query: text, recent: history.ids)
-        return Control.palette(rows, open: view.commandPalette != nil)
     }
 
     // MARK: The items
 
     typealias Entry = (item: PaletteItem, run: () -> Void)
 
-    /// Every item for a palette over `view`: the menu's actions, the tabs,
-    /// then the palette's own.
+    /// Every item for a palette over `view` that needs no answer from tmux:
+    /// the menu's actions, the tabs, then the palette's own.
     func entries(for view: TerminalView) -> [Entry] {
         var entries: [Entry] = []
         if let menu = menu() { entries += menuEntries(menu, title: "", from: view) }
         entries += tabEntries()
-        entries += tmuxEntries(for: view)
-        entries += tmuxWindowEntries()
         entries += tmuxSearchEntries(for: view)
         entries += ownEntries()
         var seen = Set<String>()
         return entries.filter { seen.insert($0.item.id).inserted }
+    }
+
+    /// The lines that ask tmux, asked off the main thread: the bindings of
+    /// `view`'s tmux client, then the windows while `[tmux] tabs` is on.
+    /// `then` gets them on the main actor; at once, with none, when there
+    /// is no tmux.
+    func tmuxEntries(for view: TerminalView, then: @escaping ([Entry]) -> Void) {
+        guard let tmux = tmux() else { return then([]) }
+        let pid = view.pid
+        let windows = showTmuxWindow() != nil
+        let answer = { [weak self] (answer: TmuxAnswer) in
+            guard let self else { return then([]) }
+            then(tmuxEntries(answer, tmux: tmux) + tmuxWindowEntries(answer.windows))
+        }
+        TmuxTabs.ask(
+            { () -> TmuxAnswer in
+                let bindings = pid.flatMap { pid -> (client: String, prefix: String, [TmuxBindings.Binding])? in
+                    guard
+                        let client = TmuxTabs.clients(
+                            tmux: tmux.program, environment: tmux.environment, server: tmux.server)?[pid],
+                        let (prefix, bindings) = TmuxBindings.read(
+                            tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+                    else { return nil }
+                    return (client.name, prefix, bindings)
+                }
+                let list = windows ? TmuxWindows.read(tmux: tmux.program, environment: tmux.environment, server: tmux.server) : []
+                return TmuxAnswer(bindings: bindings, windows: list)
+            }, then: { answer($0) })
+    }
+
+    /// What tmux gave for a palette: the client of the view's program with
+    /// its prefix and bindings, and the windows.
+    struct TmuxAnswer: Sendable {
+        var bindings: (client: String, prefix: String, [TmuxBindings.Binding])?
+        var windows: [TmuxWindows.Window]
     }
 
     /// The items of `menu` and its submenus that are enabled for a terminal
@@ -181,28 +241,24 @@ final class CommandPaletteController {
         }
     }
 
-    /// The bindings of tmux's prefix table when `view`'s program is a tmux
-    /// client (a tab of `[tmux] tabs`, or any shell that `exec`ed tmux);
-    /// each runs in that client as the prefix and its key would.
-    func tmuxEntries(for view: TerminalView) -> [Entry] {
-        guard let pid = view.pid, let tmux = tmux() else { return [] }
-        let clients = TmuxTabs.clients(tmux: tmux.program, environment: tmux.environment, server: tmux.server) ?? [:]
-        guard let client = clients[pid],
-            let (prefix, bindings) = TmuxBindings.read(
-                tmux: tmux.program, environment: tmux.environment, server: tmux.server)
-        else { return [] }
+    /// The bindings of tmux's prefix table when the view's program is a
+    /// tmux client (a tab of `[tmux] tabs`, or any shell that `exec`ed
+    /// tmux); each runs in that client as the prefix and its key would.
+    private func tmuxEntries(
+        _ answer: TmuxAnswer, tmux: (program: String, environment: [String: String], server: String?)
+    ) -> [Entry] {
+        guard let (client, prefix, bindings) = answer.bindings else { return [] }
         return TmuxBindings.items(prefix: prefix, bindings: bindings).compactMap { item in
             guard let key = TmuxBindings.key(item.id) else { return nil }
-            let arguments = TmuxBindings.arguments(client: client.name, prefix: prefix, key: key)
+            let arguments = TmuxBindings.arguments(client: client, prefix: prefix, key: key)
             return (item, { Self.run(tmux.program, arguments, environment: tmux.environment, server: tmux.server) })
         }
     }
 
     /// "Main: 2 nvim" for every window of every session of the default
     /// server, while `[tmux] tabs` is on.
-    func tmuxWindowEntries() -> [Entry] {
-        guard let show = showTmuxWindow(), let tmux = tmux() else { return [] }
-        let windows = TmuxWindows.read(tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+    private func tmuxWindowEntries(_ windows: [TmuxWindows.Window]) -> [Entry] {
+        guard let show = showTmuxWindow() else { return [] }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return zip(TmuxWindows.items(windows, home: home), windows).map { item, window in (item, { show(window) }) }
     }
