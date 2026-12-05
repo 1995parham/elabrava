@@ -105,22 +105,32 @@ import Testing
     }
 
     /// Writes `lines` on one connection and reads `count` answer lines, or
-    /// nil when the server closes first.
-    private nonisolated func exchange(_ path: String, _ lines: [String], count: Int) async throws -> [String]? {
+    /// nil when the server closes first. With `oneByOne`, each line goes
+    /// only after the answers to the lines before it came.
+    private nonisolated func exchange(_ path: String, _ lines: [String], count: Int, oneByOne: Bool = false) async throws
+        -> [String]?
+    {
         try await Task.detached {
             let fd = try ControlClient.connect(path)
             defer { close(fd) }
             var limit = timeval(tv_sec: 20, tv_usec: 0)
             _ = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
-            let request = Data(lines.map { $0 + "\n" }.joined().utf8)
-            _ = request.withUnsafeBytes { write(fd, $0.baseAddress!, $0.count) }
             var received = Data()
             var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-            while received.filter({ $0 == UInt8(ascii: "\n") }).count < count {
-                let read = read(fd, &buffer, buffer.count)
-                guard read > 0 else { return nil }
-                received.append(contentsOf: buffer[0..<read])
+            func readAnswers(_ count: Int) -> Bool {
+                while received.filter({ $0 == UInt8(ascii: "\n") }).count < count {
+                    let read = read(fd, &buffer, buffer.count)
+                    guard read > 0 else { return false }
+                    received.append(contentsOf: buffer[0..<read])
+                }
+                return true
             }
+            for (index, chunk) in (oneByOne ? lines.map { [$0] } : [lines]).enumerated() {
+                let request = Data(chunk.map { $0 + "\n" }.joined().utf8)
+                _ = request.withUnsafeBytes { write(fd, $0.baseAddress!, $0.count) }
+                if oneByOne, !readAnswers(index + 1) { return nil }
+            }
+            guard readAnswers(count) else { return nil }
             return String(decoding: received, as: UTF8.self).split(separator: "\n").map(String.init)
         }.value
     }
@@ -151,7 +161,8 @@ import Testing
     }
 
     /// Past the high-water mark the server stops reading, and reads again
-    /// once the client takes the answers.
+    /// once the client takes the answers: each request goes only after the
+    /// answer before it was read, so it reaches a reader that was stopped.
     @Test func aConnectionPastItsHighWaterIsReadAgainLater() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(atPath: folder) }
@@ -161,7 +172,7 @@ import Testing
         }
         defer { server.stop() }
         let requests = (1...4).map { #"{"id":\#($0),"method":"screen","params":{"tab":1}}"# }
-        let answers = try #require(try await exchange(path, requests, count: 4))
+        let answers = try #require(try await exchange(path, requests, count: 4, oneByOne: true))
         #expect(answers.count == 4)
     }
 
