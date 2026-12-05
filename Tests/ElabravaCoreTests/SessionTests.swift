@@ -105,6 +105,20 @@ import Testing
         #expect(Session.folder("tmp/a", isFolder: { _ in true }) == nil)
     }
 
+    @Test func aFolderIsAFolderAndAFileIsNot() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "elabrava-folder-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "notes.txt")
+        try Data("synthetic".utf8).write(to: file)
+        let link = folder.appending(path: "link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        #expect(FileManager.default.isFolder(atPath: folder.path))
+        #expect(FileManager.default.isFolder(atPath: link.path))
+        #expect(!FileManager.default.isFolder(atPath: file.path))
+        #expect(!FileManager.default.isFolder(atPath: folder.appending(path: "gone").path))
+    }
+
     @Test func aFrameOffEveryScreenGoesToTheMainScreen() {
         let main = CGRect(x: 0, y: 0, width: 1440, height: 875)
         let left = CGRect(x: -1920, y: 0, width: 1920, height: 1055)

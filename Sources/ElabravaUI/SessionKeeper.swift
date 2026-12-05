@@ -167,9 +167,6 @@ final class SessionKeeper {
     }
 
     private static func folder(_ folder: String?) -> String? {
-        Session.folder(folder) { path in
-            var isFolder: ObjCBool = false
-            return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
-        }
+        Session.folder(folder, isFolder: FileManager.default.isFolder(atPath:))
     }
 }
