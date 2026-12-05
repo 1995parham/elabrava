@@ -51,6 +51,14 @@ pid_t elabrava_spawn(const char *path, char *const argv[], char *const envp[], c
         signal(SIGUSR1, SIG_DFL);
         if (directory != NULL) (void)chdir(directory);
         execve(path, argv, envp);
+        // Say why on the terminal before the end; only write(2), which is
+        // async-signal-safe, and no strlen.
+        static const char failed[] = "elabrava: cannot run ";
+        size_t length = 0;
+        while (path[length] != '\0') length++;
+        (void)write(STDERR_FILENO, failed, sizeof failed - 1);
+        (void)write(STDERR_FILENO, path, length);
+        (void)write(STDERR_FILENO, "\r\n", 2);
         _exit(127);
     }
     free(open_fds);

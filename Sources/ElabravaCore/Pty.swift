@@ -4,8 +4,21 @@ import Foundation
 /// A program on a pseudo terminal: what it writes comes to `onOutput` on the
 /// main queue, and `write` sends it input.
 public final class Pty: @unchecked Sendable {
-    public enum Failure: Error, Equatable {
+    public enum Failure: Error, Equatable, CustomStringConvertible {
         case spawn(errno: Int32)
+        /// The program is not a file this user may run (`access` with
+        /// `X_OK`); execve does not search `PATH`, so a bare name such as
+        /// `fish` is not found.
+        case notExecutable(path: String, errno: Int32)
+
+        public var description: String {
+            switch self {
+            case .spawn(let errno): String(cString: strerror(errno))
+            case .notExecutable(let path, let errno):
+                "\(path): \(String(cString: strerror(errno)))"
+                    + (path.hasPrefix("/") ? "" : " (give the program's full path)")
+            }
+        }
     }
 
     public let pid: pid_t
@@ -31,6 +44,8 @@ public final class Pty: @unchecked Sendable {
         variables["COLORTERM"] = "truecolor"
         variables["TERM_PROGRAM"] = "Elabrava"
         if variables["LANG"] == nil { variables["LANG"] = "en_US.UTF-8" }
+        let path = command.hasPrefix("/") || directory == nil ? command : "\(directory!)/\(command)"
+        guard access(path, X_OK) == 0 else { throw .notExecutable(path: command, errno: errno) }
         let argv = ([name] + arguments).map { strdup($0) } + [nil]
         let envp = variables.sorted { $0.key < $1.key }.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer {

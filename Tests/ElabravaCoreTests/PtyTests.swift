@@ -188,4 +188,38 @@ import Testing
         #expect(size.ws_col == 65535 && size.ws_row == 65535)
         #expect(size.ws_xpixel == 65535 && size.ws_ypixel == 0)
     }
+
+    /// A program that is not an executable file (a bare name, which execve
+    /// does not look up in `PATH`) is refused before the spawn, with a
+    /// reason the tab can show.
+    @Test func aProgramThatCannotRunIsRefused() {
+        for command in ["elabrava-no-such-program", "/elabrava-no-such-program", "/etc/hosts"] {
+            #expect(throws: Pty.Failure.self, "\(command)") {
+                try Pty(
+                    command: command, environment: [:], columns: 40, rows: 5, login: false, onOutput: { _ in },
+                    onExit: {})
+            }
+        }
+        let failure = Pty.Failure.notExecutable(path: "fish", errno: ENOENT)
+        #expect(failure.description == "fish: No such file or directory (give the program's full path)")
+    }
+
+    /// A program that passes the check but cannot start (its interpreter
+    /// is missing) says so on the terminal before the tab ends.
+    @Test func aFailedStartSaysWhy() async throws {
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent("elabrava-\(UUID().uuidString)")
+        try "#!/elabrava-no-such-interpreter\n".write(to: script, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: script) }
+        try #require(chmod(script.path, 0o755) == 0)
+        var output = Data()
+        var ended = false
+        let pty = try Pty(
+            command: script.path, environment: [:], columns: 200, rows: 5, login: false,
+            onOutput: { output.append($0) }, onExit: { ended = true })
+        defer { pty.terminate() }
+        let deadline = Date.now + 30
+        while !ended, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(ended)
+        #expect(String(decoding: output, as: UTF8.self).hasPrefix("elabrava: cannot run \(script.path)\r"))
+    }
 }
