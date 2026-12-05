@@ -39,7 +39,7 @@ public final class Pty: @unchecked Sendable {
         }
         var parent: Int32 = -1
         let pid = elabrava_spawn(
-            command, argv, envp, directory, UInt16(columns), UInt16(rows), UInt16(clamping: width),
+            command, argv, envp, directory, UInt16(clamping: columns), UInt16(clamping: rows), UInt16(clamping: width),
             UInt16(clamping: height), &parent)
         guard pid > 0 else { throw .spawn(errno: errno) }
         self.pid = pid
@@ -80,7 +80,9 @@ public final class Pty: @unchecked Sendable {
 
     public func resize(columns: Int, rows: Int, width: Int, height: Int) {
         guard !closed else { return }
-        var size = winsize(ws_row: UInt16(rows), ws_col: UInt16(columns), ws_xpixel: UInt16(width), ws_ypixel: UInt16(height))
+        var size = winsize(
+            ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: columns), ws_xpixel: UInt16(clamping: width),
+            ws_ypixel: UInt16(clamping: height))
         _ = ioctl(fd, TIOCSWINSZ, &size)
     }
 

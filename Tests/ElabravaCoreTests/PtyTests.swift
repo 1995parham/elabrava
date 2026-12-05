@@ -176,4 +176,16 @@ import Testing
         pty.terminate()
         #expect(pty.localModes == nil)
     }
+
+    /// A size past what `winsize` holds is clamped, not a trap.
+    @Test func aHugeSizeIsClamped() throws {
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "read line"], environment: [:], columns: 40, rows: 5, login: false,
+            onOutput: { _ in }, onExit: {})
+        defer { pty.terminate() }
+        pty.resize(columns: 1 << 40, rows: 70_000, width: Int.max, height: -1)
+        let size = pty.size()
+        #expect(size.ws_col == 65535 && size.ws_row == 65535)
+        #expect(size.ws_xpixel == 65535 && size.ws_ypixel == 0)
+    }
 }
