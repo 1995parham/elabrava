@@ -34,9 +34,14 @@ import UniformTypeIdentifiers
 
     /// A PNG of `rgba`, made with ImageIO.
     private func png(width: Int, height: Int, rgba: [UInt8]) -> Data {
+        file(.png, width: width, height: height, rgba: rgba)
+    }
+
+    /// A file of `type` holding `rgba`, made with ImageIO.
+    private func file(_ type: UTType, width: Int, height: Int, rgba: [UInt8]) -> Data {
         let image = rgba.withUnsafeBytes { ImageFormat.rgba.image($0, width: width, height: height)! }
         let data = NSMutableData()
-        let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+        let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)!
         CGImageDestinationAddImage(destination, image, nil)
         #expect(CGImageDestinationFinalize(destination))
         return data as Data
@@ -117,6 +122,23 @@ import UniformTypeIdentifiers
         // within the rounding of premultiplied alpha.
         #expect(decoded[7] == 64)
         for (got, want) in zip(decoded[4..<7], pixels[4..<7]) { #expect(abs(Int(got) - Int(want)) <= 4) }
+    }
+
+    @Test func onlyAPNGIsDecoded() {
+        let made = PNG.image(png(width: 2, height: 2, rgba: rgba))
+        #expect(made?.width == 2 && made?.height == 2)
+        // ImageIO reads these too; a program must not reach those readers.
+        for type in [UTType.tiff, .jpeg, .bmp] {
+            #expect(PNG.image(file(type, width: 2, height: 2, rgba: rgba)) == nil, "\(type.identifier)")
+            let (terminal, replies) = terminal()
+            terminal.write(
+                kitty("a=T,f=100,i=5", file(type, width: 2, height: 2, rgba: rgba).base64EncodedString()))
+            #expect(replies.text.contains("i=5;E"), "\(type.identifier)")
+            _ = terminal.screen()
+            #expect(terminal.images().isEmpty, "\(type.identifier)")
+        }
+        // The signature alone is not a PNG.
+        #expect(PNG.image(Data(PNG.signature + [UInt8](repeating: 0, count: 32))) == nil)
     }
 
     @Test func placeholderCellsShowAVirtualPlacement() {

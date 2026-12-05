@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Where an image is drawn against the text, as `GhosttyImageLayer` numbers
 /// them. A kitty placement's z-index picks its layer: below
@@ -156,24 +157,31 @@ public enum ImageFormat: Int, Sendable {
 }
 
 /// The PNG decoder that libghostty-vt asks for: it ships none, and rejects
-/// a PNG without one.
+/// a PNG without one. Only a PNG is read: ImageIO reads many formats, and
+/// a program must not reach its TIFF, PSD or JPEG 2000 readers through a
+/// kitty image with `f=100`.
 public enum PNG {
-    /// The size of the PNG in `data`, nil when ImageIO cannot read it.
-    public static func size(_ data: Data) -> (width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            let width = properties[kCGImagePropertyPixelWidth] as? Int,
-            let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
+    /// The eight bytes every PNG starts with.
+    static let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+
+    /// The image of the PNG in `data`; nil when it does not start with the
+    /// PNG signature or ImageIO cannot read it as a PNG.
+    public static func image(_ data: Data) -> CGImage? {
+        guard data.starts(with: signature),
+            let source = CGImageSourceCreateWithData(
+                data as CFData, [kCGImageSourceTypeIdentifierHint: UTType.png.identifier] as CFDictionary),
+            CGImageSourceGetType(source) as String? == UTType.png.identifier,
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil), image.width > 0, image.height > 0
         else { return nil }
-        return (width, height)
+        return image
     }
 
-    /// Decodes the PNG in `data` into `buffer`, which holds `width * height
-    /// * 4` bytes: straight RGBA, row by row from the top left. False when
-    /// ImageIO cannot read it or its size is not the one given.
-    public static func decode(_ data: Data, width: Int, height: Int, into buffer: UnsafeMutableRawPointer) -> Bool {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil), image.width == width, image.height == height,
+    /// Draws `image` into `buffer`, which holds `image.width *
+    /// image.height * 4` bytes: straight RGBA, row by row from the top
+    /// left. False when no bitmap context can be made on it.
+    public static func decode(_ image: CGImage, into buffer: UnsafeMutableRawPointer) -> Bool {
+        let (width, height) = (image.width, image.height)
+        guard
             let context = CGContext(
                 data: buffer, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
