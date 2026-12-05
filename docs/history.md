@@ -1,0 +1,66 @@
+# History
+
+The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a real run saw, and how fast things were. The rules themselves stay in `CLAUDE.md`; this file says why they are there. What is still not proven is in [`not-proven.md`](not-proven.md).
+
+## Fonts
+
+- The app does not use `Bundle.module` because 0.2.1 crashed at launch on every Mac but the CI runner: the accessor that SwiftPM generated on the runner looked only at the top of the app folder and at the runner's build folder, and stopped the app with `fatalError` when neither had the bundle. A check on CI did not see it, because the build folder was still there.
+- Before 0.4.2 italic Persian was upright on macOS 26, because macOS 26 ignores the cascade's matrix; `TerminalFonts.font(for:bold:italic:)` now makes the slanted Vazir Code itself.
+
+## Drawing the cells
+
+- 0.4.7: a font's Powerline half circle is as tall as its em, so with `font.line_height` above 1 the cell's background showed above and below it. The app now draws half an ellipse as tall as the cell.
+
+## Drawing speed
+
+- On 2026-12-03 a full frame of `TerminalViewSpeedTests` took 60 ms with one `NSAttributedString` for each cell. After drawing letters by row (`GlyphRow`), shaping each right-to-left run once (`ShapedLines`) and redrawing only the changed rows, a full frame took 12 ms and a row 3 ms.
+
+## Sessions
+
+- The child closes every descriptor above 2 because Foundation's `Pipe` is not close-on-exec: a shell started while the app or a test read a pipe to its end kept the write end, and the reader waited for the shell. This was a `just test` hang in TerminfoTests.
+
+## tmux tabs
+
+- On 2026-12-04 a test copy started from a shell inside tmux attached to the person's own `Main` session: `TMUX_TMPDIR` alone does not move a command off the pane's server. A check from inside tmux now runs tmux with `env -u TMUX`.
+- On 2026-12-05 a real run found that a replay of a tmux tab's images before tmux's `smcup` lands on the primary screen, where nothing shows.
+
+## tmux control mode
+
+- On 2026-12-04 a `refresh-client` written as the tabs closed ran in zsh, after Escape, a killed client and a failed attach: the gateway's pty was the shell's again. Nothing now goes to tmux before `%session-changed` or after the detach or the end.
+- On 2026-12-04 every pane's cursor was at 0, 0: a session change asked for while effects ran reached tmux in another order than the replies were queued in, so a pane got another command's reply as its cursor. `TmuxController.run` now makes it wait.
+
+## Program status
+
+- Before 0.4.2 a program's end was seen only when the shell took the terminal back, which missed a program in a nested shell, a shell without job control and a program that reported and quit before the chunk was read. `ForegroundWatch` now looks at the foreground group's members.
+
+## Scrolling and selection
+
+- On 2026-12-03 `CGEvent.postToPid` reached the app with keys but not with the mouse or the wheel, with and without the app active, and a menu key equivalent (⌘A, ⌘C) needed the app active. So the mouse path is tested with made `NSEvent`s.
+
+## Clipboard and paste
+
+- A real run on 2026-12-03 checked a write with `printf '\e]52;c;%s\a'`, a read with `allow`, `deny` and `ask` (no answer while the sheet is up, the empty answer at once to a second read), and the notice.
+- Before 0.4.2 a paste was sent raw, with no bracketed paste.
+- A real run on 2026-12-04 in a test copy logged one `ESC [?2004h` from tmux 3.8 at attach, with only a `sh` pane, and nothing when panes or programs changed. tmux then dropped the frame for a pane that did not ask, so `sh` ran the first line of a paste. This is why paste protection asks tmux for the pane's `bracket_paste_flag`.
+
+## Identity queries
+
+- On 2026-12-04 ncurses was tried with `TERMINFO` set to the bundle's folder: it still found `~/.terminfo` and the system's entries.
+- A real run on 2026-12-04 in a test copy read `TERM`, `infocmp -x` and `tput` of the new capabilities, a private tmux 3.8 server's `#{client_termfeatures}` with and without a `terminal-features` line, an OSC 8 link and OSC 9;4 through tmux, and the ssh wrapper with a fake ssh in the path. No host with sshd was there, so the terminfo install on a real host was only tried with the remote command run locally.
+- A real run on 2026-12-03 (neovim 0.12.7, `g:clipboard = 'osc52'`, `read = "deny"`) saw `getreg('+')` return an empty string, once after 2.5 s on a machine under heavy load (neovim shows "Waiting for OSC 52 response" after 1 s), then in 0.1 s. It never hit neovim's 10 s time-out.
+
+## Shell integration
+
+- On 2026-12-04 a test copy with a private tmux 3.8 showed what tmux passes from the server script: OSC 7 of the active pane, host included, only with `set-titles on` and the `osc7` terminal feature, and never OSC 133, 9, 777 or 7501.
+
+## Folder access
+
+- On 2026-12-03 the `tccd` log showed that the read after `tccutil reset` waits until the person answers the dialog.
+- During a run with a test config in the repository's `build/`, each new ad-hoc build made macOS ask for Documents again, with the app's main thread waiting on the read. The terminal that ran the session lost its own Documents access too, and `tccutil reset SystemPolicyDocumentsFolder <bundle id>` with one more read brought the dialog back.
+
+## Toolchain
+
+- On 2026-12-03 a stale `PackageDescription.swiftmodule/*.private.swiftinterface` from Command Line Tools 15.3 made every manifest fail with "reference to member 'v26' cannot be resolved" and then a link error for `Package.__allocating_init`. The two stale files were removed from `/Library/Developer/CommandLineTools/usr/lib/swift/pm/ManifestAPI/PackageDescription.swiftmodule/` on Parham's Mac.
+- On 2026-12-04 the pty tests failed on the shared CI runner while they passed on a Mac, and 0.4.2 was left unpublished: a login `sh` read `/etc/profile` for seconds there, its `path_helper` was in the program's process group, and waits of 100 ms or 5 s ran out. Other suites on the main actor also kept the group test from looking during the whole second of a `sleep 1`. The tests now start no login shell and wait for a mark with a 30 s deadline.
+- On 2026-12-03 `mlugg/setup-zig` still ran on Node.js 20, so CI installs Zig with `scripts/zig.sh`.
+- Releases 0.5.4 to 0.5.6 only fixed builds that broke on the runner's older Swift (type inference and `strdup` in tests). CI now pins Xcode 27.2, whose Swift is the one the code is written with.
