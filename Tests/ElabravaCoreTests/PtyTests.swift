@@ -222,4 +222,64 @@ import Testing
         try #require(ended)
         #expect(String(decoding: output, as: UTF8.self).hasPrefix("elabrava: cannot run \(script.path)\r"))
     }
+
+    /// More input than the terminal's queue holds, to a program that does
+    /// not read yet (stopped), does not hold the caller: the rest waits and
+    /// goes in order once the program reads.
+    @Test func aLargeWriteWaitsForTheProgram() async throws {
+        var output = Data()
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "stty raw -echo; printf ready; kill -STOP $$; exec cat"],
+            environment: [:], columns: 40, rows: 5, login: false, onOutput: { output.append($0) }, onExit: {})
+        defer { pty.terminate() }
+        let deadline = Date.now + 30
+        while !String(decoding: output, as: UTF8.self).contains("ready"), Date.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(String(decoding: output, as: UTF8.self).contains("ready"), "no ready mark in 30 s")
+        // Wait for the shell to stop, so that nothing reads.
+        var info = siginfo_t()
+        try #require(waitid(P_PID, id_t(pty.pid), &info, WSTOPPED | WNOWAIT) == 0)
+        let first = Data((0..<1500).map { "first \($0)\n" }.joined().utf8)
+        let second = Data((0..<1500).map { "second \($0)\n" }.joined().utf8)
+        pty.write(first)
+        pty.write(second)
+        output = Data()
+        kill(pty.pid, SIGCONT)
+        let expected = first + second
+        while output.count < expected.count, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(output.count >= expected.count, "\(output.count) of \(expected.count) bytes in 30 s")
+        #expect(output == expected)
+    }
+
+    /// A closed tab's program is reaped once SIGHUP ends it: no zombie.
+    @Test func terminateReapsTheProgram() async throws {
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "read line"], environment: [:], columns: 40, rows: 5, login: false,
+            onOutput: { _ in }, onExit: {})
+        pty.terminate()
+        // `WNOWAIT` looks without reaping; ECHILD says the app reaped it.
+        var info = siginfo_t()
+        let deadline = Date.now + 30
+        while waitid(P_PID, id_t(pty.pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0, Date.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(waitid(P_PID, id_t(pty.pid), &info, WEXITED | WNOHANG | WNOWAIT) == -1 && errno == ECHILD)
+    }
+
+    /// After the program's end of file the descriptor is closed, so nothing
+    /// reads or writes a number the system may give to another file.
+    @Test func theEndOfFileClosesTheTerminal() async throws {
+        var ended = false
+        let pty = try Pty(
+            command: "/bin/sh", arguments: ["-c", "exit 0"], environment: [:], columns: 40, rows: 5, login: false,
+            onOutput: { _ in }, onExit: { ended = true })
+        defer { pty.terminate() }
+        let deadline = Date.now + 30
+        while !ended, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(ended)
+        #expect(pty.localModes == nil)
+        #expect(pty.foregroundGroup == nil)
+        #expect(pty.terminalName == nil)
+    }
 }
