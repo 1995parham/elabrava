@@ -49,6 +49,9 @@ final class Terminals {
     /// The control socket's `palette` in a tab's window, answered when tmux
     /// has given its lines; the app delegate sets it.
     var onPalette: ((TerminalView, String, Bool?, @escaping (JSON) -> Void) -> Void)?
+    /// The control socket's `agents`, answered when tmux has named the
+    /// panes' windows; the app delegate sets it (`AgentsController`).
+    var onAgents: ((@escaping (JSON) -> Void) -> Void)?
 
     /// Shows a window of its own that the control socket opened, behind
     /// the window in front; a test swaps it for a recorder, so that no
@@ -214,15 +217,18 @@ final class Terminals {
             case nil: fail(.badRequest, "Elabrava has no quick terminal now.")
             }
         case .status(.tab(let tab), let report):
-            answer(status(tab, report))
+            answer(status(tab, report, pane: nil))
         case .status(.pane(let pane), let report):
             guard let tabOfPane else { return fail(.noSuchTab, "No tab shows the session of tmux pane \(pane).") }
             tabOfPane(pane) { [weak self] tab in
                 guard let self, let tab, entries[tab] != nil else {
                     return fail(.noSuchTab, "No tab shows the session of tmux pane \(pane).")
                 }
-                answer(status(tab, report))
+                answer(status(tab, report, pane: pane))
             }
+        case .agents:
+            guard let onAgents else { return fail(.badRequest, "Elabrava cannot list the agents now.") }
+            onAgents(answer)
         case .session(let target):
             guard let onSession else { return fail(.badRequest, "[tmux] tabs is off, or tmux was not found.") }
             onSession(target) { [weak self] shown in
@@ -248,9 +254,9 @@ final class Terminals {
 
     /// `status`: a report given to `tab` as the program would have written
     /// it, so the library checks it, and the title, the notification and
-    /// the badge follow.
-    private func status(_ tab: Int, _ report: String) -> JSON {
-        entries[tab]!.view.output(Data("\u{1B}]7501;\(report)\u{1B}\\".utf8))
+    /// the badge follow; the record keeps the tmux `pane` it names.
+    private func status(_ tab: Int, _ report: String, pane: String?) -> JSON {
+        entries[tab]!.view.receiveStatus(report, pane: pane)
         return info(tab)
     }
 

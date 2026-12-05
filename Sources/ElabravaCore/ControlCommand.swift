@@ -37,6 +37,7 @@ public enum ControlCommand {
           Elabrava ctl session host=death-star.home.1995parham.me
           Elabrava ctl status state=blocked kind=permission app=claude-code msg="Run the tests?"
           Elabrava ctl status state=clear
+          Elabrava ctl agents
         """
 
     /// The request line for the arguments after `ctl`, or a message.
@@ -65,7 +66,7 @@ public enum ControlCommand {
                 params[key] = value
             }
         }
-        let tabless: Set = ["list", "open", "reload", "quick", "session"]
+        let tabless: Set = ["list", "open", "reload", "quick", "session", "agents"]
         // In a tmux pane `$ELABRAVA_TAB` is the tab that was there when the
         // pane started, which a restart of the app changes: `status` names
         // the pane, and the app finds its tab.

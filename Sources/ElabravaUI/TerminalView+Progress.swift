@@ -16,6 +16,8 @@ struct TabStatus {
     /// The group of the program that reported working or blocked
     /// (`checkForeground`).
     var foreground: ForegroundWatch?
+    /// The tmux pane of the `status` report being written (`receiveStatus`).
+    var reportingPane: String?
     /// Clears the report at its deadline.
     var expiry: DispatchWorkItem?
     var strip: ProgressStrip?

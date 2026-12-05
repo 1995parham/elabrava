@@ -193,7 +193,8 @@ public struct MCPServer {
         type with elabrava_send (\\r is Return) and elabrava_keys, read the screen with elabrava_screen, \
         and wait for output with elabrava_wait instead of sleeping. With the shell integration, \
         elabrava_output gives a finished command's output (its last \(outputLines) lines unless you ask for more) and exit status, also after it scrolled off \
-        the screen, and elabrava_commands lists the recent ones. A tab is a real shell of the user.
+        the screen, and elabrava_commands lists the recent ones. elabrava_agents lists what every program that reports \
+        its status (other coding agents too) says, in every tab and tmux pane. A tab is a real shell of the user.
         """
 
     // MARK: The tools
@@ -356,6 +357,11 @@ public struct MCPServer {
                 "layout": ["type": "string", "description": "A tmuxp layout; loaded when its session does not run."],
                 "host": ["type": "string", "description": "A host of ssh's config; ssh, then tmux on the host."],
             ], required: []),
+        Tool(
+            name: "elabrava_agents", method: "agents",
+            description:
+                "List what every program that reports its status (OSC 7501 or elabrava's `status`, such as other coding agents) says, across all tabs and tmux panes: blocked first, then error, working, done and idle, the latest change first. Each has its tab, tab_title, pane (a tmux pane such as %3, or null), window (\"session: index name\" of that pane, or null), place, state, kind, percent, id, app, title, message and seconds since it took its state.",
+            properties: [:], required: []),
     ]
 
     // MARK: The process

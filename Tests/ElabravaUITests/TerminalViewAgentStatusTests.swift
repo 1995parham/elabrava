@@ -94,7 +94,8 @@ import Testing
             window.setTerminal(view, settings: .standard)
             return (window, view)
         }
-        ElabravaApp.watchBlocked(in: terminals)
+        let agents = AgentsController(terminals: terminals)
+        ElabravaApp.watchBlocked(in: terminals, agents: agents)
         let (_, window, view) = try #require(terminals.open())
         view.terminal.write(osc("state=blocked:kind=permission"))
         ElabravaApp.showBlocked(in: terminals)

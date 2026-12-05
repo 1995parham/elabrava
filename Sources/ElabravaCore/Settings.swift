@@ -220,7 +220,8 @@ public struct Settings: Sendable, Equatable {
         let agent = fallback.agentStatus
         agentStatus = AgentStatusOptions(
             enabled: take("agent_status.enabled", config.bool, else: agent.enabled),
-            notify: take("agent_status.notify", config.bool, else: agent.notify))
+            notify: take("agent_status.notify", config.bool, else: agent.notify),
+            menuBar: take("agent_status.menu_bar", config.bool, else: agent.menuBar))
         hideWhileTyping = take("mouse.hide_while_typing", config.bool, else: fallback.hideWhileTyping)
         let secure = fallback.security
         security = SecureInput.Options(
@@ -283,7 +284,7 @@ public struct Settings: Sendable, Equatable {
     /// `[cursor]`'s defaults, as the template writes them.
     static let cursorDefaults = CursorOptions(style: .block, blink: true)
     /// `[agent_status]`'s defaults, as the template writes them.
-    static let agentStatusDefaults = AgentStatusOptions(enabled: true, notify: true)
+    static let agentStatusDefaults = AgentStatusOptions(enabled: true, notify: true, menuBar: false)
     /// `[security]`'s defaults, as the template writes them.
     static let securityDefaults = SecureInput.Options(manual: false, automatic: true)
 }

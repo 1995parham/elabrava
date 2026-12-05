@@ -306,6 +306,11 @@ public struct ConfigFile: Sendable, Equatable {
         # A notification when a program in a tab that is not in front becomes
         # blocked or done (also needs [notifications] desktop).
         notify = true
+        # An item in the menu bar that counts the programs that are blocked,
+        # failed, working or done (✋ 2 ● 1), with a menu of them; picking
+        # one shows its tab (and its tmux pane). Hidden while none reports.
+        # Window › Agents… (⌥⌘A) lists them either way.
+        menu_bar = false
 
         [clipboard]
         # A program in a tab (tmux with set-clipboard on, vim or a shell over

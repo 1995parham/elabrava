@@ -18,14 +18,18 @@ extension TerminalView {
         // A tab whose shell `exec`ed tmux (`[tmux] tabs`) has tmux's client
         // as its shell, and the client ends only with the tab: its group
         // never holds anything but the "shell", and the watch would take
-        // each report away at once. The pane's program reports again.
-        if let pty, report.state == .working || report.state == .blocked, !TmuxPaneModes.isTmux(pty.pid) {
+        // each report away at once. The pane's program reports again. A
+        // report for a tmux pane (`status` with `pane`) is not of this
+        // tab's group either.
+        if let pty, report.state == .working || report.state == .blocked, status.reportingPane == nil,
+            !TmuxPaneModes.isTmux(pty.pid)
+        {
             var watch = status.foreground ?? ForegroundWatch(shell: pty.pid)
             watch.reported(foreground: pty.foregroundGroup)
             status.foreground = watch
         }
         let change = status.agent.receive(
-            report, at: ProcessInfo.processInfo.systemUptime, inFront: agentInFront,
+            report, pane: status.reportingPane, at: ProcessInfo.processInfo.systemUptime, inFront: agentInFront,
             notify: settings.agentStatus.notify)
         if let notice = change.notice { show(notice) }
         if change.changed { agentStatusChanged() }
@@ -44,7 +48,20 @@ extension TerminalView {
     private func show(_ notice: AgentStatusWatch.Notice) {
         let text = notice.text(tab: Tabs.title(terminal.title))
         Self.agentLog.info("a program is \(notice.report.state.rawValue, privacy: .public) behind")
-        onNotification?(text.title, text.body)
+        if let onAgentNotification {
+            onAgentNotification(text.title, text.body, notice.pane)
+        } else {
+            onNotification?(text.title, text.body)
+        }
+    }
+
+    /// The control socket's `status`: the report goes in as the program
+    /// would have written it, so the library checks it, and the record
+    /// keeps the tmux `pane` it names (nil for the tab's own).
+    func receiveStatus(_ report: String, pane: String?) {
+        status.reportingPane = pane
+        defer { status.reportingPane = nil }
+        output(Data("\u{1B}]7501;\(report)\u{1B}\\".utf8))
     }
 
     /// A notice the interval held back comes at its end (`heldUntil`).
@@ -86,6 +103,11 @@ extension TerminalView {
         if let observer = status.agentShownObserver { NotificationCenter.default.removeObserver(observer) }
         status.agentShownObserver = nil
         if status.agent.shown() { agentStatusChanged() }
+    }
+
+    /// tmux listed its panes: the records of a pane that is gone go.
+    func keepAgentPanes(_ panes: Set<String>) {
+        if status.agent.keepPanes(panes) { agentStatusChanged() }
     }
 
     /// `[agent_status]` changed: off drops the records and the reports.
