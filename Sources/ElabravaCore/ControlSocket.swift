@@ -1,10 +1,11 @@
 import Foundation
 
-/// The control socket's server: a Unix domain socket, never TCP, that any
-/// process of the same user may connect to. The folder it makes is 0700 and
-/// the socket 0600. Requests reach `handler` on the main queue, and each one
-/// gets its answer through the `reply` it is given, at once or later (a
-/// `wait`).
+/// The control socket's server: a Unix domain socket, never TCP, that only
+/// processes of the same user may connect to (`getpeereid`). The folder it
+/// makes is 0700, a folder of another user or that others may write to is
+/// refused, and the socket is 0600 from its start. Requests reach `handler`
+/// on the main queue, and each one gets its answer through the `reply` it
+/// is given, at once or later (a `wait`).
 @MainActor
 public final class ControlServer {
     public enum Failure: Error, Equatable {
@@ -14,23 +15,47 @@ public final class ControlServer {
         case notASocket(path: String)
         /// The path is longer than a socket address holds (103 bytes).
         case tooLong(path: String)
+        /// The folder belongs to another user, or others may write to it,
+        /// so another user could put their own socket there.
+        case unsafeFolder(path: String)
         case system(call: String, errno: Int32)
     }
 
     public typealias Handler = @MainActor (Control.Request, @escaping @MainActor (Control.Response) -> Void) -> Void
 
+    /// What one connection may hold, so a client that writes without
+    /// reading cannot grow the app without end.
+    public struct Limits: Sendable {
+        /// The answers not yet written; past it the connection is closed.
+        public var output: Int
+        /// The requests waiting for an answer (a `wait`); one more gets a
+        /// `bad_request`.
+        public var pending: Int
+        /// Past this much output the connection is not read until the
+        /// client takes the answers.
+        public var highWater: Int
+
+        public init(output: Int = 64 << 20, pending: Int = 64, highWater: Int = 1 << 20) {
+            self.output = output
+            self.pending = pending
+            self.highWater = highWater
+        }
+    }
+
     public let path: String
     private let listener: Int32
     private let source: DispatchSourceRead
     private let handler: Handler
+    private let limits: Limits
     private var clients: [ObjectIdentifier: Connection] = [:]
 
     /// Listens at `path`, after removing a stale socket that no process
     /// listens on.
-    public init(path: String, handler: @escaping Handler) throws(Failure) {
+    public init(path: String, limits: Limits = Limits(), handler: @escaping Handler) throws(Failure) {
         guard var address = socketAddress(path) else { throw .tooLong(path: path) }
         self.path = path
         self.handler = handler
+        self.limits = limits
 
         let folder = (path as NSString).deletingLastPathComponent
         if !folder.isEmpty, !FileManager.default.fileExists(atPath: folder) {
@@ -42,6 +67,10 @@ public final class ControlServer {
             }
         }
         var status = stat()
+        guard stat(folder.isEmpty ? "." : folder, &status) == 0 else { throw .system(call: "stat", errno: errno) }
+        guard status.st_mode & S_IFMT == S_IFDIR, status.st_uid == getuid(), status.st_mode & 0o022 == 0 else {
+            throw .unsafeFolder(path: folder)
+        }
         if lstat(path, &status) == 0 {
             guard status.st_mode & S_IFMT == S_IFSOCK else { throw .notASocket(path: path) }
             if let probe = try? ControlClient.connect(path) {
@@ -53,9 +82,13 @@ public final class ControlServer {
 
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw .system(call: "socket", errno: errno) }
+        // bind makes the file with the umask's mode; under 077 it is never
+        // open to others, not even until the chmod.
+        let mask = umask(0o077)
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
+        umask(mask)
         guard bound == 0, chmod(path, 0o600) == 0, listen(fd, 16) == 0 else {
             let failure = errno
             close(fd)
@@ -82,13 +115,24 @@ public final class ControlServer {
     private func accept() {
         let fd = Darwin.accept(listener, nil, nil)
         guard fd >= 0 else { return }
-        let connection = Connection(fd: fd)
+        var user = uid_t()
+        var group = gid_t()
+        guard getpeereid(fd, &user, &group) == 0, user == getuid() else {
+            close(fd)
+            return
+        }
+        let connection = Connection(fd: fd, limits: limits)
         connection.onLine = { [weak self, weak connection] line in
             guard let self, let connection else { return }
             switch Control.parse(line) {
             case .failure(let response):
                 connection.send(response.line)
             case .success(let request):
+                guard connection.pending < limits.pending else {
+                    let failure = Control.Failure(
+                        .badRequest, "At most \(limits.pending) requests wait for their answers on one connection.")
+                    return connection.send(Control.Response(id: request.id, error: failure).line)
+                }
                 connection.pending += 1
                 handler(request) { [weak connection] response in
                     connection?.pending -= 1
@@ -106,7 +150,8 @@ public final class ControlServer {
 }
 
 /// One client of the server: lines in, lines out, with the output kept
-/// until the socket takes it, so a large screen is never cut.
+/// until the socket takes it, so a large screen is never cut. Past
+/// `Limits.highWater` it stops reading, and past `Limits.output` it closes.
 @MainActor
 private final class Connection {
     var onLine: ((String) -> Void)?
@@ -118,19 +163,22 @@ private final class Connection {
     }
 
     private let fd: Int32
+    private let limits: ControlServer.Limits
     private let descriptor: Descriptor
     private let reader: DispatchSourceRead
     private var writer: DispatchSourceWrite?
     private var input = Data()
     private var output = Data()
     private var readEnded = false
+    private var readerSuspended = false
     private var closed = false
 
     /// The longest line taken: a request is small.
     private static let longestLine = 1 << 20
 
-    init(fd: Int32) {
+    init(fd: Int32, limits: ControlServer.Limits) {
         self.fd = fd
+        self.limits = limits
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         var on: Int32 = 1
@@ -150,10 +198,29 @@ private final class Connection {
         flush()
     }
 
+    /// Reads only while the output is under the high-water mark.
+    private func throttle() {
+        guard !closed, !readEnded else { return }
+        let full = output.count > limits.highWater
+        if full, !readerSuspended {
+            reader.suspend()
+        } else if !full, readerSuspended {
+            reader.resume()
+        } else {
+            return
+        }
+        readerSuspended = full
+    }
+
     func close() {
         guard !closed else { return }
         closed = true
         reader.cancel()
+        // A suspended source finishes its cancel only once resumed.
+        if readerSuspended {
+            readerSuspended = false
+            reader.resume()
+        }
         writer?.cancel()
         descriptor.released = true
         descriptor.end()
@@ -190,6 +257,8 @@ private final class Connection {
                 return close()
             }
         }
+        if output.count > limits.output { return close() }
+        throttle()
         if output.isEmpty {
             writer?.cancel()
             writer = nil

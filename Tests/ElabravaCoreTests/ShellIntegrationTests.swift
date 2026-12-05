@@ -74,6 +74,8 @@ import Testing
         #expect(first.count == CommandWatch.Finished.shownLength)
         #expect(first.hasSuffix("…"))
         #expect(CommandWatch.Finished(command: "a\nb", exitCode: 0, seconds: 1).body.hasPrefix("a b\n"))
+        // The command line loses control and format characters.
+        #expect(CommandWatch.Finished(command: "a\u{1b}b\u{202E}c", exitCode: 0, seconds: 1).body.hasPrefix("a bc\n"))
     }
 
     @Test func onlyALongCommandBehindNotifies() {

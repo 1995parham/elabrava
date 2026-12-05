@@ -24,7 +24,7 @@ public enum TmuxWatch {
         }
 
         /// As the palette names it (`TmuxWindows.items`).
-        public var title: String { "\(session): \(index) \(name)" }
+        public var title: String { ProgramText.cleaned("\(session): \(index) \(name)") }
     }
 
     /// tmux sets a window's flag only while the window is not its session's

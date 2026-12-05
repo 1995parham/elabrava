@@ -114,10 +114,4 @@ import Testing
         #expect(ConfigFile.url(environment: ["XDG_CONFIG_HOME": "/tmp/x"]).path == "/tmp/x/elabrava/config.toml")
         #expect(ConfigFile.url(environment: [:]).path.hasSuffix("/.config/elabrava/config.toml"))
     }
-
-    @Test func aChangeKeepsTheComments() {
-        var config = ConfigFile(text: "# mine\n[font]\nsize = 14.0 # small\n")
-        config.set("font.size", .double(16.5))
-        #expect(config.text == "# mine\n[font]\nsize = 16.5 # small\n")
-    }
 }

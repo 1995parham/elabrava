@@ -59,6 +59,14 @@ import Testing
         #expect(asked == ["|build done", "tests|all green"])
     }
 
+    @Test func aNotificationsTextIsCleaned() {
+        let terminal = Terminal(columns: 20, rows: 2)
+        var asked: [String] = []
+        terminal.onNotification = { title, body in asked.append("\(title)|\(body)") }
+        terminal.write("\u{1b}]777;notify;a\u{202E}b;c\u{85}d\u{200B}e\u{07}")
+        #expect(asked == ["ab|c de"])
+    }
+
     @Test func theTitleAndTheBellReachTheApp() {
         let terminal = Terminal(columns: 20, rows: 2)
         var titles: [String] = []

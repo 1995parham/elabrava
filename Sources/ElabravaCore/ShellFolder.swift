@@ -45,7 +45,7 @@ extension ShellIntegration {
             guard let path = scheme == "file://" ? rest[slash...].removingPercentEncoding : String(rest[slash...])
             else { return nil }
             if isLocal(host, hostName: hostName) { return ShellFolder(path: path) }
-            let shown = AgentReport.cleaned(host)
+            let shown = ProgramText.cleaned(host)
             return ShellFolder(host: shown.isEmpty ? "?" : shown, path: path)
         }
         return nil

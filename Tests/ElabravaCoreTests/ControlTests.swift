@@ -24,7 +24,7 @@ import Testing
         let keys = try Control.parse(#"{"id":4,"method":"keys","params":{"tab":1,"keys":["ctrl+c","Up","enter"]}}"#).get()
         #expect(keys.call == .keys(tab: 1, keys: ["ctrl+c", "up", "enter"].compactMap(KeyChord.init(named:))))
         let wait = try Control.parse(#"{"id":5,"method":"wait","params":{"tab":1,"regex":"^\\$ $"}}"#).get()
-        #expect(wait.call == .wait(tab: 1, pattern: .regex("^\\$ $"), timeoutMilliseconds: Control.defaultWait))
+        #expect(wait.call == .wait(tab: 1, pattern: try .compiled("^\\$ $"), timeoutMilliseconds: Control.defaultWait))
         let reload = try Control.parse(#"{"id":6,"method":"reload"}"#).get()
         #expect(reload.call == .reload)
         #expect(reload.call.tab == nil)
@@ -72,12 +72,25 @@ import Testing
         #expect(remote.json["host"] == "web1")
     }
 
-    @Test func aPatternMatchesTheScreen() {
+    /// A regex is compiled once, in `parse`; one too long is refused, and
+    /// one that backtracks without end gives up within its budget.
+    @Test func aRegexIsBounded() throws {
+        let long = String(repeating: "a", count: Control.Pattern.longestRegex + 1)
+        #expect(throws: Control.Failure.self) { try Control.Pattern.compiled(long) }
+        let refused = Control.parse(#"{"id":7,"method":"wait","params":{"tab":1,"regex":"\#(long)"}}"#)
+        #expect((try? refused.get()) == nil)
+        let pattern = try Control.Pattern.compiled("(a+)+$")
+        let start = ProcessInfo.processInfo.systemUptime
+        #expect(!pattern.matches([String(repeating: "a", count: 40) + "b"]))
+        #expect(ProcessInfo.processInfo.systemUptime - start < 2)
+    }
+
+    @Test func aPatternMatchesTheScreen() throws {
         let lines = ["% echo hola", "hola", "% "]
         #expect(Control.Pattern.text("hola").matches(lines))
         #expect(!Control.Pattern.text("adiós").matches(lines))
-        #expect(Control.Pattern.regex("^hola$").matches(lines))
-        #expect(!Control.Pattern.regex("^ola").matches(lines))
+        #expect(try Control.Pattern.compiled("^hola$").matches(lines))
+        #expect(try !Control.Pattern.compiled("^ola").matches(lines))
         // A match may cross a line's end.
         #expect(Control.Pattern.text("hola\n%").matches(lines))
     }

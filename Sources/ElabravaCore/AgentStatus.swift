@@ -62,7 +62,7 @@ public struct AgentReport: Sendable, Equatable {
     /// One line for people: what it does, waits for or finished.
     public var message: String
 
-    /// A report; the text loses its invisible formatting (`cleaned`).
+    /// A report; the text loses its invisible formatting (`ProgramText.cleaned`).
     public init(
         _ state: State, kind: Kind? = nil, percent: Int? = nil, id: String = "", app: String = "", title: String = "",
         message: String = ""
@@ -71,25 +71,9 @@ public struct AgentReport: Sendable, Equatable {
         self.kind = state == .blocked ? kind : nil
         self.percent = percent.flatMap { (0...100).contains($0) ? $0 : nil }
         self.id = id
-        self.app = Self.cleaned(app)
-        self.title = Self.cleaned(title)
-        self.message = Self.cleaned(message)
-    }
-
-    /// The text without control characters and invisible formatting (the
-    /// direction overrides and isolates, the zero-width characters), as the
-    /// library asks of text shown outside the terminal, and without white
-    /// space at its ends. The zero-width non-joiner stays: Persian needs it.
-    public static func cleaned(_ text: String) -> String {
-        var scalars = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars {
-            switch scalar.properties.generalCategory {
-            case .control: scalars.append(" ")
-            case .format where scalar != "\u{200C}": continue
-            default: scalars.append(scalar)
-            }
-        }
-        return String(scalars).trimmingCharacters(in: .whitespacesAndNewlines)
+        self.app = ProgramText.cleaned(app)
+        self.title = ProgramText.cleaned(title)
+        self.message = ProgramText.cleaned(message)
     }
 
     /// The mark in the tab's title: "●" working, "✓" done, "✋" blocked for

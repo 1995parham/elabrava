@@ -64,7 +64,7 @@ struct TerminalFactory {
         window.setTerminal(view, settings: settings)
         window.center()
         if tab == 1 { window.setFrameAutosaveName("Elabrava") }
-        view.onTitle = { [weak window] in window?.title = Tabs.title($0) }
+        view.onTitle = { [weak window] in window?.title = $0 }
         // The settings at the command's end: a change of the file reaches old tabs too.
         view.onCommandFinished = { [weak window, live, notifier] finished in
             ElabravaApp.commandFinished(finished, in: window, settings: live.settings, notifier: notifier)

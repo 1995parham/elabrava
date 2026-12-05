@@ -6,9 +6,9 @@ import Foundation
 ///
 /// A small subset of TOML: `[section]` headers and `key = value`, where a
 /// value is a quoted string, an integer, a number with a fraction, a boolean
-/// or a list of strings. That is every setting the app has. A change from the
-/// app rewrites one value on its own line, so the person's comments and order
-/// stay as they wrote them. The reader is the one of Daftar for macOS
+/// or a list of strings. That is every setting the app has. As in TOML, a
+/// key set twice is an error, and only white space or a comment may follow a
+/// value or a header. The reader is the one of Daftar for macOS
 /// (`parham-alvani/notes-mac`, `ConfigFile.swift`), with numbers added.
 public struct ConfigFile: Sendable, Equatable {
     public enum Value: Sendable, Equatable {
@@ -17,22 +17,6 @@ public struct ConfigFile: Sendable, Equatable {
         case double(Double)
         case bool(Bool)
         case strings([String])
-
-        var toml: String {
-            switch self {
-            case .string(let text):
-                Self.quoted(text)
-            case .strings(let list):
-                "[" + list.map(Self.quoted).joined(separator: ", ") + "]"
-            case .int(let number): String(number)
-            case .double(let number): String(number)
-            case .bool(let flag): flag ? "true" : "false"
-            }
-        }
-
-        private static func quoted(_ text: String) -> String {
-            "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
-        }
     }
 
     public private(set) var text: String
@@ -48,46 +32,41 @@ public struct ConfigFile: Sendable, Equatable {
     }
 
     /// The lines that are not a header, a `key = value` with a value the
-    /// reader takes, a comment or blank, as "line 3: size = 14,5". Such a
-    /// line's key reads as missing.
+    /// reader takes, a comment or blank, as "line 3: size = 14,5", and
+    /// each line that sets a key again. Such a line's key reads as missing,
+    /// and so does a key set twice; the keys under a header that cannot be
+    /// read belong to no section.
     public var unreadable: [String] {
-        text.components(separatedBy: "\n").enumerated().compactMap { index, line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || trimmed.hasPrefix("#") || Self.header(trimmed) != nil { return nil }
-            if let (_, raw) = Self.assignment(trimmed), Self.value(raw) != nil { return nil }
-            return "line \(index + 1): \(trimmed)"
+        var seen: Set<String> = []
+        return lines.compactMap { line in
+            switch line.kind {
+            case .blank, .header: return nil
+            case .assignment(let path, let raw):
+                guard seen.insert(path).inserted else { return "line \(line.number): \(line.text) (set again)" }
+                if Self.value(raw) != nil { return nil }
+            case .other: break
+            }
+            return "line \(line.number): \(line.text)"
         }
     }
 
-    /// `section.key`, or `key` for the top of the file.
+    /// `section.key`, or `key` for the top of the file; nil also for a key
+    /// the file sets twice.
     public subscript(path: String) -> Value? {
-        let (section, key) = Self.split(path)
-        var current = ""
-        for line in text.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let header = Self.header(trimmed) {
-                current = header
-                continue
-            }
-            guard current == section, let (name, raw) = Self.assignment(trimmed), name == key else { continue }
-            return Self.value(raw)
+        let raws = lines.compactMap { line -> String? in
+            guard case .assignment(path, let raw) = line.kind else { return nil }
+            return raw
         }
-        return nil
+        guard raws.count == 1, let raw = raws.first else { return nil }
+        return Self.value(raw)
     }
 
     /// Every key the file sets, as `section.key`, in the file's order.
     public var keys: [String] {
-        var current = ""
-        var keys: [String] = []
-        for line in text.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let header = Self.header(trimmed) {
-                current = header
-            } else if let (name, _) = Self.assignment(trimmed) {
-                keys.append(current.isEmpty ? name : current + "." + name)
-            }
+        lines.compactMap { line in
+            guard case .assignment(let path, _) = line.kind else { return nil }
+            return path
         }
-        return keys
     }
 
     public func string(_ path: String) -> String? {
@@ -119,56 +98,63 @@ public struct ConfigFile: Sendable, Equatable {
         return nil
     }
 
-    /// Sets one value: in place when the key is there, else at the end of its
-    /// section, else in a new section at the end of the file.
-    public mutating func set(_ path: String, _ value: Value) {
-        let (section, key) = Self.split(path)
-        var lines = text.components(separatedBy: "\n")
-        var current = ""
-        var lastInSection: Int?
-        var sectionSeen = section.isEmpty
-        if section.isEmpty { lastInSection = -1 }
-        for (index, line) in lines.enumerated() {
+    /// One line of the file, read.
+    private struct Line {
+        enum Kind {
+            case blank
+            case header
+            /// `section.key` (no section: `key`; under a header that cannot
+            /// be read: a path no setting has) and the raw value.
+            case assignment(String, String)
+            case other
+        }
+
+        var number: Int
+        /// The line without white space at its ends.
+        var text: String
+        var kind: Kind
+    }
+
+    private var lines: [Line] {
+        var section: String? = ""
+        return text.components(separatedBy: "\n").enumerated().map { index, line in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let header = Self.header(trimmed) {
-                current = header
-                if header == section { sectionSeen = true; lastInSection = index }
-                continue
+            let kind: Line.Kind
+            if trimmed.isEmpty || trimmed.hasPrefix("#") {
+                kind = .blank
+            } else if trimmed.hasPrefix("[") {
+                section = Self.header(trimmed)
+                kind = section == nil ? .other : .header
+            } else if let (key, raw) = Self.assignment(trimmed) {
+                // A key under a header that cannot be read matches no path:
+                // a path never starts with a space.
+                kind = .assignment(section.map { $0.isEmpty ? key : $0 + "." + key } ?? " " + key, raw)
+            } else {
+                kind = .other
             }
-            guard current == section else { continue }
-            if !trimmed.isEmpty { lastInSection = index }
-            if let (name, _) = Self.assignment(trimmed), name == key {
-                let indent = line.prefix { $0 == " " || $0 == "\t" }
-                let comment = Self.trailingComment(line)
-                lines[index] = "\(indent)\(key) = \(value.toml)" + (comment.map { " " + $0 } ?? "")
-                text = lines.joined(separator: "\n")
-                return
-            }
+            return Line(number: index + 1, text: trimmed, kind: kind)
         }
-        let entry = "\(key) = \(value.toml)"
-        if sectionSeen, let at = lastInSection {
-            lines.insert(entry, at: at + 1)
-        } else {
-            while lines.last?.isEmpty == true { lines.removeLast() }
-            // One blank line before a new section, and none at the top of an empty file.
-            lines += (lines.isEmpty ? [] : [""]) + ["[\(section)]", entry]
-        }
-        text = lines.joined(separator: "\n")
-        if !text.hasSuffix("\n") { text += "\n" }
     }
 
-    private static func split(_ path: String) -> (String, String) {
-        guard let dot = path.lastIndex(of: ".") else { return ("", path) }
-        return (String(path[..<dot]), String(path[path.index(after: dot)...]))
-    }
-
+    /// The name of a `[section]` header, with nothing but white space or a
+    /// comment after it.
     private static func header(_ line: String) -> String? {
-        guard line.hasPrefix("["), let end = line.firstIndex(of: "]") else { return nil }
-        return line[line.index(after: line.startIndex)..<end].trimmingCharacters(in: .whitespaces)
+        guard line.hasPrefix("["), let end = line.firstIndex(of: "]"),
+            isEnd(line[line.index(after: end)...].unicodeScalars)
+        else { return nil }
+        let name = line[line.index(after: line.startIndex)..<end].trimmingCharacters(in: .whitespaces)
+        return name.isEmpty || name.contains("[") ? nil : name
+    }
+
+    /// Whether what follows a value or a header is only white space or a
+    /// comment.
+    private static func isEnd(_ rest: Substring.UnicodeScalarView) -> Bool {
+        let rest = rest.drop { $0 == " " || $0 == "\t" }
+        return rest.isEmpty || rest.first == "#"
     }
 
     private static func assignment(_ line: String) -> (String, String)? {
-        guard !line.hasPrefix("#"), let equals = line.firstIndex(of: "=") else { return nil }
+        guard let equals = line.firstIndex(of: "=") else { return nil }
         let key = line[..<equals].trimmingCharacters(in: .whitespaces)
         let raw = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
         return key.isEmpty ? nil : (key, raw)
@@ -177,7 +163,10 @@ public struct ConfigFile: Sendable, Equatable {
     private static func value(_ raw: String) -> Value? {
         // By scalars, so a combining mark after a quote leaves it a quote.
         let scalars = Substring(raw).unicodeScalars
-        if scalars.first == "\"" { return string(scalars.dropFirst()).map { .string($0.text) } }
+        if scalars.first == "\"" {
+            guard let string = string(scalars.dropFirst()), isEnd(string.rest) else { return nil }
+            return .string(string.text)
+        }
         if scalars.first == "[" {
             // `["a", "b"]`: quoted strings, a comma between them.
             let blank = { (scalar: Unicode.Scalar) in scalar == " " || scalar == "\t" }
@@ -189,7 +178,7 @@ public struct ConfigFile: Sendable, Equatable {
                 rest = item.rest.drop(while: blank)
                 if rest.first == "," { rest = rest.dropFirst().drop(while: blank) } else if rest.first != "]" { return nil }
             }
-            return .strings(list)
+            return isEnd(rest.dropFirst()) ? .strings(list) : nil
         }
         let bare = raw.split(separator: "#", maxSplits: 1).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
         if bare == "true" { return .bool(true) }
@@ -222,21 +211,6 @@ public struct ConfigFile: Sendable, Equatable {
             } else {
                 out.append(scalar)
             }
-        }
-        return nil
-    }
-
-    /// A `# comment` after the value, outside any quotes.
-    private static func trailingComment(_ line: String) -> String? {
-        var quoted = false
-        var escaped = false
-        guard let equals = line.firstIndex(of: "=") else { return nil }
-        for index in line[line.index(after: equals)...].indices {
-            let ch = line[index]
-            if escaped { escaped = false; continue }
-            if ch == "\\" { escaped = true; continue }
-            if ch == "\"" { quoted.toggle(); continue }
-            if ch == "#", !quoted { return String(line[index...]) }
         }
         return nil
     }

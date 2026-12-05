@@ -56,9 +56,9 @@ import Testing
     }
 
     @Test func theTextLosesInvisibleFormatting() {
-        #expect(AgentReport.cleaned(" a\u{202E}b\u{200B}c\td ") == "abc d")
+        #expect(ProgramText.cleaned(" a\u{202E}b\u{200B}c\td ") == "abc d")
         // The zero-width non-joiner stays for Persian.
-        #expect(AgentReport.cleaned("می\u{200C}خواهم") == "می\u{200C}خواهم")
+        #expect(ProgramText.cleaned("می\u{200C}خواهم") == "می\u{200C}خواهم")
         #expect(AgentReport(.done, title: "\u{2067}x\u{2069}").title == "x")
         // A kind goes only with blocked, a percent only in 0...100.
         #expect(AgentReport(.working, kind: .auth).kind == nil)

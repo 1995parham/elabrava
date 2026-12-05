@@ -32,6 +32,13 @@ import Testing
         #expect(call(#"{"tab":1,"state":"working","app":"a:b"}"#) == nil)
         #expect(call(#"{"tab":1,"state":"working","id":"a=b"}"#) == nil)
         #expect(call(#"{"pane":"3","state":"done"}"#) == nil)
+        // No control or format character: BEL, CAN, SUB and C1 end the OSC.
+        for bad in ["\\u0007", "\\u0018", "\\u001a", "\\u009c", "\\u001b", "\\u202e", "\\u200b", "\\u2028"] {
+            #expect(call(#"{"tab":1,"state":"working","app":"a\#(bad)b"}"#) == nil)
+            #expect(call(#"{"tab":1,"state":"working","id":"a\#(bad)b"}"#) == nil)
+        }
+        // The zero-width non-joiner stays for a Persian name.
+        #expect(call(#"{"tab":1,"state":"working","app":"می\u200cخواهم"}"#) != nil)
         #expect(call(#"{"state":"done"}"#) == nil)
     }
 
