@@ -19,6 +19,7 @@ public enum ControlCommand {
 
           Elabrava ctl list
           Elabrava ctl open directory=/tmp
+          Elabrava ctl open window=true
           Elabrava ctl send tab=1 'text="echo hola\\r"'
           Elabrava ctl keys tab=1 keys=ctrl+c
           Elabrava ctl wait tab=1 text=hola timeout_ms=5000

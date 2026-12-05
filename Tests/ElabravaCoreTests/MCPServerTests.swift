@@ -152,4 +152,20 @@ import Testing
         #expect(fake.launched == 1)
         #expect(fake.requests.last?["method"] == "open")
     }
+
+    /// The new app's first tab is in a window of its own already.
+    @Test func openInANewWindowStartsTheAppAndGivesItsFirstTab() {
+        let fake = Fake()
+        fake.running = false
+        fake.answer = { request in
+            request["method"] == "list" ? ["tabs": [["id": 1, "title": ""]]] : ["tab": ["id": 2]]
+        }
+        var server = fake.server()
+        let open = one(
+            &server,
+            #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"elabrava_open","arguments":{"window":true}}}"#)
+        #expect(fake.launched == 1)
+        #expect(fake.requests.map { $0["method"] } == ["list"])
+        #expect(open?["result"]?["content"]?.array?.first?["text"] == #"{"tab":{"id":1,"title":""}}"#)
+    }
 }

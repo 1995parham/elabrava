@@ -9,7 +9,8 @@ import Foundation
 ///     {"id":2,"error":{"code":"no_such_tab","message":"There is no tab 9."}}
 ///
 /// A tab is one terminal, named by an integer the app never gives twice.
-/// It is a native tab of a window; `open` adds one to the window in front.
+/// It is a native tab of a window; `open` adds one to the window in front,
+/// or with `window` makes a new window for it.
 public enum Control {
     /// The longest a `wait` may take.
     public static let longestWait = 60_000
@@ -19,7 +20,8 @@ public enum Control {
     /// What a request asks for, its parameters checked.
     public enum Call: Sendable, Equatable {
         case list
-        case open(command: String?, directory: String?)
+        /// A tab beside the tab in front, or in a new window when `window`.
+        case open(command: String?, directory: String?, window: Bool)
         case send(tab: Int, text: String)
         case keys(tab: Int, keys: [KeyChord])
         case screen(tab: Int)
@@ -181,11 +183,18 @@ public enum Control {
             guard let text = value.string else { throw Failure(.badRequest, "`\(key)` is a string.") }
             return text
         }
+        func flag(_ key: String) throws(Failure) -> Bool? {
+            switch params[key] {
+            case nil, .null?: return nil
+            case .bool(let flag)?: return flag
+            default: throw Failure(.badRequest, "`\(key)` is true or false.")
+            }
+        }
         switch method {
         case "list":
             return .list
         case "open":
-            return .open(command: try string("command"), directory: try string("directory"))
+            return .open(command: try string("command"), directory: try string("directory"), window: try flag("window") ?? false)
         case "send":
             guard let text = try string("text") else { throw Failure(.badRequest, "`send` needs `text`.") }
             return .send(tab: try tab(), text: text)
@@ -230,13 +239,7 @@ public enum Control {
             return .close(tab: try tab())
         case "search":
             guard let text = try string("text"), !text.isEmpty else { throw Failure(.badRequest, "`search` needs `text`.") }
-            var show = false
-            switch params["show"] {
-            case nil, .null?: break
-            case .bool(let flag)?: show = flag
-            default: throw Failure(.badRequest, "`show` is true or false.")
-            }
-            return .search(tab: try tab(), text: text, show: show)
+            return .search(tab: try tab(), text: text, show: try flag("show") ?? false)
         case "links":
             return .links(tab: try tab())
         case "reload":
@@ -267,13 +270,7 @@ public enum Control {
         case "commands":
             return .commands(tab: try tab())
         case "palette":
-            let show: Bool?
-            switch params["show"] {
-            case nil, .null?: show = nil
-            case .bool(let flag)?: show = flag
-            default: throw Failure(.badRequest, "`show` is true or false.")
-            }
-            return .palette(tab: try tab(), text: try string("text") ?? "", show: show)
+            return .palette(tab: try tab(), text: try string("text") ?? "", show: try flag("show"))
         case "session":
             let given = try [
                 string("name").map(SessionTarget.name), string("layout").map(SessionTarget.layout),
