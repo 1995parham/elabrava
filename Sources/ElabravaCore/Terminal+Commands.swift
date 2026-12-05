@@ -257,20 +257,6 @@ extension Terminal {
         var selection = GhosttySelection()
         selection.start = start
         selection.end = end
-        var formatter: GhosttyFormatter?
-        guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else {
-            return nil
-        }
-        defer { ghostty_formatter_free(formatter) }
-        var on = true
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &on)
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &on)
-        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection)
-        var bytes: UnsafeMutablePointer<UInt8>?
-        var length = 0
-        guard ghostty_formatter_format_alloc(formatter, nil, &bytes, &length) == GHOSTTY_SUCCESS else { return nil }
-        defer { ghostty_free(nil, bytes, length) }
-        guard let bytes else { return "" }
-        return String(decoding: UnsafeBufferPointer(start: bytes, count: length), as: UTF8.self)
+        return formattedText(selection)
     }
 }

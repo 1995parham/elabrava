@@ -128,7 +128,16 @@ extension Terminal {
     /// are joined, spaces at the ends of lines dropped, and right-to-left
     /// text kept in logical order. Nil when nothing is selected.
     public var selectedText: String? {
-        guard var selection = currentSelection else { return nil }
+        guard let selection = currentSelection else { return nil }
+        return formattedText(selection)
+    }
+
+    /// The text of `selection` as Copy gives it, from the library's
+    /// formatter with unwrap and trim on: rows that only wrapped are
+    /// joined, spaces at the ends of lines dropped, right-to-left text in
+    /// logical order. Nil when the formatter fails.
+    func formattedText(_ selection: GhosttySelection) -> String? {
+        var selection = selection
         var formatter: GhosttyFormatter?
         guard ghostty_formatter_terminal_new(nil, &formatter, terminal) == GHOSTTY_SUCCESS, let formatter else {
             return nil
