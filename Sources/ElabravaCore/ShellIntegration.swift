@@ -114,6 +114,9 @@ public struct CommandWatch: Sendable {
 
     private var running: (command: String, start: Double)?
 
+    /// The command line of the command that runs; nil at a prompt.
+    public var command: String? { running?.command }
+
     public init() {}
 
     /// A command started at `time`, in seconds on any clock that only goes

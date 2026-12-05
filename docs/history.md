@@ -35,6 +35,12 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 - On 2026-12-04 the app got tmux control mode (`tmux -CC`): each tmux window a native tab, each pane a view of its own, as in iTerm2. Two real runs found commands that reached zsh after a detach and replies that reached the wrong command, and both were fixed.
 - On 2026-12-05 Parham removed it. Nobody used it, `[tmux] tabs` gives a tab for each session with tmux's own prefix, status bar and copy mode, which control mode cannot give, and its rules in `docs/specs/` would have been a burden for the Linux app with no gain. It was about 2,600 lines of code, tests and recorded tmux output.
 
+## Tab colours
+
+- On 2026-12-05 tab colours came back as rules (`[tab_colors]`), but not on the tab bar: 0.4.6 had dropped `tab_accent` and `tab_selected_title` because AppKit gives no way to colour a native tab and in full screen the tab bar is in another window. The colour shows as a strip under the tab bar and as an emoji square in the title, which is plain text and shows wherever the title does.
+- The same day the first Persian test failed: `کار*` did not match `کار‌ها`, because the ZWNJ after `ر` makes one grapheme of the two, and the pattern compared graphemes. Patterns now compare Unicode scalars.
+- Before this change a tmux tab lost its session's name at the first bell or progress report: the app set `window.title` to the name, and `showTitle` wrote the program's title over it ("Elabrava" when tmux sets none). The name is now the tab's `givenTitle`.
+
 ## Program status
 
 - Before 0.4.2 a program's end was seen only when the shell took the terminal back, which missed a program in a nested shell, a shell without job control and a program that reported and quit before the chunk was read. `ForegroundWatch` now looks at the foreground group's members.

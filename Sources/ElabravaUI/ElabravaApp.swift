@@ -49,6 +49,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     var tmuxWatch = TmuxWatch.State()
     var tmuxWatchTimer: Timer?
     var tmuxLooking = false
+    /// A look at the tabs' tmux sessions runs (`lookAtTabSessions`).
+    var tabSessionsLooking = false
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at

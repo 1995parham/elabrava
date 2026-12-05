@@ -77,20 +77,31 @@ extension TerminalView {
         status.onChange?()
     }
 
-    /// The strip's place: the top edge, below the title bar and the tab bar.
+    /// The strips' place: the top edge, below the title bar and the tab
+    /// bar; the tab's colour first, then the progress.
     func placeProgress() {
-        status.strip?.frame = NSRect(x: 0, y: titlebarHeight, width: bounds.width, height: ProgressStrip.height)
+        tabColor.strip?.frame = NSRect(x: 0, y: titlebarHeight, width: bounds.width, height: TabColorStrip.height)
+        let top = titlebarHeight + (tabColor.strip?.isHidden == false ? TabColorStrip.height : 0)
+        status.strip?.frame = NSRect(x: 0, y: top, width: bounds.width, height: ProgressStrip.height)
     }
 
-    /// The tab's title: the program's, after the bell's mark, the progress
-    /// and the program status, and the lock while the tab wants secure input.
-    /// An ssh tab's is the host until the program sets one, with the
-    /// connection's mark first while it waits (`TerminalView+Reconnect`).
+    /// The tab's title: the program's (or the one the app gave), after the
+    /// bell's mark, the progress and the program status, the square of the
+    /// tab's colour, and the lock while the tab wants secure input. An ssh
+    /// tab's has the connection's mark first while it waits
+    /// (`TerminalView+Reconnect`).
     func showTitle() {
-        let program = terminal.title.isEmpty ? reconnect.watch?.host ?? "" : terminal.title
         let title = Tabs.title(
-            program, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current,
+            baseTitle, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current,
             connection: connectionMark)
-        onTitle?(SecureInput.title(title, secure: wantsSecureInput))
+        onTitle?(SecureInput.title(TabColors.title(title, mark: tabColor.mark), secure: wantsSecureInput))
+    }
+
+    /// Gives the tab a title of the app's (a tmux session's name), which
+    /// shows until its program sets one.
+    func give(title: String) {
+        givenTitle = title
+        updateTabColor()
+        showTitle()
     }
 }

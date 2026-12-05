@@ -100,6 +100,11 @@ public final class TerminalView: NSView {
     /// An ssh tab's connection, which runs the command again when ssh
     /// loses it (`TerminalView+Reconnect`).
     var reconnect = ReconnectState()
+    /// The tab's colour (`TerminalView+TabColor`).
+    var tabColor = TabColorState()
+    /// The title the app gave the tab (a tmux session's name), shown until
+    /// its program sets one.
+    var givenTitle: String?
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -114,7 +119,10 @@ public final class TerminalView: NSView {
         terminal = Terminal(columns: 80, rows: 24, settings: settings)
         super.init(frame: .zero)
         terminal.onReply = { [weak self] in self?.pty?.write($0) }
-        terminal.onTitle = { [weak self] _ in self?.showTitle() }
+        terminal.onTitle = { [weak self] _ in
+            self?.updateTabColor()
+            self?.showTitle()
+        }
         terminal.onNotification = { [weak self] in self?.onNotification?($0, $1) }
         terminal.onBell = { [weak self] in self?.rang() }
         terminal.onRenderHold = { [weak self] held in self?.renderHold(held) }
@@ -124,6 +132,7 @@ public final class TerminalView: NSView {
         connectDrop()
         connectAgentStatus()
         connectTouch()
+        connectTabColor()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`), and the pointer's shape
         // (`cursorUpdate`). The visible rect follows the frame.
@@ -391,6 +400,8 @@ public final class TerminalView: NSView {
     /// The bottom of the screen, also while the person reads the history.
     var screen: Screen { terminal.activeScreen() }
     var title: String { terminal.title }
+    /// The title before the marks: the program's, else the one the app gave.
+    var baseTitle: String { terminal.title.isEmpty ? givenTitle ?? reconnect.watch?.host ?? "" : terminal.title }
     var columns: Int { terminal.columns }
     var rows: Int { terminal.rowCount }
     var pid: Int32? { pty?.pid }

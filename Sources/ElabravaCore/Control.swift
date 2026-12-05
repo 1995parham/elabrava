@@ -55,6 +55,9 @@ public enum Control {
         /// Every program status record of every tab, the most urgent first
         /// (`Agents`), with the window of each tmux pane.
         case agents
+        /// The tab's colour, over the rules of `[tab_colors]`; nil gives
+        /// the tab back to the rules.
+        case color(tab: Int, color: TabColors.Color?)
 
         public var tab: Int? {
             switch self {
@@ -62,7 +65,7 @@ public enum Control {
             case .list, .open, .reload, .quick, .session, .status, .agents: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
-                .palette(let tab, _, _):
+                .palette(let tab, _, _), .color(let tab, _):
                 tab
             }
         }
@@ -353,6 +356,12 @@ public enum Control {
                 return .status(.pane(pane), report: report)
             }
             return .status(.tab(try tab()), report: report)
+        case "color":
+            let text = try string("color") ?? ""
+            guard text.isEmpty || TabColors.Color(text) != nil else {
+                throw Failure(.badRequest, "`color` is #rgb, #rrggbb, a name such as red or bright-blue, or empty.")
+            }
+            return .color(tab: try tab(), color: TabColors.Color(text))
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
@@ -373,7 +382,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands", "palette", "session", "status", "agents",
+        "commands", "palette", "session", "status", "agents", "color",
     ]
 
     static var keyNames: String {
@@ -436,12 +445,15 @@ public enum Control {
         /// An ssh tab's connection (`Reconnect.connection`): connected,
         /// lost or reconnecting; nil for every other tab.
         public var connection: String?
+        /// The tab's colour (`[tab_colors]`, `color`); nil for none.
+        public var color: RGB?
 
         public init(
             id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil,
             host: String? = nil, progress: ProgressReport? = nil, bell: Bool = false,
             status: AgentStatusWatch = AgentStatusWatch(),
-            secureInput: Bool = false, connection: String? = nil
+            secureInput: Bool = false, connection: String? = nil,
+            color: RGB? = nil
         ) {
             self.id = id
             self.title = title
@@ -455,6 +467,7 @@ public enum Control {
             self.status = status
             self.secureInput = secureInput
             self.connection = connection
+            self.color = color
         }
 
         public var json: JSON {
@@ -464,6 +477,7 @@ public enum Control {
                 "host": host.map(JSON.string) ?? .null,
                 "progress": progress?.json ?? .null, "bell": .bool(bell), "status": status.json,
                 "secure_input": .bool(secureInput), "connection": connection.map(JSON.string) ?? .null,
+                "color": color.map { .string($0.hex) } ?? .null,
             ]
         }
     }

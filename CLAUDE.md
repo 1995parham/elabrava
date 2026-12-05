@@ -203,6 +203,17 @@ The rules are in [`docs/specs/progress-and-bell.md`](docs/specs/progress-and-bel
 - **The tab shows its state in its title** (`Tabs.title(_:progress:bell:)`), since a native tab has no room for a bar, and in a `ProgressStrip` drawn in `draw(_:)`, not with layers, so the snapshot shows it.
 - **`BellWatch.inFront`** is the rule for "in front" everywhere: the window key and not minimized and the app active, or the quick terminal's non-activating panel with the keys.
 
+## Tab colours
+
+The rules are in [`docs/specs/tab-colors.md`](docs/specs/tab-colors.md).
+
+- **`TabColors` (core) reads the rules, matches them and picks the colour** (`TabColors.color`: `ctl color`'s choice, else the first rule, else OSC 6 with `from_programs`). A pattern matches Unicode scalars, not graphemes: a ZWNJ joins its Persian letter into one grapheme. A broken rule is refused with its place and why, appended to the key in `Settings.refused`.
+- **`TerminalView+TabColor.swift` gathers the inputs and shows the colour.** `tabColorChanged()` runs on the title, the folder (`Terminal.onFolder`), OSC 133 C and D (an ssh command's host, `SSHHosts.destination(ofCommand:)`), OSC 6, `showsSession`, `choose` and `apply`. The session comes from the app: set when it opens a tmux tab, then from `TmuxTabs.clients` every 2 s, only while a `session` rule exists (`lookAtTabSessions`).
+- **The strip is a subview (`TabColorStrip`) at the top under the tab bar; the progress strip goes below it** (`placeProgress` places both). It is not part of `TerminalView.draw`, so the partial redraw is untouched.
+- **The tab bar cannot be coloured** (see the vault's trap and 0.4.6), so the title carries the nearest emoji square (`TabColors.mark`), after the lock and before the other marks. A session and a closed tab save the title with `TabColors.withoutMark`.
+- **A tmux tab's name is `givenTitle` (`give(title:)`), not `window.title`:** `showTitle` writes the window's title from `baseTitle` (the program's, else the given one), so a mark or a bell keeps the session's name. Never compare `window.title` with a name: it may carry the square.
+- **OSC 6 comes through the library's unknown sequence callback** (`Terminal+TabColor.swift`, `GHOSTTY_TERMINAL_OPT_UNKNOWN_SEQUENCE` with a 64-byte limit); the library does not implement it.
+
 ## Program status (OSC 7501)
 
 The rules (records, the mark, the notices and their 3-second limit, when records end) are in [`docs/specs/program-status.md`](docs/specs/program-status.md).

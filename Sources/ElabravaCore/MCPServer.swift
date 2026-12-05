@@ -362,6 +362,18 @@ public struct MCPServer {
             description:
                 "List what every program that reports its status (OSC 7501 or elabrava's `status`, such as other coding agents) says, across all tabs and tmux panes: blocked first, then error, working, done and idle, the latest change first. Each has its tab, tab_title, pane (a tmux pane such as %3, or null), window (\"session: index name\" of that pane, or null), place, state, kind, percent, id, app, title, message and seconds since it took its state.",
             properties: [:], required: []),
+        Tool(
+            name: "elabrava_color", method: "color",
+            description:
+                "Colour a tab, over the rules of the config's [tab_colors]: a strip under the tab bar and a coloured square before its title. An empty color gives the tab back to the rules. Gives the tab, with its `color`.",
+            properties: [
+                "tab": tab,
+                "color": [
+                    "type": "string",
+                    "description":
+                        "#rgb, #rrggbb, or a colour of the theme (black, red, green, yellow, blue, magenta, cyan, white, bright-red and so on); empty to clear.",
+                ],
+            ], required: ["tab", "color"]),
     ]
 
     // MARK: The process

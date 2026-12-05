@@ -238,6 +238,9 @@ final class Terminals {
         case .palette(let tab, let text, let show):
             guard let onPalette else { return fail(.badRequest, "Elabrava has no command palette now.") }
             onPalette(entries[tab]!.view, text, show) { reply(Control.Response(id: id, result: $0)) }
+        case .color(let tab, let color):
+            entries[tab]!.view.choose(color)
+            answer(info(tab))
         }
     }
 
@@ -258,7 +261,8 @@ final class Terminals {
             id: tab, title: view.title, columns: view.columns, rows: view.rows, pid: view.pid, folder: folder?.shown,
             host: folder?.host,
             progress: view.status.progress.report, bell: view.status.bell.marked, status: view.status.agent,
-            secureInput: view.wantsSecureInput, connection: view.connection
+            secureInput: view.wantsSecureInput, connection: view.connection,
+            color: view.tabColor.shown
         ).json
     }
 

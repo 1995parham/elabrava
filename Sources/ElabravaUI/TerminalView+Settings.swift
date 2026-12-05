@@ -29,6 +29,7 @@ extension TerminalView {
             updateBlink()
         }
         if new.agentStatus != old.agentStatus { applyAgentStatus(new.agentStatus) }
+        tabColorChanged()
         setFrameSize(frame.size)
         needsDisplay = true
     }
