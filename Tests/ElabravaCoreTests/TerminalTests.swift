@@ -87,6 +87,20 @@ import Testing
         #expect(String(decoding: replies, as: UTF8.self) == "\u{1b}[1;3R")
     }
 
+    /// `tmux -CC` writes the DCS that starts control mode, which the app
+    /// does not speak: the terminal drops the protocol's lines, answers
+    /// nothing, and shows what comes after the DCS ends.
+    @Test func tmuxControlModeIsDroppedWithNoHarm() {
+        let terminal = Terminal(columns: 30, rows: 3)
+        var replies = Data()
+        terminal.onReply = { replies.append($0) }
+        terminal.write("$ tmux -CC\r\n\u{1b}P1000p%begin 1 1 0\n%end 1 1 0\n%window-add @1\n")
+        terminal.write("%output %0 \\033[2Jhola\n%exit\n\u{1b}\\")
+        terminal.write("$ ")
+        #expect(terminal.screen().lines == ["$ tmux -CC", "$", ""])
+        #expect(replies.isEmpty)
+    }
+
     @Test func resizeChangesTheGrid() {
         let terminal = Terminal(columns: 10, rows: 2)
         terminal.resize(columns: 30, rows: 5, cellWidth: 8, cellHeight: 16)

@@ -94,9 +94,6 @@ public final class TerminalView: NSView {
     /// The output started or ended a password prompt: the owner of secure
     /// input acts now, before the first key of the password, not at its next poll.
     var onPasswordPrompt: (() -> Void)?
-    /// tmux control mode (`TerminalView+Tmux`): the session this tab
-    /// attached to, or the tmux pane this view shows.
-    var tmux = TmuxLink()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -141,7 +138,7 @@ public final class TerminalView: NSView {
         super.viewDidMoveToWindow()
         updateBlink()
         watchWindow()
-        guard window != nil, pty == nil, tmux.pane == nil else { return }
+        guard window != nil, pty == nil else { return }
         let (columns, rows) = grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
         do {
@@ -156,11 +153,8 @@ public final class TerminalView: NSView {
         }
     }
 
-    /// What the program wrote (for a tmux pane, what tmux said it wrote):
-    /// the screen, the redraw and what watches the output. A tmux in
-    /// control mode takes its part of it first (`takeTmux`).
+    /// What the program wrote: the screen, the redraw and what watches the output.
     func output(_ data: Data) {
-        guard let data = takeTmux(data) else { return }
         onOutputData?(data)
         terminal.write(data)
         if let images = heldImages, terminal.isAlternateScreen {
@@ -201,8 +195,7 @@ public final class TerminalView: NSView {
 
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        // A tmux pane's size is tmux's.
-        let (columns, rows) = tmux.pane.map { ($0.columns, $0.rows) } ?? grid()
+        let (columns, rows) = grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
         pty?.resize(
             columns: columns, rows: rows, width: columns * terminal.cellWidth, height: rows * terminal.cellHeight)
@@ -215,13 +208,13 @@ public final class TerminalView: NSView {
     /// The columns and rows that fit inside the padding.
     private func grid() -> (Int, Int) {
         GridGeometry(cellWidth: Double(cell.width), cellHeight: Double(cell.height)).grid(
-            width: Double(bounds.width), height: Double(bounds.height), padding: Double(gridPadding),
+            width: Double(bounds.width), height: Double(bounds.height), padding: Double(settings.padding),
             titlebar: Double(titlebarHeight))
     }
 
     /// The window's content goes under its transparent title bar; the text starts below it.
     var titlebarHeight: CGFloat {
-        guard let window, tmux.pane == nil else { return 0 }
+        guard let window else { return 0 }
         return window.titlebarHeight
     }
 
@@ -298,7 +291,7 @@ public final class TerminalView: NSView {
     }
 
     /// The top left of the grid: the padding, below the title bar.
-    var gridOrigin: CGPoint { CGPoint(x: gridPadding, y: gridPadding + titlebarHeight) }
+    var gridOrigin: CGPoint { CGPoint(x: CGFloat(settings.padding), y: CGFloat(settings.padding) + titlebarHeight) }
 
     /// A right-to-left run laid out as one line, so the letters join and the
     /// words read from the right: the text, the place it is drawn at, and
@@ -341,7 +334,6 @@ public final class TerminalView: NSView {
 
     public override func becomeFirstResponder() -> Bool {
         needsDisplay = true
-        tmuxFocused()
         if window?.isKeyWindow == true { reportFocus(true) }
         return true
     }
@@ -378,7 +370,7 @@ public final class TerminalView: NSView {
             terminal.scrollToBottom()
             needsDisplay = true
         }
-        toProgram(input)
+        pty?.write(input)
         inputSent(input)
     }
 
@@ -393,7 +385,6 @@ public final class TerminalView: NSView {
 
     /// Hangs up on the program, as when the window closes.
     func hangUp() {
-        tmuxHangUp()
         pty?.terminate()
         leaveWindow()
     }

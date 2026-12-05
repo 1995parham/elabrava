@@ -3,8 +3,8 @@ import ElabravaCore
 
 /// Makes a tab's terminal view with the app's callbacks, and the window
 /// it is a tab of. The app delegate makes one at launch; `Terminals`
-/// (⌘T, ⌘N, the session, the control socket's `open`), tmux's panes and
-/// the quick terminal use it.
+/// (⌘T, ⌘N, the session, the control socket's `open`) and the quick
+/// terminal use it.
 @MainActor
 struct TerminalFactory {
     weak var app: ElabravaApp?
@@ -44,7 +44,6 @@ struct TerminalFactory {
         view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }
         view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
         view.tmuxPaneModes = { [paneModes] in paneModes.localModes(ofClient: $0) }
-        view.tmux.start = { [weak app] gateway in app?.tmux?.start(gateway) }
         return view
     }
 

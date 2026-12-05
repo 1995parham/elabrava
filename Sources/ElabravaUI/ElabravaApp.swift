@@ -24,8 +24,6 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     var session: SessionKeeper?
     /// Secure keyboard entry (`ElabravaApp+SecureInput.swift`).
     var secureKeyboard: SecureKeyboard?
-    /// tmux control mode's tabs (`TmuxController.swift`).
-    var tmux: TmuxHost?
     /// The lines of ⌘T's tmux list that were opened, the latest first
     /// (`ElabravaApp+TmuxTabs.swift`).
     var tmuxPicks = PaletteHistory()
@@ -84,9 +82,6 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let factory = TerminalFactory(
             app: self, live: live, environment: environment, notifier: notifier, folderGuard: folderGuard,
             secure: secure, paneModes: paneModes)
-        tmux = TmuxHost(
-            terminals: terminals, settings: { live.settings },
-            makeView: { factory.view(tab: 0, command: nil, directory: nil) })
         terminals.makeWindow = { factory.window(tab: $0, command: $1, directory: $2) }
         dock.source = { [terminals] in Self.progress(of: terminals) }
         Self.watchBlocked(in: terminals)
@@ -133,18 +128,15 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     }
 
     /// A change of the config file or of the system's appearance, for
-    /// every tab, the control socket, secure input, tmux and the quick
-    /// terminal.
+    /// every tab, the control socket, secure input and the quick terminal.
     private func apply(_ settings: Settings, environment: [String: String]) {
         if settings.desktopNotifications { notifier.prepare() }
         follow(socket: settings.agentSocket, environment: environment)
-        // A tmux tab's active pane is in `all` too: `tmux` applies to it and its window.
-        for (window, view) in terminals.all where view.tmux.pane == nil {
+        for (window, view) in terminals.all {
             (window as? TerminalWindow)?.apply(settings)
             view.apply(settings)
         }
         secureKeyboard?.apply(settings.security)
-        tmux?.apply(settings)
         quick?.apply(settings)
     }
 

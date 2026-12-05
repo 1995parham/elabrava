@@ -62,14 +62,7 @@ The command palette (⇧⌘P) lists every window of every session as "Main: 2 nv
 
 The tabs follow tmux. A session that a script or another terminal makes while Elabrava runs, and that no client shows, gets a tab behind the one in front (`[tmux] follow = false` turns this off). When a window's bell rings, or with tmux's `monitor-activity` or `monitor-silence` on, when it has output or goes silent, a notification names it ("Main: 2 nvim") while its session's tab is not in front (`[tmux] notify = false` turns this off); tmux itself sends the client a bell, so the tab gets its 🔔 as well. "Search All tmux Panes" in the command palette lists the lines of every pane (its screen and the last 2000 lines of its history) and finds the ones that hold what you type; picking one shows its tab, window and pane, and tmux's copy mode finds the line (`search-backward-text`). A hook in a pane, such as a coding agent's, can set its tab's status with `Elabrava ctl status` (see [Program status for agents](#program-status-for-agents)). The rules are in [`docs/specs/tmux-tabs.md`](docs/specs/tmux-tabs.md).
 
-## tmux control mode
-
-Run `tmux -CC` (for example `tmux -CC new -A -s Main`, also over ssh) in a tab, and each tmux window opens as a native tab beside it, as in iTerm2. The tab where tmux started stays as the gateway: it says which session is attached, and Escape or `q` there, or closing it, detaches. Quitting Elabrava detaches too: the session goes on in tmux, and the next `tmux -CC attach` brings its tabs back.
-
-- **Panes.** A window with several panes shows them all, each where tmux puts it, with a thin line between them. A click on a pane gives it the keys and makes it tmux's active pane. Each pane is a terminal of its own, so find (⌘F), selection, copy and the scrollback (the history comes from tmux when it attaches) work on it.
-- **Size.** A tmux tab's size is the size Elabrava asks tmux for; tmux decides the panes' sizes.
-- **Closing.** ⌘W on a tmux tab asks, then kills that tmux window; when tmux does not answer in 5 seconds (a stalled ssh), the tab closes anyway. ⇧⌘W closes the tabs and leaves the windows in tmux. Windows made, closed or renamed from another tmux client follow in Elabrava.
-- **Not yet.** ⌘T in a tmux tab opens a shell tab, not a tmux window; ⌘+ and ⌘− change one pane's letters, not the window's; Secure Keyboard Entry does not see a password prompt in a tmux pane; a tab's ⇧⌘T does not bring a tmux window back.
+Elabrava does not speak tmux's control mode: `tmux -CC` in a tab shows nothing of tmux until it detaches. Use `[tmux] tabs` or a plain `tmux` instead.
 
 ## Quick terminal
 

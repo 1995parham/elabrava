@@ -2,7 +2,7 @@
 
 ## Who shares it and why
 
-A person who keeps their work in tmux sessions wants a tab for each session, with tmux exactly as in any terminal: its prefix key, its status bar, copy mode, menus and popups. Control mode (`tmux-control-mode.md`) cannot give that, because tmux draws none of these for a control client and its key bindings do not run on keys sent to a pane. So with `[tmux] tabs` each tab runs a plain tmux client, and the app only decides which session each tab attaches to. The same person keeps tmuxp layouts and a list of ssh hosts, and wants to open them as tabs the same way, as rofi's tmuxp and ssh modes do on Linux. Both apps must open the same tabs and run the same command, so a session behaves the same in either.
+A person who keeps their work in tmux sessions wants a tab for each session, with tmux exactly as in any terminal: its prefix key, its status bar, copy mode, menus and popups. tmux's control mode (`tmux -CC`) cannot give that, because tmux draws none of these for a control client and its key bindings do not run on keys sent to a pane. So with `[tmux] tabs` each tab runs a plain tmux client, and the app only decides which session each tab attaches to. The same person keeps tmuxp layouts and a list of ssh hosts, and wants to open them as tabs the same way, as rofi's tmuxp and ssh modes do on Linux. Both apps must open the same tabs and run the same command, so a session behaves the same in either.
 
 ## The data
 

@@ -6,7 +6,7 @@ import ElabravaCore
 /// with a tab bar. The tab keys of the Window menu come here through the
 /// responder chain; the places they go to come from the core's `Tabs`.
 @MainActor
-class TerminalWindow: NSWindow {
+final class TerminalWindow: NSWindow {
     /// The tabbing identifier that every terminal window shares.
     static let tabbing = "me.parham1995.elabrava.terminal"
 

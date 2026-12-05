@@ -31,8 +31,8 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 
 ## tmux control mode
 
-- On 2026-12-04 a `refresh-client` written as the tabs closed ran in zsh, after Escape, a killed client and a failed attach: the gateway's pty was the shell's again. Nothing now goes to tmux before `%session-changed` or after the detach or the end.
-- On 2026-12-04 every pane's cursor was at 0, 0: a session change asked for while effects ran reached tmux in another order than the replies were queued in, so a pane got another command's reply as its cursor. `TmuxController.run` now makes it wait.
+- On 2026-12-04 the app got tmux control mode (`tmux -CC`): each tmux window a native tab, each pane a view of its own, as in iTerm2. Two real runs found commands that reached zsh after a detach and replies that reached the wrong command, and both were fixed.
+- On 2026-12-05 Parham removed it. Nobody used it, `[tmux] tabs` gives a tab for each session with tmux's own prefix, status bar and copy mode, which control mode cannot give, and its rules in `docs/specs/` would have been a burden for the Linux app with no gain. It was about 2,600 lines of code, tests and recorded tmux output.
 
 ## Program status
 
