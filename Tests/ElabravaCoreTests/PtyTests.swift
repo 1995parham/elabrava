@@ -220,7 +220,8 @@ import Testing
         let deadline = Date.now + 30
         while !ended, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         try #require(ended)
-        #expect(String(decoding: output, as: UTF8.self).hasPrefix("elabrava: cannot run \(script.path)\r"))
+        let text = String(decoding: output, as: UTF8.self)
+        #expect(text.hasPrefix("elabrava: cannot run \(script.path)\r"), "\(text.debugDescription)")
     }
 
     /// More input than the terminal's queue holds, to a program that does

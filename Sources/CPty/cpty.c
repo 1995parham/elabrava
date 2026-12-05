@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <sys/ioctl.h>
+#include <termios.h>
 #include <unistd.h>
 #include <util.h>
 
@@ -59,6 +60,9 @@ pid_t elabrava_spawn(const char *path, char *const argv[], char *const envp[], c
         (void)write(STDERR_FILENO, failed, sizeof failed - 1);
         (void)write(STDERR_FILENO, path, length);
         (void)write(STDERR_FILENO, "\r\n", 2);
+        // Wait until the app has read it: macOS drops what is still in the
+        // terminal's queue when its last holder closes it.
+        (void)tcdrain(STDERR_FILENO);
         _exit(127);
     }
     free(open_fds);

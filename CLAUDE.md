@@ -68,7 +68,7 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 ## Pty
 
 - **`Pty` writes without blocking:** bytes that do not fit wait in `pending`, in order, and a `DispatchSourceWrite` drains them; closing drops them. EOF closes the sources, and the fd closes only after both cancel handlers ran. `terminate` sends SIGHUP and reaps with a process source, and is safe to call twice and from `deinit`. Sizes are clamped to `UInt16`.
-- **A program that cannot run is refused before the spawn** (`access(X_OK)`, a relative path checked against `directory`): `Pty.Failure.notExecutable`, which prints as strerror text. If `execve` still fails, the child writes `elabrava: cannot run <path>` to fd 2 and exits 127.
+- **A program that cannot run is refused before the spawn** (`access(X_OK)`, a relative path checked against `directory`): `Pty.Failure.notExecutable`, which prints as strerror text. If `execve` still fails, the child writes `elabrava: cannot run <path>` to fd 2, waits with `tcdrain` until the app read it (macOS drops what is still in the queue when the last holder of the terminal closes it), and exits 127.
 
 ## Keyboard
 
