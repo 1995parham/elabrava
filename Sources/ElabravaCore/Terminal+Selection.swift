@@ -73,6 +73,17 @@ extension Terminal {
         }
     }
 
+    /// The word at `location`, as a double click selects it: a double tap
+    /// on a touch screen, which has no click times of its own. Clicks
+    /// before it do not make it a triple click.
+    public func selectWord(at location: GridLocation) {
+        clearSelection()
+        for _ in 0..<2 {
+            pressSelection(at: location, time: 0, interval: 1)
+            releaseSelection(at: location)
+        }
+    }
+
     /// A Shift-click: the selection grows or shrinks to the cell, as
     /// `SelectionRange.extended(to:)` says. With no selection it selects
     /// that one cell. Returns the end that stays, the anchor for a drag
