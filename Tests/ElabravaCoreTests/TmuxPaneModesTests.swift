@@ -87,9 +87,10 @@ import Testing
         var size = winsize(ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0)
         let client = forkpty(&master, nil, nil, &size)
         if client == 0 {
-            // Typed: the Swift of the CI runner does not infer it.
-            let arguments: [UnsafeMutablePointer<CChar>?] =
-                [tmux, "-L", server, "-f", "/dev/null", "attach", "-t", "Main"].map { strdup($0) } + [nil]
+            // Spelt out: the Swift of the CI runner takes the words for C
+            // pointers when `strdup` gets them straight.
+            let words: [String] = [tmux, "-L", server, "-f", "/dev/null", "attach", "-t", "Main"]
+            let arguments: [UnsafeMutablePointer<CChar>?] = words.map { word in word.withCString { strdup($0) } } + [nil]
             unsetenv("TMUX")
             execv(tmux, arguments)
             _exit(127)
