@@ -26,6 +26,9 @@ public final class CommandLog {
         var exitCode: Int32?
         var seconds = 0.0
 
+        /// The tab may free its terminal first: the library detaches a
+        /// terminal's tracked cells when it frees it, and allows their free
+        /// after (`grid_ref_tracked.h`).
         deinit {
             ghostty_tracked_grid_ref_free(prompt)
             ghostty_tracked_grid_ref_free(outputStart)
