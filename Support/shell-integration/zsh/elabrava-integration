@@ -226,8 +226,11 @@ _elabrava_ssh_install() {
             -o ClearAllForwardings=yes -T "$@" \
             "sh -c 'tic -x -o ~/.terminfo - 2>/dev/null && infocmp -x xterm-elabrava >/dev/null 2>&1'" >/dev/null
     builtin local -i result=${pipestatus[-1]}
+    # The state folder is the user's only (0700), as the app makes it, and
+    # so is each folder above it that mkdir makes: -m sets the mode of the
+    # last folder only, so a subshell's umask does it.
     if (( result == 0 )); then
-        builtin command mkdir -p -- $state 2>/dev/null && builtin print -r -- $key >> $cache
+        (builtin umask 077 && builtin command mkdir -p -- $state) 2>/dev/null && builtin print -r -- $key >> $cache
         builtin return 0
     fi
     # 255 is ssh's own failure (no connection, no login), above 128 a
@@ -236,7 +239,7 @@ _elabrava_ssh_install() {
     if (( result == 255 || result > 128 )); then
         builtin print -ru2 -- "elabrava: xterm-elabrava not installed on $key this time; it gets TERM=xterm-256color"
     else
-        builtin command mkdir -p -- $state 2>/dev/null && builtin print -r -- "$key no" >> $cache
+        (builtin umask 077 && builtin command mkdir -p -- $state) 2>/dev/null && builtin print -r -- "$key no" >> $cache
         builtin print -ru2 -- "elabrava: could not install xterm-elabrava on $key (no tic there?); it gets" \
             "TERM=xterm-256color from now on (remove its line in $cache to try again)"
     fi

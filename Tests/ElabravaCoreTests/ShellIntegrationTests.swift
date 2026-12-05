@@ -265,13 +265,13 @@ extension ZshIntegrationTests {
     /// zsh with TERM=xterm-elabrava and the fake ssh first in its path (set
     /// at the prompt: a login shell's path_helper puts /usr/bin first); the
     /// log after `commands` and a last line with TERM.
-    func ssh(_ commands: [String], sshTerminfo: Bool) async throws -> (log: [String], home: URL) {
+    func ssh(_ commands: [String], sshTerminfo: Bool, state: String = "state") async throws -> (log: [String], home: URL) {
         let home = try Self.home(zdotdir: nil)
         try Self.fakeSSH(in: home)
         let folder = try #require(CompiledTerminfo.folder)
         var environment = [
             "HOME": home.path, "PATH": "/usr/bin:/bin", "USER": "test",
-            "ELABRAVA_STATE": home.appending(path: "state").path,
+            "ELABRAVA_STATE": home.appending(path: state).path,
         ]
         environment = ShellIntegration.environment(
             environment, shell: "/bin/zsh", folder: ShellIntegrationTests.folder, sshTerminfo: sshTerminfo)
@@ -331,6 +331,19 @@ extension ZshIntegrationTests {
             ])
         let cache = try String(contentsOf: home.appending(path: "state/ssh-terminfo"), encoding: .utf8)
         #expect(cache == "tester@notic.test:22 no\n")
+    }
+
+    /// The state folder the integration makes, and each folder above it,
+    /// is the user's only.
+    @Test func theStateFolderIsTheUsersOnly() async throws {
+        let (_, home) = try await ssh(["ssh example.test"], sshTerminfo: true, state: "xdg/elabrava")
+        defer { try? FileManager.default.removeItem(at: home) }
+        func mode(_ path: String) throws -> Int {
+            try #require(FileManager.default.attributesOfItem(atPath: home.appending(path: path).path)[.posixPermissions] as? Int)
+        }
+        #expect(FileManager.default.fileExists(atPath: home.appending(path: "xdg/elabrava/ssh-terminfo").path))
+        #expect(try mode("xdg") == 0o700)
+        #expect(try mode("xdg/elabrava") == 0o700)
     }
 
     @Test func sshWithATerminalOnlyUsesAnEntryAlreadyThere() async throws {
