@@ -23,7 +23,7 @@ extension Terminal {
     func connectSize() {
         let size: GhosttyTerminalSizeFn = { _, userdata, out in
             guard let userdata, let out else { return false }
-            let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            let terminal = Terminal.from(userdata)
             out.pointee.rows = UInt16(clamping: terminal.rowCount)
             out.pointee.columns = UInt16(clamping: terminal.columns)
             out.pointee.cell_width = UInt32(clamping: terminal.cellWidth)

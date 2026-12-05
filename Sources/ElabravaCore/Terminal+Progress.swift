@@ -8,7 +8,7 @@ extension Terminal {
     func connectProgress() {
         let progress: GhosttyTerminalProgressReportFn = { _, userdata, report in
             guard let userdata, let report else { return }
-            let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            let terminal = Terminal.from(userdata)
             let state: ProgressReport.State? =
                 switch report.pointee.state {
                 case GHOSTTY_TERMINAL_PROGRESS_STATE_REMOVE: .remove

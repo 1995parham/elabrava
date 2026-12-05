@@ -40,7 +40,7 @@ extension Terminal {
     func connectIdentity() {
         let attributes: GhosttyTerminalDeviceAttributesFn = { _, userdata, out in
             guard let userdata, let out else { return false }
-            let features = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue().deviceFeatures
+            let features = Terminal.from(userdata).deviceFeatures
             out.pointee.primary.conformance_level = UInt16(GHOSTTY_DA_CONFORMANCE_VT220)
             withUnsafeMutablePointer(to: &out.pointee.primary.features) { tuple in
                 tuple.withMemoryRebound(to: UInt16.self, capacity: features.count) { slots in

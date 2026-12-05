@@ -12,7 +12,7 @@ extension Terminal {
     func connectRenderHold() {
         let hold: GhosttyTerminalRenderHoldFn = { _, userdata, held in
             guard let userdata else { return }
-            let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            let terminal = Terminal.from(userdata)
             terminal.isHeld = held
             terminal.onRenderHold?(held)
         }

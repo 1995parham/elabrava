@@ -15,7 +15,7 @@ extension Terminal {
         }
         let status: GhosttyTerminalProgramStatusFn = { _, userdata, report in
             guard let userdata, let report else { return }
-            let terminal = Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
+            let terminal = Terminal.from(userdata)
             let state: AgentReport.State? =
                 switch report.pointee.state {
                 case GHOSTTY_PROGRAM_STATUS_STATE_IDLE: .idle

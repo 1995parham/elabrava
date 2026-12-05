@@ -468,7 +468,8 @@ public final class Terminal {
         connectIdentity()
     }
 
-    private static func from(_ userdata: UnsafeMutableRawPointer) -> Terminal {
+    /// The `Terminal` a callback's `userdata` names (`GHOSTTY_TERMINAL_OPT_USERDATA`).
+    static func from(_ userdata: UnsafeMutableRawPointer) -> Terminal {
         Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue()
     }
 }

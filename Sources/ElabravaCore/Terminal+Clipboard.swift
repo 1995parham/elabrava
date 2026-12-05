@@ -10,11 +10,11 @@ extension Terminal {
     func connectClipboard() {
         let write: GhosttyTerminalClipboardWriteFn = { _, userdata, request in
             guard let userdata, let request else { return }
-            Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue().clipboardWrite(request)
+            Terminal.from(userdata).clipboardWrite(request)
         }
         let read: GhosttyTerminalClipboardReadFn = { _, userdata, request in
             guard let userdata, let request else { return }
-            Unmanaged<Terminal>.fromOpaque(userdata).takeUnretainedValue().clipboardRead(request)
+            Terminal.from(userdata).clipboardRead(request)
         }
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, unsafeBitCast(write, to: UnsafeRawPointer.self))
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_CLIPBOARD_READ, unsafeBitCast(read, to: UnsafeRawPointer.self))
