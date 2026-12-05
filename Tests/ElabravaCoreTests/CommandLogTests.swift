@@ -171,7 +171,7 @@ import Testing
         terminal?.write("\u{1b}]133;A\u{07}$ \u{1b}]133;B\u{07}ls\r\n\u{1b}]133;C;cmdline_url=ls\u{07}a\r\n")
         terminal?.write("\u{1b}]133;D;0\u{07}\u{1b}]133;A\u{07}$ ")
         #expect(log.count == 1)
-        weak var freed = terminal
+        weak let freed = terminal
         terminal = nil
         #expect(freed == nil)
         #expect(log.commands.map(\.command) == ["ls"])

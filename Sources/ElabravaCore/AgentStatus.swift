@@ -209,7 +209,7 @@ public struct AgentStatusWatch: Sendable, Equatable {
     public mutating func receive(_ report: AgentReport, at now: TimeInterval, inFront: Bool, notify: Bool) -> Change {
         let before = (all, current)
         if report.state == .clear {
-            remove { report.id.isEmpty || $0.id == report.id || $0.id.hasPrefix(report.id + "/") }
+            _ = remove { report.id.isEmpty || $0.id == report.id || $0.id.hasPrefix(report.id + "/") }
             return Change(changed: (all, current) != before, notice: nil)
         }
         let old = records[report.id]?.report

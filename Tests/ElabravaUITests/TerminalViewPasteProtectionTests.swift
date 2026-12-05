@@ -227,7 +227,7 @@ import Testing
     /// The sheet: Cancel first, so Return and Escape cancel, and Paste
     /// marked as a risky action, with the text's start under the message.
     @Test func theSheetMakesCancelTheDefault() throws {
-        final class Clicks: NSObject {
+        @MainActor final class Clicks: NSObject {
             var titles: [String] = []
             @objc func click(_ sender: NSButton) { titles.append(sender.title) }
         }

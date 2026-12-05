@@ -47,7 +47,7 @@ public final class TmuxImageStore {
             writes.append((Self.file(session, in: folder), log.isEmpty ? nil : log.replay))
             saved[session] = log.changes
         }
-        if !writes.isEmpty { disk.async { Self.write(writes, in: folder) } }
+        if !writes.isEmpty { disk.async { [writes] in Self.write(writes, in: folder) } }
         if waiting { disk.sync {} }
     }
 
