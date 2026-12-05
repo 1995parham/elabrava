@@ -45,6 +45,7 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 
 - Before 0.4.2 a program's end was seen only when the shell took the terminal back, which missed a program in a nested shell, a shell without job control and a program that reported and quit before the chunk was read. `ForegroundWatch` now looks at the foreground group's members.
 - On 2026-12-05 the agents view (Window › Agents…, the menu bar's item, `ctl agents`) came because Parham runs many coding agents in many tabs and tmux windows and had no one place to see which one needs him. Until then a `status` with `pane` gave its report to the session's tab with no pane kept, so two agents in two windows of one session wrote one record (both with id ""), and the second hid the first. A record now keeps its pane, and its records are apart from the tab's own. The first test of it also showed that a pane's report fell under the tab's foreground rule: in a tab whose shell had the terminal (not a tmux client), the record of a working agent in the pane went at once, so a pane's records now never follow the tab's group.
+- On 2026-12-06 a pane's done and error records began to stay, seen, after the tab is shown. Parham's coding agents run in tmux panes of one session, so their tab is nearly always in front, and a finished agent left Window › Agents… the moment it reported done; he wants every agent listed, finished ones too, to go to its pane from there.
 
 ## Scrolling and selection
 

@@ -83,6 +83,36 @@ import Testing
         #expect(Agents.active(Agents.agents(tab: 1, title: "zsh", watch: watch)).isEmpty)
     }
 
+    @Test func aPanesFinishedAgentStaysListedOnceSeen() {
+        var watch = watch([
+            (AgentReport(.done, app: "claude-code"), "%3", 0), (AgentReport(.error), "%5", 1),
+            (AgentReport(.done, id: "own"), nil, 2),
+        ])
+        #expect(watch.waitsToBeShown)
+        let shown = watch.shown()
+        #expect(shown)
+        // The tab's own done record goes; the panes' stay, seen.
+        #expect(watch.entries.map(\.pane) == ["%3", "%5"])
+        #expect(watch.entries.map(\.seen) == [true, true])
+        #expect(!watch.waitsToBeShown)
+        // Seen records are not the tab's status, nor counted, but listed.
+        #expect(watch.current == nil)
+        let agents = Agents.agents(tab: 1, title: "Main", watch: watch)
+        #expect(Agents.active(agents).map(\.pane) == ["%3", "%5"].reversed())
+        #expect(Agents.summary(agents) == nil)
+        #expect(Agents.json(agents, now: 5)["agents"]?.array?.first?["seen"] == .bool(true))
+        let again = watch.shown()
+        #expect(!again)
+        // A new report is news again; a clear or a closed pane takes it away.
+        _ = watch.receive(AgentReport(.done, app: "claude-code"), pane: "%3", at: 9, inFront: true, notify: false)
+        #expect(watch.entries.first { $0.pane == "%3" }?.seen == false)
+        #expect(watch.current?.state == .done)
+        _ = watch.receive(AgentReport(.clear), pane: "%3", at: 10, inFront: true, notify: false)
+        let pruned = watch.keepPanes(["%3"])
+        #expect(pruned)
+        #expect(watch.entries.isEmpty)
+    }
+
     // MARK: The lines
 
     private let main2 = TmuxWindows.Window(session: "Main", index: 2, name: "claude", folder: "")
@@ -202,6 +232,7 @@ import Testing
         #expect(agents[0]["app"] == .string("ssh"))
         #expect(agents[0]["message"] == .null)
         #expect(agents[0]["seconds"] == .int(62))
+        #expect(agents[0]["seen"] == .bool(false))
         #expect(agents[1]["state"] == .string("idle"))
         #expect(agents[1]["pane"] == .null)
         #expect(agents[1]["window"] == .null)

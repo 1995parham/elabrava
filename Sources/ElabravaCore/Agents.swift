@@ -18,10 +18,13 @@ public enum Agents {
         public var report: AgentReport
         /// When it took its state, on the clock of `AgentStatusWatch.receive`.
         public var since: TimeInterval
+        /// A pane's done or error record the person has seen
+        /// (`AgentStatusWatch.shown`): listed, not counted.
+        public var seen: Bool
 
         public init(
             tab: Int, tabTitle: String, pane: String? = nil, window: TmuxWindows.Window? = nil, report: AgentReport,
-            since: TimeInterval
+            since: TimeInterval, seen: Bool = false
         ) {
             self.tab = tab
             self.tabTitle = tabTitle
@@ -29,6 +32,7 @@ public enum Agents {
             self.window = window
             self.report = report
             self.since = since
+            self.seen = seen
         }
 
         /// Where it is: the pane's window ("Main: 2 claude"), the tab's
@@ -50,7 +54,9 @@ public enum Agents {
 
     /// The records of one tab, as `Agent`s.
     public static func agents(tab: Int, title: String, watch: AgentStatusWatch) -> [Agent] {
-        watch.entries.map { Agent(tab: tab, tabTitle: title, pane: $0.pane, report: $0.report, since: $0.since) }
+        watch.entries.map {
+            Agent(tab: tab, tabTitle: title, pane: $0.pane, report: $0.report, since: $0.since, seen: $0.seen)
+        }
     }
 
     /// The order of the view: blocked, then error, then working, then
@@ -123,11 +129,12 @@ public enum Agents {
 
     /// The text of the menu bar's item: the count of each state with its
     /// mark, the most urgent first ("✋ 2 ● 1"); nil, and no item, with no
-    /// agent. Every kind of blocked counts under ✋.
+    /// agent. Every kind of blocked counts under ✋. A record already seen
+    /// is not counted.
     public static func summary(_ agents: [Agent]) -> String? {
         let states: [(AgentReport.State, String)] = [(.blocked, "✋"), (.error, "❗"), (.working, "●"), (.done, "✓")]
         let counts = states.compactMap { state, mark -> String? in
-            let count = agents.count { $0.report.state == state }
+            let count = agents.count { !$0.seen && $0.report.state == state }
             return count > 0 ? "\(mark) \(count)" : nil
         }
         return counts.isEmpty ? nil : counts.joined(separator: " ")
@@ -162,8 +169,8 @@ public enum Agents {
 
     /// What the control socket's `agents` gives: every record of every tab,
     /// idle ones too, in the view's order, each with its tab, its pane and
-    /// window (null for none), its place, the record as `list` gives it and
-    /// the whole seconds since it took its state.
+    /// window (null for none), its place, the record as `list` gives it,
+    /// the whole seconds since it took its state and whether it was seen.
     public static func json(_ agents: [Agent], now: TimeInterval) -> JSON {
         .object([
             "agents": .array(
@@ -175,6 +182,7 @@ public enum Agents {
                     object["window"] = agent.window.map { .string(ProgramText.cleaned($0.title)) } ?? .null
                     object["place"] = .string(agent.place)
                     object["seconds"] = .int(Int(max(now - agent.since, 0)))
+                    object["seen"] = .bool(agent.seen)
                     return .object(object)
                 })
         ])

@@ -126,9 +126,12 @@ public struct AgentReport: Sendable, Equatable {
 /// and the ones beneath it, a record without an app takes its nearest
 /// ancestor's, at most `limit` records (the one updated longest ago goes).
 /// A new prompt removes the idle, working and blocked records, and the end
-/// of the program that had the terminal the working and blocked ones; done and
-/// error stay until the tab is shown. Times are seconds on one clock
-/// (`systemUptime`).
+/// of the program that had the terminal the working and blocked ones; the
+/// tab's own done and error records stay until the tab is shown. A tmux
+/// pane's done and error records stay after that too, as seen: the tab's
+/// mark leaves them out, and the agents view keeps listing them until the
+/// pane reports again, clears them or closes. Times are seconds on one
+/// clock (`systemUptime`).
 public struct AgentStatusWatch: Sendable, Equatable {
     /// The most records a tab keeps; the protocol asks for 64 to 256.
     public static let limit = 256
@@ -198,6 +201,8 @@ public struct AgentStatusWatch: Sendable, Equatable {
         var updated: Int
         /// When the record took its state.
         var since: TimeInterval
+        /// A pane's done or error record the person has seen (`shown`).
+        var seen = false
     }
 
     /// One record, with the pane it came for and the time it took its state.
@@ -210,11 +215,15 @@ public struct AgentStatusWatch: Sendable, Equatable {
         /// When it took its state, on the clock of `receive`: a report in
         /// the same state (a new percent, a new message) keeps the time.
         public var since: TimeInterval
+        /// A pane's done or error record the person has seen: still listed,
+        /// but no longer in the tab's mark (`shown`).
+        public var seen: Bool
 
-        public init(report: AgentReport, pane: String? = nil, since: TimeInterval) {
+        public init(report: AgentReport, pane: String? = nil, since: TimeInterval, seen: Bool = false) {
             self.report = report
             self.pane = pane
             self.since = since
+            self.seen = seen
         }
     }
 
@@ -240,17 +249,22 @@ public struct AgentStatusWatch: Sendable, Equatable {
     /// order of `all`.
     public var entries: [Entry] {
         records.keys.sorted().compactMap { key in
-            report(key).map { Entry(report: $0, pane: key.pane.isEmpty ? nil : key.pane, since: records[key]!.since) }
+            report(key).map {
+                Entry(
+                    report: $0, pane: key.pane.isEmpty ? nil : key.pane, since: records[key]!.since,
+                    seen: records[key]!.seen)
+            }
         }
     }
 
-    /// What the tab shows: its most urgent record, the one updated last
-    /// among equals; nil with no record.
+    /// What the tab shows: its most urgent record that was not seen, the
+    /// one updated last among equals; nil with none.
     public var current: AgentReport? { currentKey.flatMap(report) }
 
     /// The key of `current`.
     private var currentKey: Key? {
-        records.max { ($0.value.report.urgency, $0.value.updated) < ($1.value.report.urgency, $1.value.updated) }?.key
+        records.filter { !$0.value.seen }
+            .max { ($0.value.report.urgency, $0.value.updated) < ($1.value.report.urgency, $1.value.updated) }?.key
     }
 
     /// A report from the program, or for the tmux `pane` that `status`
@@ -333,17 +347,27 @@ public struct AgentStatusWatch: Sendable, Equatable {
         return remove(keys: { $0.pane.isEmpty && [.working, .blocked].contains(records[$0]!.report.state) })
     }
 
-    /// The tab is shown: the person has seen the done and error records,
-    /// which go, and a held notice has nothing more to tell. True when one
-    /// went.
+    /// The tab is shown: the person has seen the done and error records.
+    /// The tab's own go; a pane's stay as seen, so the agents view lists
+    /// the agent until its pane reports again, clears or closes. A held
+    /// notice has nothing more to tell. True when one went or was seen.
     @discardableResult
     public mutating func shown() -> Bool {
         held = false
-        return remove { [.done, .error].contains($0.state) }
+        let before = records
+        let gone = remove(keys: { $0.pane.isEmpty && [.done, .error].contains(before[$0]!.report.state) })
+        var seen = false
+        for (key, record) in records where !record.seen && [.done, .error].contains(record.report.state) {
+            records[key]!.seen = true
+            seen = true
+        }
+        return gone || seen
     }
 
     /// Whether a record waits for the tab to be shown (`shown`).
-    public var waitsToBeShown: Bool { records.values.contains { [.done, .error].contains($0.report.state) } }
+    public var waitsToBeShown: Bool {
+        records.values.contains { !$0.seen && [.done, .error].contains($0.report.state) }
+    }
 
     /// Every record goes (`[agent_status] enabled` turned off). True when one went.
     @discardableResult
