@@ -5,9 +5,11 @@ import ElabravaCore
 /// actions, the open tabs and a few actions of its own, at the top of a
 /// terminal view. The ranking is the core's `Palette`; the palette only
 /// turns keys and clicks into its calls. Up and Down move, Return runs the
-/// selected line, a click runs the line under it, Escape closes.
+/// selected line, a click runs the line under it, Escape closes. It is a
+/// `GlassPanel`: interactive glass, concentric corners, and every mouse
+/// button stays on it.
 @MainActor
-final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     let field = NSTextField()
     let table = PaletteTable()
     let empty = NSTextField(labelWithString: "No matches")
@@ -36,6 +38,7 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
     static let visibleRows = 10
     static let header: CGFloat = 44
     static let inset: CGFloat = 6
+    static let radius: CGFloat = 9
 
     struct Colors {
         let text: NSColor
@@ -55,16 +58,8 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
             text: NSColor(settings.foreground), dim: NSColor(settings.foreground).withAlphaComponent(0.55),
             match: NSColor(settings.cursor),
             selection: NSColor(settings.selection.color).withAlphaComponent(CGFloat(settings.selection.alpha) / 255))
-        super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.header))
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(settings.palette[0]).cgColor
-        layer?.borderColor = NSColor(settings.palette[8]).cgColor
-        layer?.borderWidth = 1
-        layer?.cornerRadius = 9
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.35
-        layer?.shadowRadius = 12
-        layer?.shadowOffset = CGSize(width: 0, height: -4)
+        super.init(
+            frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.header), radius: Self.radius, settings: settings)
 
         field.placeholderString = placeholder
         field.bezelStyle = .roundedBezel
@@ -92,28 +87,17 @@ final class CommandPalette: NSView, NSTextFieldDelegate, NSTableViewDataSource, 
         scroll.autohidesScrollers = true
         empty.textColor = colors.dim
         empty.isHidden = true
-        for item in [field, scroll, empty] { addSubview(item) }
+        for item in [field, scroll, empty] { content.addSubview(item) }
         filter("")
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override var isFlipped: Bool { true }
-
-    // A click or a wheel on the palette outside its list stays on it: in the
-    // terminal view under it, a click would take the keys and reach the
-    // program, and the wheel would scroll the history or reach the program.
-    // The list scrolls itself. The view's `mouseMoved` skips the palette.
-    override func mouseDown(with event: NSEvent) {}
-    override func mouseDragged(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) {}
-    override func rightMouseDown(with event: NSEvent) {}
-    override func rightMouseDragged(with event: NSEvent) {}
-    override func rightMouseUp(with event: NSEvent) {}
-    override func otherMouseDown(with event: NSEvent) {}
-    override func otherMouseDragged(with event: NSEvent) {}
-    override func otherMouseUp(with event: NSEvent) {}
+    // The wheel on the palette outside its list stays on it: in the terminal
+    // view under it, it would scroll the history or reach the program. The
+    // list scrolls itself; `GlassPanel` keeps the clicks. The view's
+    // `mouseMoved` skips the palette.
     override func scrollWheel(with event: NSEvent) {}
 
     /// The window it is in lost the keys (another tab, another app): the
