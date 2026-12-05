@@ -186,7 +186,7 @@ final class CommandPaletteController {
     /// each runs in that client as the prefix and its key would.
     func tmuxEntries(for view: TerminalView) -> [Entry] {
         guard let pid = view.pid, let tmux = tmux() else { return [] }
-        let clients = TmuxTabs.clients(tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+        let clients = TmuxTabs.clients(tmux: tmux.program, environment: tmux.environment, server: tmux.server) ?? [:]
         guard let client = clients[pid],
             let (prefix, bindings) = TmuxBindings.read(
                 tmux: tmux.program, environment: tmux.environment, server: tmux.server)

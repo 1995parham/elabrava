@@ -103,7 +103,7 @@ import Testing
             waitpid(client, &status, 0)
         }
         let modes = TmuxPaneModes(interval: 0) {
-            TmuxTabs.clients(tmux: tmux, environment: ProcessInfo.processInfo.environment, server: server)
+            TmuxTabs.clients(tmux: tmux, environment: ProcessInfo.processInfo.environment, server: server) ?? [:]
         }
         func prompt() -> Bool? { modes.localModes(ofClient: client).map(SecureInput.isPasswordPrompt) }
         // Wait for the client, then for the read.

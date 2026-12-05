@@ -28,16 +28,18 @@ public enum TmuxPaneSearch {
     /// Every pane's lines, the latest first, with no blank line and each
     /// text once a pane. Runs tmux once for the panes and once a pane.
     public static func read(tmux: String, environment: [String: String], server: String? = nil) -> [Line] {
-        let panes = TmuxTabs.lines(
-            tmux: tmux, ["list-panes", "-a", "-F", paneFormat], environment: environment, server: server, timeout: 2)
+        let panes =
+            TmuxTabs.lines(
+                tmux: tmux, ["list-panes", "-a", "-F", paneFormat], environment: environment, server: server, timeout: 2) ?? []
         return panes.flatMap { line -> [Line] in
             let parts = line.components(separatedBy: TmuxBindings.separator)
             guard parts.count == 4, parts[0].hasPrefix("%"), let index = Int(parts[2]) else { return [] }
             let window = TmuxWindows.Window(session: parts[1], index: index, name: parts[3], folder: "")
             // -J joins a line that wraps on the screen into one.
-            let text = TmuxTabs.lines(
-                tmux: tmux, ["capture-pane", "-p", "-J", "-S", "-\(history)", "-t", parts[0]], environment: environment,
-                server: server, timeout: 2)
+            let text =
+                TmuxTabs.lines(
+                    tmux: tmux, ["capture-pane", "-p", "-J", "-S", "-\(history)", "-t", parts[0]], environment: environment,
+                    server: server, timeout: 2) ?? []
             return lines(text, pane: parts[0], window: window)
         }
     }

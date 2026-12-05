@@ -81,7 +81,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         // A password prompt in a pane of the default tmux server, for a tab
         // whose program in front is one of its clients.
         let paneModes = TmuxPaneModes {
-            TmuxTabs.program(environment: environment).map {
+            TmuxTabs.program(environment: environment).flatMap {
                 TmuxTabs.clients(tmux: $0, environment: environment, timeout: 1)
             } ?? [:]
         }

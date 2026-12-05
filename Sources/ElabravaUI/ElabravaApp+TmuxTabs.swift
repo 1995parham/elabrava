@@ -30,7 +30,8 @@ extension ElabravaApp {
     /// the tabs are off or there is no tmux.
     func openTmuxSessions() -> NSWindow? {
         guard let context = tmuxTabs else { return nil }
-        let running = TmuxTabs.sessions(tmux: context.tmux, environment: context.environment)
+        let answer = TmuxTabs.sessions(tmux: context.tmux, environment: context.environment)
+        let running = answer ?? []
         var tabs = running.map { (command: TmuxTabs.command(tmux: context.tmux, session: $0), title: $0) }
         var problem: String?
         if running.isEmpty {
@@ -38,8 +39,9 @@ extension ElabravaApp {
             tabs = [start.tab]
             problem = start.problem
         }
-        // The images of sessions that ended have nothing to come back to.
-        tmuxImages.keep(only: Set(running))
+        // The images of sessions that ended have nothing to come back to;
+        // a tmux that did not answer says nothing of which ended.
+        if let answer { tmuxImages.keep(only: Set(answer)) }
         var opened: [NSWindow] = []
         for tab in tabs {
             guard let (_, window, view) = terminals.open(command: tab.command, beside: opened.last) else { continue }
@@ -67,7 +69,7 @@ extension ElabravaApp {
             return true
         }
         let items = TmuxPicker.items(
-            sessions: TmuxTabs.sessions(tmux: context.tmux, environment: context.environment), layouts: context.layouts,
+            sessions: TmuxTabs.sessions(tmux: context.tmux, environment: context.environment) ?? [], layouts: context.layouts,
             hosts: SSHHosts.read(home: context.home))
         front.makeKeyAndOrderFront(nil)
         view.closePalette()
@@ -114,7 +116,7 @@ extension ElabravaApp {
         guard let tmux = TmuxTabs.program(environment: environment),
             let session = TmuxTabs.session(ofPane: pane, tmux: tmux, environment: environment)
         else { return nil }
-        let clients = TmuxTabs.clients(tmux: tmux, environment: environment)
+        let clients = TmuxTabs.clients(tmux: tmux, environment: environment) ?? [:]
         return terminals.tabs.first { $0.view.pid.flatMap { clients[$0]?.session } == session }?.id
     }
 
@@ -166,7 +168,7 @@ extension ElabravaApp {
             open = tmuxHostTabs.first { $0.value == host }?.key
         default:
             let session = context.session(of: target)
-            let clients = TmuxTabs.clients(tmux: context.tmux, environment: context.environment)
+            let clients = TmuxTabs.clients(tmux: context.tmux, environment: context.environment) ?? [:]
             open = session.flatMap { session in tabs.first { $0.view.pid.flatMap { clients[$0]?.session } == session }?.id }
         }
         if let open, let window = tabs.first(where: { $0.id == open })?.window {
@@ -305,7 +307,7 @@ extension ElabravaApp {
             }
         }
         guard options.notify, !changes.alerts.isEmpty else { return }
-        let clients = TmuxTabs.clients(tmux: tmux, environment: environment, timeout: 1)
+        let clients = TmuxTabs.clients(tmux: tmux, environment: environment, timeout: 1) ?? [:]
         for (window, alert) in changes.alerts {
             let tab = terminals.tabs.first { $0.view.pid.flatMap { clients[$0]?.session } == window.session }
             let inFront =

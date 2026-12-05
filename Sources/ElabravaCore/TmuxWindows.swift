@@ -28,13 +28,13 @@ public enum TmuxWindows {
     }
 
     /// Every session's windows, in tmux's order. Empty when tmux does not
-    /// answer, as for `TmuxTabs.sessions`.
+    /// answer or no server runs.
     public static func read(tmux: String, environment: [String: String], server: String? = nil) -> [Window] {
         let format = ["#{session_name}", "#{window_index}", "#{window_name}", "#{pane_current_path}"]
             .joined(separator: TmuxBindings.separator)
         return parse(
             TmuxTabs.lines(
-                tmux: tmux, ["list-windows", "-a", "-F", format], environment: environment, server: server, timeout: 2))
+                tmux: tmux, ["list-windows", "-a", "-F", format], environment: environment, server: server, timeout: 2) ?? [])
     }
 
     /// The lines of `list-windows -a -F` with the session, the index, the

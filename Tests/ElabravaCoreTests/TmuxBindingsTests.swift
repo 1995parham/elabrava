@@ -82,7 +82,7 @@ import Testing
         // With no LANG, as from the Dock, a name that is not ASCII comes
         // back as it is (tmux -u).
         try run("new-session", "-d", "-s", "کار 🌙", "exec cat")
-        #expect(TmuxTabs.sessions(tmux: tmux, environment: [:], server: server).contains("کار 🌙"))
+        #expect(TmuxTabs.sessions(tmux: tmux, environment: [:], server: server)?.contains("کار 🌙") == true)
         // prefix None: prefix2 is the prefix.
         try run("set-option", "-g", "prefix", "None")
         try run("set-option", "-g", "prefix2", "C-Space")
