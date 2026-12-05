@@ -129,11 +129,15 @@ jobs:
             -q ".assets[] | select(.name == \"Elabrava-$version.zip\") | .digest")
           sha256=${digest#sha256:}
           test ${#sha256} -eq 64
-          # Moved only when the version or the file changed.
-          if grep -q "version \"$version\"" Casks/elabrava.rb && grep -q "sha256 \"$sha256\"" Casks/elabrava.rb; then
+          # The macOS the app needs (LSMinimumSystemVersion): 27 is Homebrew's :golden_gate.
+          macos=golden_gate
+          # Moved only when the version, the file or the macOS changed.
+          if grep -q "version \"$version\"" Casks/elabrava.rb && grep -q "sha256 \"$sha256\"" Casks/elabrava.rb \
+            && grep -q "^  depends_on macos: :$macos\$" Casks/elabrava.rb; then
             echo "elabrava is already at $version"
             exit 0
           fi
-          sed -i -E "s/^  version \".*\"/  version \"$version\"/; s/^  sha256 \".*\"/  sha256 \"$sha256\"/" Casks/elabrava.rb
+          sed -i -E "s/^  version \".*\"/  version \"$version\"/; s/^  sha256 \".*\"/  sha256 \"$sha256\"/; s/^  depends_on macos: .*/  depends_on macos: :$macos/" Casks/elabrava.rb
+          grep -q "^  depends_on macos: :$macos\$" Casks/elabrava.rb
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "elabrava $version"
           retry sh -c 'git pull -q --rebase && git push -q'
