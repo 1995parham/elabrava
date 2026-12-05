@@ -4,15 +4,36 @@ import Foundation
 /// A program on a pseudo terminal: what it writes comes to `onOutput` on the
 /// main queue, and `write` sends it input.
 public final class Pty: @unchecked Sendable {
-    public enum Failure: Error, Equatable {
+    public enum Failure: Error, Equatable, CustomStringConvertible {
         case spawn(errno: Int32)
+        /// The program is not a file this user may run (`access` with
+        /// `X_OK`); execve does not search `PATH`, so a bare name such as
+        /// `fish` is not found.
+        case notExecutable(path: String, errno: Int32)
+
+        public var description: String {
+            switch self {
+            case .spawn(let errno): String(cString: strerror(errno))
+            case .notExecutable(let path, let errno):
+                "\(path): \(String(cString: strerror(errno)))"
+                    + (path.hasPrefix("/") ? "" : " (give the program's full path)")
+            }
+        }
     }
 
     public let pid: pid_t
     private let fd: Int32
     private let reader: DispatchSourceRead
-    // Only the main queue touches this after `init`.
+    /// Drains `pending` while the terminal's input queue is full; resumed
+    /// only while `pending` holds bytes (`writing`).
+    private let writer: DispatchSourceWrite
+    // Only the main queue touches these after `init`.
+    private var pending = Data()
+    private var writing = false
+    /// The descriptor is closed (or its close is under way): after the
+    /// program's end of file or `terminate`.
     private var closed = false
+    private var terminated = false
 
     /// Starts `command` with `arguments` after it (`-c "make test"`),
     /// `environment` and the variables a terminal sets, on a terminal of
@@ -31,6 +52,8 @@ public final class Pty: @unchecked Sendable {
         variables["COLORTERM"] = "truecolor"
         variables["TERM_PROGRAM"] = "Elabrava"
         if variables["LANG"] == nil { variables["LANG"] = "en_US.UTF-8" }
+        let path = command.hasPrefix("/") || directory == nil ? command : "\(directory!)/\(command)"
+        guard access(path, X_OK) == 0 else { throw .notExecutable(path: command, errno: errno) }
         let argv = ([name] + arguments).map { strdup($0) } + [nil]
         let envp = variables.sorted { $0.key < $1.key }.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer {
@@ -39,48 +62,78 @@ public final class Pty: @unchecked Sendable {
         }
         var parent: Int32 = -1
         let pid = elabrava_spawn(
-            command, argv, envp, directory, UInt16(columns), UInt16(rows), UInt16(clamping: width),
+            command, argv, envp, directory, UInt16(clamping: columns), UInt16(clamping: rows), UInt16(clamping: width),
             UInt16(clamping: height), &parent)
         guard pid > 0 else { throw .spawn(errno: errno) }
         self.pid = pid
         self.fd = parent
 
+        // Both sources watch the descriptor; it is closed after both are
+        // cancelled, as Dispatch asks.
+        let sources = DispatchGroup()
+        sources.enter()
+        sources.enter()
+        sources.notify(queue: .main) { [fd = parent] in close(fd) }
         reader = DispatchSource.makeReadSource(fileDescriptor: parent, queue: .main)
-        reader.setEventHandler { [fd = parent, reader] in
-            var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-            let count = read(fd, &buffer, buffer.count)
+        writer = DispatchSource.makeWriteSource(fileDescriptor: parent, queue: .main)
+        // One buffer for every read; the handler runs on the main queue only.
+        let buffer = ReadBuffer()
+        reader.setEventHandler { [weak self, fd = parent] in
+            let count = buffer.bytes.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
             if count > 0 {
-                MainActor.assumeIsolated { onOutput(Data(buffer[0..<count])) }
+                MainActor.assumeIsolated { onOutput(Data(buffer.bytes[0..<count])) }
             } else if count == 0 || (errno != EAGAIN && errno != EINTR) {
                 // The program and every child holding the terminal are gone.
-                reader.cancel()
+                self?.stopSources()
                 MainActor.assumeIsolated { onExit() }
             }
         }
-        reader.setCancelHandler { [fd = parent] in close(fd) }
+        reader.setCancelHandler { sources.leave() }
+        writer.setEventHandler { [weak self] in self?.drain() }
+        writer.setCancelHandler { sources.leave() }
         reader.resume()
     }
 
     deinit { terminate() }
 
+    /// Sends `data` to the program. What the terminal's input queue does not
+    /// take now waits in `pending`, in order, and goes as the program reads,
+    /// so a large paste never holds the main thread.
     public func write(_ data: Data) {
-        guard !closed else { return }
-        data.withUnsafeBytes { raw in
-            var offset = 0
-            while offset < raw.count {
-                let count = Darwin.write(fd, raw.baseAddress! + offset, raw.count - offset)
-                if count > 0 {
-                    offset += count
-                } else if errno != EAGAIN && errno != EINTR {
-                    return
-                }
+        guard !closed, !data.isEmpty else { return }
+        pending.append(data)
+        drain()
+    }
+
+    /// Writes what the terminal takes of `pending`, and watches the
+    /// descriptor for room while some is left.
+    private func drain() {
+        while !pending.isEmpty, !closed {
+            let count = pending.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+            if count > 0 {
+                pending.removeFirst(count)
+            } else if count < 0 && errno == EINTR {
+                continue
+            } else if count < 0 && errno == EAGAIN {
+                break
+            } else {
+                pending = Data()
             }
+        }
+        if pending.isEmpty, writing {
+            writer.suspend()
+            writing = false
+        } else if !pending.isEmpty, !writing {
+            writer.resume()
+            writing = true
         }
     }
 
     public func resize(columns: Int, rows: Int, width: Int, height: Int) {
         guard !closed else { return }
-        var size = winsize(ws_row: UInt16(rows), ws_col: UInt16(columns), ws_xpixel: UInt16(width), ws_ypixel: UInt16(height))
+        var size = winsize(
+            ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: columns), ws_xpixel: UInt16(clamping: width),
+            ws_ypixel: UInt16(clamping: height))
         _ = ioctl(fd, TIOCSWINSZ, &size)
     }
 
@@ -118,13 +171,46 @@ public final class Pty: @unchecked Sendable {
         return String(cString: name)
     }
 
-    /// Hangs up: the program gets SIGHUP, as when a terminal window closes.
+    /// Hangs up: the program gets SIGHUP, as when a terminal window closes,
+    /// and is reaped when it ends, without waiting on the main thread.
     public func terminate() {
+        guard !terminated else { return }
+        terminated = true
+        stopSources()
+        kill(pid, SIGHUP)
+        Self.reap(pid)
+    }
+
+    /// Stops both sources, which closes the descriptor, and drops the
+    /// input that did not go.
+    private func stopSources() {
         guard !closed else { return }
         closed = true
-        kill(pid, SIGHUP)
+        pending = Data()
         reader.cancel()
-        var status: Int32 = 0
-        _ = waitpid(pid, &status, WNOHANG)
+        writer.cancel()
+        // A suspended source never runs its cancel handler, and one that
+        // was never resumed may not be released.
+        if !writing { writer.resume() }
+        writing = true
     }
+
+    /// Waits for `pid` to end with a process source and collects its
+    /// status, so no zombie stays. The source holds itself until then.
+    private static func reap(_ pid: pid_t) {
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+        source.setEventHandler {
+            var status: Int32 = 0
+            if waitpid(pid, &status, WNOHANG) != 0 { source.cancel() }
+        }
+        source.resume()
+        // The program may have ended before the source watched it.
+        var status: Int32 = 0
+        if waitpid(pid, &status, WNOHANG) != 0 { source.cancel() }
+    }
+}
+
+/// The read handler's buffer, made once for a `Pty`.
+private final class ReadBuffer: @unchecked Sendable {
+    var bytes = [UInt8](repeating: 0, count: 64 * 1024)
 }
