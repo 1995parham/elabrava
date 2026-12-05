@@ -218,7 +218,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         session?.save(restore: live?.settings.restoreSession ?? true)
-        tmuxImages.save()
+        tmuxImages.save(waiting: true)
         control?.stop()
         quick?.stop()
         secureKeyboard?.stop()
