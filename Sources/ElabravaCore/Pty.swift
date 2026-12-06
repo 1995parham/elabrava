@@ -191,24 +191,15 @@ public final class Pty: @unchecked Sendable {
         terminated = true
         stopSources()
         let pid = pid
-        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
-        let done = Flag()
-        // On the main queue only, as the source's handler.
-        let collect: @Sendable () -> Void = {
-            guard !done.value else { return }
+        Self.whenEnded(pid) {
             var status: Int32 = 0
             let reaped = waitpid(pid, &status, WNOHANG)
-            guard reaped != 0 else { return }
-            done.value = true
-            source.cancel()
+            guard reaped != 0 else { return false }
             // `WIFEXITED` and `WEXITSTATUS`, which are macros.
             let code: Int32? = reaped == pid && status & 0x7F == 0 ? (status >> 8) & 0xFF : nil
             MainActor.assumeIsolated { then(code) }
+            return true
         }
-        source.setEventHandler(handler: collect)
-        source.resume()
-        // The program may have ended before the source watched it.
-        collect()
     }
 
     /// Stops both sources, which closes the descriptor, and drops the
@@ -225,24 +216,35 @@ public final class Pty: @unchecked Sendable {
         writing = true
     }
 
-    /// Waits for `pid` to end with a process source and collects its
-    /// status, so no zombie stays. The source holds itself until then.
+    /// Waits for `pid` to end and collects its status, so no zombie stays.
     private static func reap(_ pid: pid_t) {
+        whenEnded(pid) {
+            var status: Int32 = 0
+            return waitpid(pid, &status, WNOHANG) != 0
+        }
+    }
+
+    /// Runs `collect` (a `waitpid` with `WNOHANG`, true once it reaped
+    /// `pid`) on the main queue until `pid` is reaped, with a process
+    /// source that holds itself until then. The kernel posts the exit
+    /// event once, while the process still ends, so `waitpid` may not
+    /// collect it yet: after the event `collect` runs again every 5 ms.
+    private static func whenEnded(_ pid: pid_t, _ collect: @escaping @Sendable () -> Bool) {
         let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
         source.setEventHandler {
-            var status: Int32 = 0
-            if waitpid(pid, &status, WNOHANG) != 0 { source.cancel() }
+            guard !source.isCancelled else { return }
+            source.cancel()
+            retry(collect)
         }
         source.resume()
         // The program may have ended before the source watched it.
-        var status: Int32 = 0
-        if waitpid(pid, &status, WNOHANG) != 0 { source.cancel() }
+        if collect() { source.cancel() }
     }
-}
 
-/// Whether `exitStatus` gave the status already; the main queue only.
-private final class Flag: @unchecked Sendable {
-    var value = false
+    private static func retry(_ collect: @escaping @Sendable () -> Bool) {
+        guard !collect() else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(5)) { retry(collect) }
+    }
 }
 
 /// The read handler's buffer, made once for a `Pty`.

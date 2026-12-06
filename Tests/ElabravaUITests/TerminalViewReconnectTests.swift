@@ -78,7 +78,15 @@ import Testing
 
         try await wait({ view.connection == "lost" }, "lost connection")
         #expect(text(view).contains("first:web1"))
-        #expect(text(view).contains("[Elabrava] Could not connect to web1 (exit 255). Return: connect again"))
+        // The run ends at once, but a runner held up for 10 s makes it one
+        // that reached the host (`Reconnect.reached`), so either wording
+        // is right; `ReconnectTests` pin the rule with given times.
+        let waiting = try #require(view.reconnect.watch?.message(at: ProcessInfo.processInfo.systemUptime))
+        #expect(
+            waiting.hasPrefix("[Elabrava] Could not connect to web1 (exit 255).")
+                || waiting.hasPrefix("[Elabrava] Connection to web1 lost (exit 255)."), "\(waiting)")
+        #expect(waiting.contains("Return: connect again"))
+        #expect(text(view).contains(waiting))
         #expect(title == "⚠︎ web1")
         #expect(view.pid == nil)
         #expect(!closed)
@@ -94,7 +102,7 @@ import Testing
         #expect(second != first)
         // The history stays above the new run.
         let lines = text(view)
-        let order = ["first:web1", "Could not connect", "Connecting to web1 again…", "again:web1"].map {
+        let order = ["first:web1", waiting, "Connecting to web1 again…", "again:web1"].map {
             lines.range(of: $0)?.lowerBound
         }
         #expect(order.allSatisfy { $0 != nil })
