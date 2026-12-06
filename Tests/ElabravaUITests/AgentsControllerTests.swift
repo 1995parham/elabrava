@@ -237,6 +237,122 @@ import Testing
         #expect(captures.targets.map(\.pane) == ["%1", "%3"])
     }
 
+    /// The replies the view sent; each one's send answers `answer`, and
+    /// none can run while `reachable` is false.
+    final class Sends {
+        var sent: [(target: AgentPreview.Target, text: String)] = []
+        var answer = true
+        var reachable = true
+
+        func work(_ target: AgentPreview.Target, _ text: String) -> (@Sendable () -> Bool)? {
+            sent.append((target, text))
+            guard reachable else { return nil }
+            let answer = answer
+            return { answer }
+        }
+    }
+
+    private func waitForMark(_ palette: CommandPalette, _ mark: String) async throws {
+        for _ in 0..<300 where palette.rows.first?.item.shortcut != mark { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func tabRepliesToTheSelectedPanesAgentAndTheViewStays() async throws {
+        agents.capture = Captures().work
+        let sends = Sends()
+        agents.send = sends.work
+        let main = paneTab([("%3", "state=blocked:kind=permission:app=claude-code")])
+        main.view.terminal.write(osc("state=working:app=cargo"))
+        agents.show(over: main.view)
+        let palette = try #require(main.view.commandPalette)
+        palette.filter("claude")
+        #expect(palette.rows.map(\.item.title) == ["✋ Main %3"])
+        #expect(palette.perform(#selector(NSResponder.insertTab(_:))))
+        #expect(palette.field.placeholderString == "Reply to Main %3…")
+        #expect(palette.field.stringValue == "")
+        // The prompt keeps its line.
+        #expect(palette.perform(#selector(NSResponder.moveDown(_:))))
+        #expect(palette.selected == 0)
+        // Only spaces are refused, and the field stays.
+        palette.field.stringValue = "   "
+        #expect(palette.perform(#selector(NSResponder.insertNewline(_:))))
+        #expect(sends.sent.isEmpty)
+        #expect(palette.asking != nil)
+        palette.field.stringValue = "yes\n"
+        #expect(palette.perform(#selector(NSResponder.insertNewline(_:))))
+        #expect(sends.sent.map(\.text) == ["yes"])
+        #expect(sends.sent.map(\.target) == [AgentPreview.Target(pane: "%3")])
+        // Back to the list, with its query and line; nothing came forward.
+        #expect(palette.asking == nil)
+        #expect(palette.field.stringValue == "claude")
+        #expect(palette.field.placeholderString == Agents.placeholder)
+        #expect(main.view.commandPalette === palette)
+        #expect(palette.selected == 0)
+        #expect(shown.isEmpty)
+        try await waitForMark(palette, "answered")
+        #expect(palette.rows.first?.item.shortcut == "answered")
+        // A view opened later says it too, until the record changes.
+        agents.show(over: main.view)
+        #expect(try #require(main.view.commandPalette).rows.first?.item.shortcut == "answered")
+        main.view.terminal.write("\u{1b}]7502;pane=%3\u{07}" + osc("state=blocked:kind=question:app=claude-code"))
+        agents.show(over: main.view)
+        let later = try #require(main.view.commandPalette)
+        #expect(later.rows.first?.item.title == "❓ Main %3")
+        #expect(later.rows.first?.item.shortcut == "now")
+        // Escape goes back with nothing sent; plain Return still shows the tab.
+        #expect(later.perform(#selector(NSResponder.insertTab(_:))))
+        later.field.stringValue = "no"
+        #expect(later.perform(#selector(NSResponder.cancelOperation(_:))))
+        #expect(later.asking == nil)
+        #expect(main.view.commandPalette === later)
+        #expect(sends.sent.count == 1)
+        #expect(later.perform(#selector(NSResponder.insertNewline(_:))))
+        #expect(shown == [main.window])
+    }
+
+    @Test func aTabsOwnRecordCannotBeAnsweredAndAFailedSendSaysSo() async throws {
+        agents.capture = Captures().work
+        let sends = Sends()
+        sends.answer = false
+        agents.send = sends.work
+        let main = paneTab([("%3", "state=blocked:app=claude-code")])
+        main.view.terminal.write(osc("state=working:app=cargo"))
+        agents.show(over: main.view)
+        let palette = try #require(main.view.commandPalette)
+        #expect(palette.perform(#selector(NSResponder.moveDown(_:))))
+        #expect(palette.rows[palette.selected].item.title == "● Main")
+        #expect(palette.perform(#selector(NSResponder.insertTab(_:))))
+        #expect(palette.asking == nil)
+        #expect(palette.preview.stringValue == AgentReply.noPane)
+        #expect(!palette.preview.isHidden)
+        #expect(sends.sent.isEmpty)
+        // tmux does not take it.
+        #expect(palette.perform(#selector(NSResponder.moveUp(_:))))
+        #expect(palette.perform(#selector(NSResponder.insertTab(_:))))
+        palette.field.stringValue = "continue"
+        #expect(palette.perform(#selector(NSResponder.insertNewline(_:))))
+        try await waitForMark(palette, "not sent")
+        #expect(palette.rows.first?.item.shortcut == "not sent")
+        // No tmux to ask: not sent at once.
+        sends.reachable = false
+        sends.answer = true
+        #expect(palette.perform(#selector(NSResponder.insertTab(_:))))
+        palette.field.stringValue = "yes"
+        #expect(palette.perform(#selector(NSResponder.insertNewline(_:))))
+        #expect(palette.rows.first?.item.shortcut == "not sent")
+        #expect(sends.sent.map(\.text) == ["continue", "yes"])
+    }
+
+    @Test func noAgentLineTakesNoReply() {
+        let sends = Sends()
+        agents.send = sends.work
+        let only = tab("zsh")
+        agents.show(over: only.view)
+        let palette = try! #require(only.view.commandPalette)
+        #expect(palette.perform(#selector(NSResponder.insertTab(_:))))
+        #expect(palette.asking == nil)
+        #expect(sends.sent.isEmpty)
+    }
+
     /// A fake tmux at `folder/tmux` that answers `list-panes` with `panes`
     /// and `list-clients` with `clients`.
     private func fakeTmux(in folder: URL, panes: [String], clients: [String]) throws -> String {

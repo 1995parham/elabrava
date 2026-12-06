@@ -5,7 +5,9 @@ import ElabravaCore
 /// actions, the open tabs and a few actions of its own, at the top of a
 /// terminal view. The ranking is the core's `Palette`; the palette only
 /// turns keys and clicks into its calls. Up and Down move, Return runs the
-/// selected line, a click runs the line under it, Escape closes. It is a
+/// selected line, a click runs the line under it, Escape closes. A list
+/// may turn the field into a prompt about the selected line (`ask`, the
+/// agents view's reply), and Escape then goes back to the list. It is a
 /// `GlassPanel`: interactive glass, concentric corners, and every mouse
 /// button stays on it.
 @MainActor
@@ -36,6 +38,22 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
     var onSelect: ((PaletteItem?) -> Void)?
     /// Escape, or the window lost the keys.
     var onClose: (() -> Void)?
+    /// Tab on the selected line: its item; nil leaves Tab to the field.
+    var onTab: ((PaletteItem) -> Void)?
+
+    /// The field asks for text about the selected line (`ask`) instead of
+    /// finding lines: what goes back when it ends.
+    struct Asking {
+        /// The query the list had.
+        let query: String
+        /// The list's placeholder.
+        let placeholder: String
+        /// Takes the text on Return; true ends the prompt, false keeps it.
+        let send: (String) -> Bool
+    }
+
+    /// The prompt while the field asks; nil while it finds lines.
+    private(set) var asking: Asking?
     private var resignObserver: NSObjectProtocol?
 
     static let width: CGFloat = 560
@@ -88,7 +106,11 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         table.refusesFirstResponder = true
         table.dataSource = self
         table.delegate = self
-        table.onClick = { [weak self] row in self?.pick(row) }
+        table.onClick = { [weak self] row in
+            // The prompt keeps its line: a click does nothing until it ends.
+            guard let self, asking == nil else { return }
+            pick(row)
+        }
         scroll.documentView = table
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -195,6 +217,43 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         onResize?()
     }
 
+    /// Changes the lines with the ids of `changed` (the agents view marks a
+    /// line answered), keeping the query and the selected line.
+    func update(_ changed: [PaletteItem]) {
+        let byID = Dictionary(changed.map { ($0.id, $0) }) { _, last in last }
+        let chosen = rows.indices.contains(selected) ? rows[selected].item.id : nil
+        items = items.map { byID[$0.id] ?? $0 }
+        rows = rank(items, asking?.query ?? field.stringValue, recent)
+        table.reloadData()
+        empty.isHidden = !rows.isEmpty
+        select(chosen.flatMap { id in rows.firstIndex { $0.item.id == id } } ?? (rows.isEmpty ? -1 : 0))
+        onResize?()
+    }
+
+    // MARK: The prompt
+
+    /// The field asks for text about the selected line: it empties and
+    /// shows `placeholder`, the list stays with its line selected and
+    /// ignores the keys and clicks. Return gives the text to `send`, which
+    /// says whether the prompt ends; Escape ends it with nothing sent.
+    func ask(_ placeholder: String, send: @escaping (String) -> Bool) {
+        if asking == nil {
+            asking = Asking(query: field.stringValue, placeholder: field.placeholderString ?? "", send: send)
+        }
+        field.stringValue = ""
+        field.placeholderString = placeholder
+    }
+
+    /// Back to the list, with its query and placeholder, the same line
+    /// selected.
+    func endAsking() {
+        guard let asking else { return }
+        self.asking = nil
+        field.placeholderString = asking.placeholder
+        field.stringValue = asking.query
+        field.currentEditor()?.selectedRange = NSRange(location: asking.query.utf16.count, length: 0)
+    }
+
     /// Called after `filter` changes the number of lines, to fit the height.
     var onResize: (() -> Void)?
 
@@ -242,16 +301,22 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
 
     // MARK: The field
 
-    func controlTextDidChange(_ notification: Notification) { filter(field.stringValue) }
+    func controlTextDidChange(_ notification: Notification) {
+        guard asking == nil else { return }
+        filter(field.stringValue)
+    }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         perform(selector)
     }
 
     /// A command of the field's keys: Up and Down (and ⌃P and ⌃N) move,
-    /// Page Up and Page Down move a page, Return runs, Escape closes. False
-    /// for a command the field does itself.
+    /// Page Up and Page Down move a page, Return runs, Tab goes to `onTab`,
+    /// Escape closes. While the field asks (`ask`), Return sends, Escape
+    /// goes back to the list and the moves do nothing. False for a command
+    /// the field does itself.
     func perform(_ selector: Selector) -> Bool {
+        if let asking { return performAsking(selector, asking) }
         switch selector {
         case #selector(NSResponder.moveUp(_:)): move(-1)
         case #selector(NSResponder.moveDown(_:)): move(1)
@@ -261,8 +326,28 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
             select(min(selected + Self.visibleRows, rows.count - 1))
         case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
             pick(selected)
+        case #selector(NSResponder.insertTab(_:)):
+            guard let onTab else { return false }
+            if rows.indices.contains(selected) { onTab(rows[selected].item) }
         case #selector(NSResponder.cancelOperation(_:)):
             onClose?()
+        default:
+            return false
+        }
+        return true
+    }
+
+    private func performAsking(_ selector: Selector, _ asking: Asking) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            if asking.send(field.stringValue) { endAsking() }
+        case #selector(NSResponder.cancelOperation(_:)):
+            endAsking()
+        case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)),
+            #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)),
+            #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)),
+            #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            break
         default:
             return false
         }
