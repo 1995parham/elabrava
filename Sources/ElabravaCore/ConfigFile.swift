@@ -311,6 +311,10 @@ public struct ConfigFile: Sendable, Equatable {
         # one shows its tab (and its tmux pane). Hidden while none reports.
         # Window › Agents… (⌥⌘A) lists them either way.
         menu_bar = false
+        # One more notification when a program stays blocked this many
+        # seconds, as "Still waiting: …"; once for each thing it asks.
+        # 0 for none, else 60 to 86400.
+        remind_after = 0
 
         [clipboard]
         # A program in a tab (tmux with set-clipboard on, vim or a shell over

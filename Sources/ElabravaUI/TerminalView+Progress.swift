@@ -13,6 +13,10 @@ struct TabStatus {
     var agentShownObserver: NSObjectProtocol?
     /// Gives the notice the interval held back at its end.
     var heldNotice: DispatchWorkItem?
+    /// Gives the next reminder (`[agent_status] remind_after`) when it is
+    /// due, at `reminderDue`.
+    var reminder: DispatchWorkItem?
+    var reminderDue: TimeInterval?
     /// The group of the program that reported working or blocked
     /// (`checkForeground`).
     var foreground: ForegroundWatch?

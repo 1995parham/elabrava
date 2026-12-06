@@ -223,6 +223,51 @@ import Testing
         #expect(view.status.askTimers.isEmpty)
     }
 
+    @Test func aRecordThatStaysBlockedRemindsOnceByOneTimer() throws {
+        let (view, _, notices) = view()
+        var settings = Settings.standard
+        settings.agentStatus.remindAfter = 60
+        view.apply(settings)
+        #expect(view.status.reminder == nil)
+        view.terminal.write(osc("state=blocked:kind=permission:app=claude-code"))
+        #expect(notices() == ["\u{2068}claude-code\u{2069} asks for permission"])
+        let due = try #require(view.status.reminderDue)
+        #expect(view.status.reminder != nil)
+        view.remindNow(at: due)
+        #expect(notices().last == "Still waiting: \u{2068}claude-code\u{2069} asks for permission")
+        #expect(notices().count == 2)
+        #expect(view.status.reminder == nil)
+        #expect(view.status.reminderDue == nil)
+        // Off: no timer.
+        let (off, _, _) = self.view()
+        off.terminal.write(osc("state=blocked:app=claude-code"))
+        #expect(off.status.reminder == nil)
+    }
+
+    @Test func anOpenAskHoldsTheReminder() throws {
+        let (view, _, _) = view()
+        var settings = Settings.standard
+        settings.agentStatus.remindAfter = 60
+        view.apply(settings)
+        let recorder = AskRecorder()
+        recorder.watch(view)
+        recorder.ask(view, pane: "%2")
+        let ask = try #require(recorder.notices.first?.ask)
+        #expect(view.status.reminderDue == nil)
+        let later = ProcessInfo.processInfo.systemUptime + 61
+        view.remindNow(at: later)
+        #expect(recorder.notices.count == 1)
+        // The ask's time ends it: its notice goes, and the reminder comes without buttons.
+        view.askTimedOut(ask)
+        #expect(recorder.ended == [ask])
+        #expect(view.status.reminderDue != nil)
+        view.remindNow(at: later)
+        #expect(recorder.notices.count == 2)
+        #expect(recorder.notices.last?.title == "Still waiting: \u{2068}claude-code\u{2069} asks for permission")
+        #expect(recorder.notices.last?.pane == "%2")
+        #expect(recorder.notices.last?.ask == nil)
+    }
+
     @Test func theSocketsAskAnswersWithTheClick() throws {
         _ = NSApplication.shared
         let terminals = Terminals()

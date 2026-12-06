@@ -44,6 +44,7 @@ extension TerminalView {
         if let pane, status.agent.awaitedPanes.contains(pane) { lookAtPane(pane) }
         scheduleHeldNotice()
         settleAsks()
+        scheduleReminder()
     }
 
     /// Whether the person sees the place of a record of `pane` (nil: the
@@ -86,9 +87,10 @@ extension TerminalView {
         let text = notice.text(tab: Tabs.title(terminal.title))
         Self.agentLog.info("a program is \(notice.report.state.rawValue, privacy: .public) behind")
         if let onAgentNotification {
-            // A permission request's notice gets Allow and Deny.
+            // A permission request's notice gets Allow and Deny; its
+            // reminder never does, as it waits while the ask does.
             let ask =
-                notice.report.state == .blocked && notice.report.kind == .permission
+                !notice.reminder && notice.report.state == .blocked && notice.report.kind == .permission
                 ? status.asks.token(pane: notice.pane, id: notice.report.id) : nil
             if onAgentNotification(text.title, text.body, notice.pane, ask), let ask { status.asks.notified(ask) }
         } else {
@@ -146,6 +148,8 @@ extension TerminalView {
 
     private func asksEnded(_ tokens: [String]) {
         for token in tokens { onAskEnded?(token) }
+        // An open ask held its record's reminder.
+        if !tokens.isEmpty { scheduleReminder() }
     }
 
     /// The control socket's `status`: the report goes in as the program
@@ -186,6 +190,75 @@ extension TerminalView {
         }
         scheduleHeldNotice()
         settleAsks()
+    }
+
+    /// `[agent_status] remind_after` in seconds; nil when it is 0 or
+    /// `notify` is off.
+    private var remindAfter: TimeInterval? {
+        let options = settings.agentStatus
+        guard options.notify, options.remindAfter > 0 else { return nil }
+        return TimeInterval(options.remindAfter)
+    }
+
+    /// An open ask holds the reminder of its record: its notice, with
+    /// Allow and Deny, is the one on the screen.
+    private var reminderHeld: (_ pane: String, _ id: String) -> Bool {
+        { [asks = status.asks] pane, id in asks.token(pane: pane, id: id) != nil }
+    }
+
+    /// One timer for the tab's next reminder, set again when the due time
+    /// moved; none while no blocked record waits for one.
+    private func scheduleReminder() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let due = remindAfter.flatMap { status.agent.nextReminder(after: $0, at: now, held: reminderHeld) }
+        guard due != status.reminderDue else { return }
+        status.reminder?.cancel()
+        status.reminder = nil
+        status.reminderDue = due
+        guard let due else { return }
+        let remind = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.remindNow() } }
+        status.reminder = remind
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(due - now, 0), execute: remind)
+    }
+
+    /// The timer: the reminder due now, decided as a notice is. When the tab
+    /// is in front and the record is a pane's, tmux says first whether its
+    /// client shows the pane; `reminderDue` stays meanwhile, so the same
+    /// time sets no second timer.
+    func remindNow(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        status.reminder = nil
+        guard let after = remindAfter, let due = status.agent.dueReminder(after: after, at: now, held: reminderHeld)
+        else {
+            status.reminderDue = nil
+            return scheduleReminder()
+        }
+        guard agentInFront, due.pane != nil, let paneSights else {
+            return remind(due, after: after, at: now, sight: nil)
+        }
+        paneSights.look(server: tabColor.host) { [weak self] sight in
+            self?.remind(due, after: after, at: now, sight: sight)
+        }
+    }
+
+    private func remind(_ due: (pane: String?, id: String), after: TimeInterval, at now: TimeInterval, sight: TmuxPaneSight?) {
+        status.reminderDue = nil
+        if !reminderHeld(due.pane ?? "", due.id) {
+            let inFront = TmuxPaneSight.sees(tab: agentInFront, pane: due.pane, sight: sight, session: tabColor.session)
+            if let notice = status.agent.remind(
+                pane: due.pane, id: due.id, after: after, at: now, inFront: inFront,
+                notify: settings.agentStatus.notify)
+            {
+                show(notice)
+            }
+        }
+        scheduleReminder()
+    }
+
+    /// A reply from the agents view or `ctl reply` reached the record `id`
+    /// of `pane`: it gets no reminder until it changes.
+    func agentReplied(pane: String?, id: String) {
+        status.agent.replied(pane: pane, id: id)
+        scheduleReminder()
     }
 
     /// A new shell prompt: the program that reported has ended.
@@ -230,6 +303,7 @@ extension TerminalView {
     func applyAgentStatus(_ options: AgentStatusOptions) {
         terminal.apply(options)
         if !options.enabled, status.agent.clear() { agentStatusChanged() }
+        scheduleReminder()
     }
 
     /// Done and error records wait for the window to become key.
@@ -242,6 +316,7 @@ extension TerminalView {
 
     private func agentStatusChanged() {
         settleAsks()
+        scheduleReminder()
         showTitle()
         waitForAgentShown()
         status.onChange?()

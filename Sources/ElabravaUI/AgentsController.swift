@@ -270,7 +270,7 @@ final class AgentsController: NSObject, NSMenuDelegate {
             guard let self, let text = AgentReply.cleaned(text) else { return false }
             let done: @MainActor (Bool) -> Void = { [weak self, weak palette] sent in
                 guard let self else { return }
-                replies[key] = sent
+                replied(agent, key: key, sent: sent)
                 palette?.update(items(list))
             }
             guard let work = send(target, text) else {
@@ -431,7 +431,7 @@ final class AgentsController: NSObject, NSMenuDelegate {
                 let target = AgentPreview.Target(agent), let key = AgentReply.key(agent)
             else { return then(.failure(Control.Failure(.noSuchAgent, "No agent reports a status from \(place)."))) }
             let done: @MainActor (Bool) -> Void = { [weak self] sent in
-                self?.replies[key] = sent
+                self?.replied(agent, key: key, sent: sent)
                 then(
                     sent
                         ? .success(["agent": Agents.json([agent], now: self?.now() ?? 0)["agents"]?.array?.first ?? .null])
@@ -440,6 +440,14 @@ final class AgentsController: NSObject, NSMenuDelegate {
             guard let work = send(target, text) else { return done(false) }
             TmuxTabs.ask(work) { sent in done(sent) }
         }
+    }
+
+    /// A reply to `agent` went (`sent`: tmux took it) or failed: its line
+    /// says so, and a record that tmux took a reply for gets no reminder.
+    private func replied(_ agent: Agents.Agent, key: String, sent: Bool) {
+        replies[key] = sent
+        guard sent else { return }
+        terminals.tabs.first { $0.id == agent.tab }?.view.agentReplied(pane: agent.pane, id: agent.report.id)
     }
 
     // MARK: The menu bar
