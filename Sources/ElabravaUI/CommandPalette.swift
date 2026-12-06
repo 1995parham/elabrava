@@ -263,7 +263,8 @@ final class PaletteRowView: NSTableRowView {
 }
 
 /// One line: the title with its matched letters in the cursor colour and
-/// bold, the detail in grey, the key equivalent at the right.
+/// bold (in grey too for a dimmed line), the detail in grey, the key
+/// equivalent at the right.
 @MainActor
 final class PaletteCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("PaletteCell")
@@ -288,7 +289,8 @@ final class PaletteCell: NSTableCellView {
 
     func show(_ row: Palette.Row, colors: CommandPalette.Colors) {
         title.attributedStringValue = Self.highlighted(
-            row.item.title, row.titleMatches, font: .systemFont(ofSize: 13), color: colors.text, match: colors.match)
+            row.item.title, row.titleMatches, font: .systemFont(ofSize: 13), color: row.item.dimmed ? colors.dim : colors.text,
+            match: colors.match)
         detail.attributedStringValue = Self.highlighted(
             row.item.detail, row.detailMatches, font: .systemFont(ofSize: 11), color: colors.dim, match: colors.match)
         shortcut.attributedStringValue = NSAttributedString(

@@ -76,8 +76,13 @@ import Testing
         agents.show(over: first.view)
         let palette = try! #require(first.view.commandPalette)
         #expect(palette.field.placeholderString == Agents.placeholder)
-        #expect(palette.rows.map(\.item.title) == ["✋ agent", "● build"])
+        // The idle tab comes last, dimmed.
+        #expect(palette.rows.map(\.item.title) == ["✋ agent", "● build", "idle"])
         #expect(palette.rows.first?.item.detail == "asks for permission · claude-code · Edit main.swift?")
+        #expect(palette.rows.map(\.item.dimmed) == [false, false, true])
+        let cell = try! #require(palette.table.view(atColumn: 0, row: 2, makeIfNecessary: true) as? PaletteCell)
+        let grey = cell.detail.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        #expect(cell.title.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == grey)
         palette.filter("cargo")
         #expect(palette.rows.map(\.item.title) == ["● build"])
         palette.filter("")
@@ -133,7 +138,7 @@ import Testing
         #!/bin/sh
         n=$(ls "\(folder.path)" | grep -c '^call')
         for a; do echo "$a"; done > "\(folder.path)/call$n"
-        case "$*" in *list-panes*) printf '%%3\(separator)Main\(separator)2\(separator)claude\\n' ;; esac
+        case "$*" in *list-panes*) printf '%%3\(separator)Main\(separator)2\(separator)claude\(String(repeating: separator, count: 6))\\n' ;; esac
         """.write(toFile: ssh, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh)
         agents.ssh = ssh
@@ -155,6 +160,90 @@ import Testing
             ])
         #expect(arguments.last?.contains("select-window") == true)
         #expect(arguments.last?.contains("=Main:2") == true)
+    }
+
+    /// A fake tmux at `folder/tmux` that answers `list-panes` with `panes`
+    /// and `list-clients` with `clients`.
+    private func fakeTmux(in folder: URL, panes: [String], clients: [String]) throws -> String {
+        let tmux = folder.appendingPathComponent("tmux").path
+        let script =
+            "#!/bin/sh\ncase \"$*\" in\n*list-panes*) /bin/cat '\(folder.path)/panes' ;;\n*list-clients*) /bin/cat '\(folder.path)/clients' ;;\nesac\n"
+        try script.write(toFile: tmux, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tmux)
+        try panes.map { $0 + "\n" }.joined().write(toFile: folder.path + "/panes", atomically: true, encoding: .utf8)
+        try clients.map { $0 + "\n" }.joined().write(toFile: folder.path + "/clients", atomically: true, encoding: .utf8)
+        return tmux
+    }
+
+    @Test func thePanesOptionsGiveTheTabOfTheirSessionItsAgents() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("elabrava-options-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let main = tab("Main")
+        let work = tab("Work", "state=done:app=cargo")
+        let pid = try #require(main.view.pid)
+        let separator = "\u{1F}"
+        func pane(_ id: String, _ session: String, _ options: [String]) -> String {
+            ([id, session, "1", "claude"] + options).joined(separator: separator)
+        }
+        // Main's client shows %3 (blocked since 40 s ago) and %4 (idle);
+        // %5's session has no tab.
+        let tmux = try fakeTmux(
+            in: folder,
+            panes: [
+                pane("%3", "Main", ["blocked", "permission", "claude-code", "elabrava", "Edit main.swift?", "960"]),
+                pane("%4", "Main", ["idle", "", "claude-code", "dotfiles", "", "990"]),
+                pane("%5", "Other", ["working", "", "claude-code", "", "", "990"]),
+            ],
+            clients: ["\(pid) /dev/ttys9 /dev/ttys8 Main"])
+        agents.tmux = { (tmux, [:], nil) }
+        agents.now = { 500 }
+        agents.unixNow = { 1000 }
+        agents.apply(AgentStatusOptions(enabled: true, notify: true, menuBar: true))
+        // The look reads them, without the view.
+        agents.lookAtPaneOptions()
+        for _ in 0..<300 where main.view.status.agent.entries.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(main.view.status.agent.entries.map(\.pane) == ["%3", "%4"])
+        #expect(main.view.status.agent.entries.map(\.since) == [460, 490])
+        #expect(main.view.status.agent.current?.state == .blocked)
+        #expect(work.view.status.agent.entries.map(\.pane) == [nil])
+        #expect(bar.title == "✋ 1 ✓ 1")
+        // Once a look: the next one waits for a tab to open.
+        try "".write(toFile: folder.path + "/panes", atomically: true, encoding: .utf8)
+        agents.lookAtPaneOptions()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(main.view.status.agent.entries.count == 2)
+        // The options go: so do the records that came from them.
+        try [pane("%3", "Main", ["", "", "", "", "", ""])].joined().write(
+            toFile: folder.path + "/panes", atomically: true, encoding: .utf8)
+        agents.wantPaneOptions()
+        agents.lookAtPaneOptions()
+        for _ in 0..<300 where !main.view.status.agent.entries.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(main.view.status.agent.entries.isEmpty)
+    }
+
+    @Test func aHostsPaneOptionsGoToItsTab() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("elabrava-host-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ssh = folder.appendingPathComponent("ssh").path
+        // printf's format: `%%` is a `%`.
+        let fields = ["%%7", "Main", "0", "zsh", "done", "", "claude-code", "api", "تمام شد", "990"]
+        try """
+        #!/bin/sh
+        printf '\(fields.joined(separator: "\u{1F}"))\\n'
+        """.write(toFile: ssh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh)
+        agents.ssh = ssh
+        agents.controlPath = { "/s/ssh/%C" }
+        agents.now = { 500 }
+        agents.unixNow = { 1000 }
+        let host = tab("death-star")
+        host.view.tabColor.host = "death-star"
+        let named = await withCheckedContinuation { done in agents.named { done.resume(returning: $0) } }
+        #expect(named.map(\.place) == ["Main: 0 zsh (death-star)"])
+        #expect(named.map(\.detail) == ["done · api · تمام شد"])
+        #expect(named.map(\.since) == [490])
     }
 
     @Test func theMenuBarCountsTheAgentsAndGoesWithThem() {

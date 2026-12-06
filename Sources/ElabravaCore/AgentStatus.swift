@@ -203,6 +203,8 @@ public struct AgentStatusWatch: Sendable, Equatable {
         var since: TimeInterval
         /// A pane's done or error record the person has seen (`shown`).
         var seen = false
+        /// The pane's options a record came from (`adopt`); nil for a report.
+        var option: TmuxAgentOptions.Record?
     }
 
     /// One record, with the pane it came for and the time it took its state.
@@ -307,6 +309,34 @@ public struct AgentStatusWatch: Sendable, Equatable {
         let notice = Notice(report: self.report(key) ?? report, pane: pane.isEmpty ? nil : pane)
         lastNotice = Sent(at: now, report: notice.report)
         return Change(changed: changed, notice: notice)
+    }
+
+    /// tmux's pane options (`TmuxAgentOptions`) of the panes this tab
+    /// shows, by pane, each with when it took its state on the clock of
+    /// `receive`. Each becomes its pane's record with no id, unless that
+    /// record came by a report and took its state at or after the options'
+    /// time. A record that came from options goes when its pane's options
+    /// do; one that came by a report keeps its own end rules. The same
+    /// options again change nothing, so a seen record stays seen. True when
+    /// a record changed.
+    @discardableResult
+    public mutating func adopt(_ options: [String: (record: TmuxAgentOptions.Record, since: TimeInterval)]) -> Bool {
+        let records = records
+        var changed = remove(keys: { $0.id.isEmpty && records[$0]!.option != nil && options[$0.pane] == nil })
+        for (pane, option) in options.sorted(by: { $0.key < $1.key }) {
+            let key = Key(pane: pane, id: "")
+            if let kept = self.records[key], kept.option == option.record || (kept.option == nil && kept.since >= option.since) {
+                continue
+            }
+            sequence += 1
+            self.records[key] = Record(
+                report: option.record.report, updated: sequence, since: option.since, option: option.record)
+            changed = true
+        }
+        while self.records.count > Self.limit, let oldest = self.records.min(by: { $0.value.updated < $1.value.updated }) {
+            self.records[oldest.key] = nil
+        }
+        return changed
     }
 
     /// When the notice the interval held back is due; nil when none waits.

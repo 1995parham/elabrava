@@ -130,7 +130,21 @@ import Testing
             agent(AgentReport(.error, id: "e"), since: 0), agent(AgentReport(.blocked, id: "b"), tab: 2, since: 0),
         ]
         #expect(Agents.sorted(agents).map(\.report.id) == ["b", "e", "w2", "w1", "d", "i"])
-        #expect(Agents.active(agents).map(\.report.id) == ["b", "e", "w2", "w1", "d"])
+        #expect(Agents.active(agents).map(\.report.id) == ["b", "e", "w2", "w1", "d", "i"])
+    }
+
+    @Test func anIdleAgentIsListedLastAndDimmed() {
+        let agents = Agents.active([
+            agent(AgentReport(.idle, app: "claude-code"), pane: "%2", since: 50),
+            agent(AgentReport(.done, app: "cargo"), since: 10),
+        ])
+        let items = Agents.items(agents, now: 60)
+        #expect(items.map(\.title) == ["✓ ~/src", "~/src %2"])
+        #expect(items.map(\.detail) == ["done · cargo", "idle · claude-code"])
+        #expect(items.map(\.dimmed) == [false, true])
+        // The menu bar's count leaves it out; alone, there is no item.
+        #expect(Agents.summary(agents) == "✓ 1")
+        #expect(Agents.summary([agents[1]]) == nil)
     }
 
     @Test func eachStateSaysWhatItNeeds() {
@@ -273,7 +287,7 @@ import Testing
         let lines = [
             "%1\u{1F}Main\u{1F}2\u{1F}claude", "%2\u{1F}کار\u{1F}1\u{1F}vim", "3\u{1F}a\u{1F}1\u{1F}b", "%4\u{1F}a\u{1F}x\u{1F}b",
             "%5",
-        ]
+        ].map { $0 + String(repeating: "\u{1F}", count: 6) }
         let panes = TmuxPaneSearch.panes(lines)
         #expect(panes.map(\.pane) == ["%1", "%2"])
         #expect(panes.first?.window == main2)

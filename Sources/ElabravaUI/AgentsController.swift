@@ -56,6 +56,8 @@ final class AgentsController: NSObject, NSMenuDelegate {
     var makeMenuBar: () -> AgentsMenuBar = { StatusBarItem() }
     /// The clock of the records (`systemUptime`).
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// The wall clock, in Unix seconds, to put the panes' options on `now`.
+    var unixNow: () -> TimeInterval = { Date().timeIntervalSince1970 }
 
     /// The menu bar's item while it shows.
     private(set) var menuBar: AgentsMenuBar?
@@ -70,6 +72,13 @@ final class AgentsController: NSObject, NSMenuDelegate {
     /// The panes tmux was asked about (by `Agents.windowKey`), so the menu
     /// bar asks once a pane.
     private var asked: Set<String> = []
+    /// `[agent_status] enabled`: the panes' options are read only then.
+    private var statusOn = false
+    /// The panes' options are read at the next look (`lookAtPaneOptions`):
+    /// at launch, and when a tab opens for a session or a host.
+    private var optionsWanted = true
+    /// A look at the options runs.
+    private var optionsLooking = false
 
     init(terminals: Terminals) {
         self.terminals = terminals
@@ -87,23 +96,30 @@ final class AgentsController: NSObject, NSMenuDelegate {
         return Agents.named(all, windows: windows)
     }
 
-    /// The agents once tmux named the windows of their panes, asked off the
-    /// main thread: the default server here for a local tab's panes, and
-    /// each host's server, over its shared connection, for a host's tab's.
-    /// At once when no record has a pane or no tmux can be asked. A record
-    /// of a pane that its tmux no longer lists goes.
+    /// The agents once tmux named the windows of their panes and gave the
+    /// agents' pane options, asked off the main thread: the default server
+    /// here (with its clients, for the tab of each pane's session), and the
+    /// server of each host that has a tab, over its shared connection. At
+    /// once when no tmux can be asked. A record of a pane that its tmux no
+    /// longer lists goes.
     func named(then: @escaping ([Agents.Agent]) -> Void) {
-        let paned = agents.filter { $0.pane != nil }
-        let local = paned.contains { $0.host == nil } ? tmux() : nil
+        let local = tmux()
         let path = controlPath()
-        let hosts = path == nil ? [] : Array(Set(paned.compactMap(\.host)))
+        let hosts = path == nil ? [] : Array(Set(terminals.tabs.compactMap(\.view.tabColor.host)))
         guard local != nil || !hosts.isEmpty else { return then(agents) }
-        asked.formUnion(paned.map { Agents.windowKey(pane: $0.pane!, host: $0.host) })
+        asked.formUnion(agents.compactMap { agent in agent.pane.map { Agents.windowKey(pane: $0, host: agent.host) } })
         let ssh = ssh
         let environment = ProcessInfo.processInfo.environment
         TmuxTabs.ask({
-            let here = local.flatMap { TmuxPaneSearch.panes(tmux: $0.program, environment: $0.environment, server: $0.server) }
-            var there: [String: [(pane: String, window: TmuxWindows.Window)]] = [:]
+            let here = local.flatMap { tmux -> (panes: [TmuxPaneSearch.Pane], clients: [Int32: TmuxTabs.Client]?)? in
+                guard let panes = TmuxPaneSearch.panes(tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+                else { return nil }
+                let clients =
+                    panes.contains { $0.agent != nil }
+                    ? TmuxTabs.clients(tmux: tmux.program, environment: tmux.environment, server: tmux.server) : [:]
+                return (panes, clients)
+            }
+            var there: [String: [TmuxPaneSearch.Pane]] = [:]
             for host in hosts {
                 there[host] = RemoteTmux.panes(host: host, controlPath: path!, ssh: ssh, environment: environment)
             }
@@ -111,27 +127,63 @@ final class AgentsController: NSObject, NSMenuDelegate {
         }) { [weak self] answer in
             guard let self else { return then([]) }
             let (here, there) = answer
-            if let here { learn(here, host: nil) }
+            if let here { learn(here.panes, host: nil, clients: here.clients) }
             for (host, panes) in there { learn(panes, host: host) }
             then(agents)
         }
     }
 
-    /// One server's panes: their windows, and the records of its panes that
-    /// it no longer lists go from the tabs that show it.
-    private func learn(_ panes: [(pane: String, window: TmuxWindows.Window)], host: String?) {
+    /// One server's panes: their windows; the records of its panes that it
+    /// no longer lists go from the tabs that show it; and each pane's
+    /// agent options become a record of the tab that shows the pane's
+    /// session (`clients`, here) or of the host's first tab. Here, with no
+    /// answer for the clients, the options change nothing.
+    private func learn(_ panes: [TmuxPaneSearch.Pane], host: String?, clients: [Int32: TmuxTabs.Client]? = nil) {
         // The server's earlier answer goes; the other servers' stay.
         windows = windows.filter { key, _ in host.map { !key.hasPrefix("\($0) ") } ?? !key.hasPrefix("%") }
             .merging(panes.map { (Agents.windowKey(pane: $0.pane, host: host), $0.window) }) { first, _ in first }
+        asked.formUnion(panes.map { Agents.windowKey(pane: $0.pane, host: host) })
         let listed = Set(panes.map(\.pane))
-        for tab in terminals.tabs where tab.view.tabColor.host == host { tab.view.keepAgentPanes(listed) }
+        let tabs = terminals.tabs.filter { $0.view.tabColor.host == host }
+        let (unixNow, uptime) = (unixNow(), now())
+        var options: [Int: [String: (record: TmuxAgentOptions.Record, since: TimeInterval)]] = [:]
+        for pane in panes {
+            guard let record = pane.agent,
+                let tab = host == nil
+                    ? tabs.first(where: { $0.view.pid.flatMap { clients?[$0]?.session } == pane.window.session }) : tabs.first
+            else { continue }
+            options[tab.id, default: [:]][pane.pane] = (
+                record, TmuxAgentOptions.uptime(since: record.since, unixNow: unixNow, uptime: uptime)
+            )
+        }
+        for tab in tabs {
+            tab.view.keepAgentPanes(listed)
+            if host != nil || clients != nil { tab.view.adoptAgentPanes(options[tab.id] ?? [:]) }
+        }
     }
+
+    /// From the two-second tmux look: the panes' options are read when
+    /// they are wanted (`wantPaneOptions`), off the main thread, one read
+    /// at a time, while `[agent_status] enabled`.
+    func lookAtPaneOptions() {
+        guard optionsWanted, statusOn, !optionsLooking else { return }
+        optionsWanted = false
+        optionsLooking = true
+        named { [weak self] _ in
+            self?.optionsLooking = false
+            self?.refresh()
+        }
+    }
+
+    /// A tab opened for a session or a host: its agents' marks come at the
+    /// next look.
+    func wantPaneOptions() { optionsWanted = true }
 
     static let menuTitle = "Agents…"
 
     /// Window › Agents… (⌥⌘A): the command palette's view over `view` with
-    /// a line for each record that is not idle, the most urgent first;
-    /// Return shows the record's tab and pane.
+    /// a line for each record, the most urgent first and idle ones last,
+    /// dimmed; Return shows the record's tab and pane.
     func show(over view: TerminalView) {
         named { [weak self, weak view] agents in
             guard let self, let view else { return }
@@ -176,6 +228,7 @@ final class AgentsController: NSObject, NSMenuDelegate {
 
     /// `[agent_status]` changed: the menu bar's item follows `menu_bar`.
     func apply(_ options: AgentStatusOptions) {
+        statusOn = options.enabled
         menuBarOn = options.enabled && options.menuBar
         refresh()
     }
@@ -199,13 +252,18 @@ final class AgentsController: NSObject, NSMenuDelegate {
         }
     }
 
-    /// The menu opens: a line for each active record, as the view has them.
+    /// The menu opens: a line for each record, as the view has them.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menuAgents = Agents.active(agents)
         menu.removeAllItems()
         let items = Agents.items(menuAgents, now: now())
         for (number, line) in items.enumerated() {
             let item = NSMenuItem(title: Agents.menuTitle(line), action: #selector(pick(_:)), keyEquivalent: "")
+            if line.dimmed {
+                item.attributedTitle = NSAttributedString(
+                    string: item.title,
+                    attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.secondaryLabelColor])
+            }
             item.target = self
             item.tag = number
             item.isEnabled = !menuAgents.isEmpty

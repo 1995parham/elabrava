@@ -88,9 +88,10 @@ public enum Agents {
         }
     }
 
-    /// The records the view and the menu bar list: every one but idle, a
-    /// program at rest that needs nothing.
-    public static func active(_ agents: [Agent]) -> [Agent] { sorted(agents.filter { $0.report.state != .idle }) }
+    /// The records the view and the menu bar list: every one, an idle one
+    /// (a program at rest that needs nothing) last and dimmed (`items`).
+    /// The menu bar's count leaves idle out (`summary`).
+    public static func active(_ agents: [Agent]) -> [Agent] { sorted(agents) }
 
     /// A state as a line says it.
     public static func state(_ report: AgentReport) -> String {
@@ -126,7 +127,8 @@ public enum Agents {
 
     /// The view's lines, one per agent in its order (`active`): the mark
     /// and the place, the detail, and how long ago it took its state on
-    /// the right. With no agent, one line that says so.
+    /// the right; an idle agent's line dimmed. With no agent, one line that
+    /// says so.
     public static func items(_ agents: [Agent], now: TimeInterval) -> [PaletteItem] {
         guard !agents.isEmpty else { return [PaletteItem(id: noneID, title: noneTitle)] }
         return agents.enumerated().map { number, agent in
@@ -134,7 +136,8 @@ public enum Agents {
             let keywords = [report.app, report.title, report.message, report.state.rawValue, agent.tabTitle, agent.pane ?? ""]
             return PaletteItem(
                 id: "agent:\(number)", title: [report.mark, agent.place].filter { !$0.isEmpty }.joined(separator: " "),
-                detail: agent.detail, shortcut: ago(now - agent.since), keywords: keywords.filter { !$0.isEmpty })
+                detail: agent.detail, shortcut: ago(now - agent.since), keywords: keywords.filter { !$0.isEmpty },
+                dimmed: report.state == .idle)
         }
     }
 

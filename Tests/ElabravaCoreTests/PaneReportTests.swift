@@ -81,10 +81,14 @@ import Testing
         try bin.write("ssh", "#!/bin/sh\nfor a; do last=$a; done\nexec /bin/sh -c \"$last\"\n", executable: true)
         try bin.write("shell", "#!/bin/sh\n[ \"$1\" = -lc ] || exit 9\nexec /bin/sh -c \"$2\"\n", executable: true)
         let separator = TmuxBindings.separator
+        // %3's agent keeps its record in the pane's options; %9 has none.
+        let options = ["", "working", "", "claude-code", "elabrava", "tests", "1700000000"].joined(separator: separator)
+        let none = String(repeating: separator, count: 6)
         try bin.write(
             "tmux",
             "#!/bin/sh\n[ \"$1 $2 $3\" = '-u list-panes -a' ] || exit 7\n"
-                + "printf '%%3\(separator)Main\(separator)2\(separator)claude\\n%%9\(separator)Work\(separator)0\(separator)zsh\\n'\n",
+                + "printf '%%3\(separator)Main\(separator)2\(separator)claude\(options)\\n"
+                + "%%9\(separator)Work\(separator)0\(separator)zsh\(none)\\n'\n",
             executable: true)
         let panes = try #require(
             RemoteTmux.panes(
@@ -92,6 +96,8 @@ import Testing
                 environment: ["PATH": "\(bin.path):/usr/bin:/bin", "SHELL": bin.path + "/shell"]))
         #expect(panes.map(\.pane) == ["%3", "%9"])
         #expect(panes.map(\.window.title) == ["Main: 2 claude", "Work: 0 zsh"])
+        #expect(panes.map(\.agent?.report.state) == [.working, nil])
+        #expect(panes.first?.agent?.since == 1_700_000_000)
         #expect(RemoteTmux.panes(host: "h", controlPath: "/s/%C", ssh: "/nonexistent/ssh", environment: [:]) == nil)
     }
 }
