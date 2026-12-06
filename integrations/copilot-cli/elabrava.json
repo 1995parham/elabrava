@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "$HOME/.local/share/elabrava/integrations/copilot-cli/elabrava-status.sh sessionStart",
+        "timeoutSec": 5
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "$HOME/.local/share/elabrava/integrations/copilot-cli/elabrava-status.sh userPromptSubmitted",
+        "timeoutSec": 5
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "$HOME/.local/share/elabrava/integrations/copilot-cli/elabrava-status.sh postToolUse",
+        "timeoutSec": 5
+      }
+    ],
+    "notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog",
+        "type": "command",
+        "bash": "$HOME/.local/share/elabrava/integrations/copilot-cli/elabrava-status.sh notification",
+        "timeoutSec": 5
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "$HOME/.local/share/elabrava/integrations/copilot-cli/elabrava-status.sh agentStop",
+        "timeoutSec": 5
+      }
+    ],
+    "errorOccurred": [
+      {
+        "type": "command",
+        "bash": "$HOME/.local/share/elabrava/integrations/copilot-cli/elabrava-status.sh errorOccurred",
+        "timeoutSec": 5
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "$HOME/.local/share/elabrava/integrations/copilot-cli/elabrava-status.sh sessionEnd",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

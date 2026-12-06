@@ -1,0 +1,76 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "name": "elabrava-status",
+            "type": "command",
+            "command": "$HOME/.local/share/elabrava/integrations/gemini-cli/elabrava-status.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "name": "elabrava-status",
+            "type": "command",
+            "command": "$HOME/.local/share/elabrava/integrations/gemini-cli/elabrava-status.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "hooks": [
+          {
+            "name": "elabrava-status",
+            "type": "command",
+            "command": "$HOME/.local/share/elabrava/integrations/gemini-cli/elabrava-status.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "name": "elabrava-status",
+            "type": "command",
+            "command": "$HOME/.local/share/elabrava/integrations/gemini-cli/elabrava-status.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "elabrava-status",
+            "type": "command",
+            "command": "$HOME/.local/share/elabrava/integrations/gemini-cli/elabrava-status.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "name": "elabrava-status",
+            "type": "command",
+            "command": "$HOME/.local/share/elabrava/integrations/gemini-cli/elabrava-status.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}

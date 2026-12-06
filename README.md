@@ -227,6 +227,47 @@ On a Claude Code older than 2.1.275, run `/plugin marketplace add 1995parham/ela
 
 It needs `jq`, and in tmux `set -g allow-passthrough all`, so a pane that is not shown reaches the terminal too. The plugin is in [`integrations/claude-code`](integrations/claude-code).
 
+### Other coding agents
+
+Codex, Gemini CLI and GitHub Copilot CLI report the same way through their own hooks: a script in `integrations/<agent>/` maps the agent's events to states, and the shared `integrations/lib/elabrava-report.sh` sends them (the control socket, OSC 7502 and 7501 on the terminal, and the tmux pane's options), with the agent's name as `app`. Each needs `jq` and, in tmux, `set -g allow-passthrough all`. Clone the repository once, and keep its folders together:
+
+```sh
+git clone https://github.com/1995parham/elabrava ~/.local/share/elabrava
+```
+
+### Codex
+
+Put the hooks of [`integrations/codex/hooks.json`](integrations/codex/hooks.json) into `~/.codex/hooks.json`, then trust them with `/hooks` in Codex. Each hook runs the script; for example:
+
+```json
+{ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "$HOME/.local/share/elabrava/integrations/codex/elabrava-status.sh", "timeout": 5 }] }] } }
+```
+
+It reports idle when a session starts, working on a prompt, blocked on a permission request, done at the end of a turn, error when a model request fails, idle after an interrupt, and clear when the session ends. Codex has no hook for a question to the person. Without hooks, `notify = ["/bin/bash", "/full/path/to/integrations/codex/elabrava-status.sh"]` in `~/.codex/config.toml` reports only done, since `notify` gets only `agent-turn-complete`. More in [`integrations/codex`](integrations/codex).
+
+### Gemini CLI
+
+Put the `hooks` of [`integrations/gemini-cli/settings.json`](integrations/gemini-cli/settings.json) into `~/.gemini/settings.json`; for example:
+
+```json
+{ "hooks": { "AfterAgent": [{ "hooks": [{ "name": "elabrava-status", "type": "command", "command": "$HOME/.local/share/elabrava/integrations/gemini-cli/elabrava-status.sh", "timeout": 5000 }] }] } }
+```
+
+It reports idle when a session starts, working on a prompt, blocked on a tool permission, done at the end of a turn and clear when the session ends. Gemini CLI has no hook for a failed turn or a question. More in [`integrations/gemini-cli`](integrations/gemini-cli).
+
+### GitHub Copilot CLI
+
+Copy the hooks file into Copilot's user hooks folder:
+
+```sh
+mkdir -p ~/.copilot/hooks
+cp ~/.local/share/elabrava/integrations/copilot-cli/elabrava.json ~/.copilot/hooks/
+```
+
+It reports idle when a session starts, working on a prompt, blocked on a permission or a question, done at the end of a turn, error on an error that is not recoverable, and clear when the session ends. More in [`integrations/copilot-cli`](integrations/copilot-cli).
+
+aider's [`--notifications-command`](https://aider.chat/docs/usage/notifications.html) runs only when a reply ends and is waiting for input, with no details, so it can report only done: `aider --notifications --notifications-command '/Applications/Elabrava.app/Contents/MacOS/Elabrava ctl status state=done app=aider'` (on this Mac only). opencode and Cursor's CLI are not covered yet: opencode's plugin docs list no events to map, and Cursor's hooks page now redirects away from cursor.com.
+
 ## Scrolling and selection
 
 The mouse wheel and the trackpad scroll through the history, and Shift-Page Up and Shift-Page Down move it a screen (on the alternate screen, which has no history, they go to the program); a key you type brings the screen back to the bottom. A drag selects text, a double click a word and a triple click a line, and Shift-click extends the selection. **Edit › Copy** (⌘C) copies it as the program wrote it, so Persian copies in logical order, and **Edit › Select All** (⌘A) selects the history too. The selection stays on its text while output arrives. When a program asks for the mouse (vim, htop, tmux with `mouse on`), the clicks and the wheel go to it, and a program that asks for every motion (any-event tracking, mode 1003) also gets the pointer's moves over the window with the keys, once per cell; hold Option to select all the same. On the alternate screen of a program that did not ask for the mouse (`less`, `man`), the wheel sends the arrow keys. A click on Persian text selects the word you see under the pointer, and the highlight covers the text that ⌘C copies. The control socket's `screen` and `wait` always read the bottom of the screen, also while you read the history. On a touch screen, a finger drags the text to scroll, a tap gives the terminal the keys (and clicks when a program asks for the mouse), a double tap selects a word, and a long press then a drag selects.
