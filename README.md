@@ -236,7 +236,7 @@ On a permission request in a tab or pane you do not see, the notification has **
 
 ### Other coding agents
 
-Codex, Gemini CLI and GitHub Copilot CLI report the same way through their own hooks: a script in `integrations/<agent>/` maps the agent's events to states, and the shared `integrations/lib/elabrava-report.sh` sends them (the control socket, OSC 7502 and 7501 on the terminal, and the tmux pane's options), with the agent's name as `app`. Each needs `jq` and, in tmux, `set -g allow-passthrough all`. Clone the repository once, and keep its folders together:
+Codex, Gemini CLI, GitHub Copilot CLI, Grok Build and Amp report the same way through their own hooks (a plugin for Amp): a script in `integrations/<agent>/` maps the agent's events to states, and the shared `integrations/lib/elabrava-report.sh` sends them (the control socket, OSC 7502 and 7501 on the terminal, and the tmux pane's options), with the agent's name as `app`. Each needs `jq` and, in tmux, `set -g allow-passthrough all`. Clone the repository once, and keep its folders together:
 
 ```sh
 git clone https://github.com/1995parham/elabrava ~/.local/share/elabrava
@@ -273,7 +273,29 @@ cp ~/.local/share/elabrava/integrations/copilot-cli/elabrava.json ~/.copilot/hoo
 
 It reports idle when a session starts, working on a prompt, blocked on a permission or a question, done at the end of a turn, error on an error that is not recoverable, and clear when the session ends. More in [`integrations/copilot-cli`](integrations/copilot-cli).
 
-aider's [`--notifications-command`](https://aider.chat/docs/usage/notifications.html) runs only when a reply ends and is waiting for input, with no details, so it can report only done: `aider --notifications --notifications-command '/Applications/Elabrava.app/Contents/MacOS/Elabrava ctl status state=done app=aider'` (on this Mac only). opencode and Cursor's CLI are not covered yet: opencode's plugin docs list no events to map, and Cursor's hooks page now redirects away from cursor.com.
+### Grok Build
+
+Copy the hooks file into the personal hooks folder of xAI's Grok Build TUI (`grok`):
+
+```sh
+mkdir -p ~/.grok/hooks
+cp ~/.local/share/elabrava/integrations/grok-build/hooks.json ~/.grok/hooks/elabrava.json
+```
+
+It reports idle when a session starts, working on a prompt, done at the end of a turn, error when a turn ends with an API error, and clear when the session ends. Grok Build's docs do not say what its Notification hook carries, so a permission prompt or a question is not reported. More in [`integrations/grok-build`](integrations/grok-build).
+
+### Amp
+
+Copy the plugin into Amp's system plugins, then reload Amp's configuration (`thread: reload configuration`):
+
+```sh
+mkdir -p ~/.config/amp/plugins
+cp ~/.local/share/elabrava/integrations/amp/elabrava.ts ~/.config/amp/plugins/
+```
+
+It reports idle when a thread session starts, working on a prompt, done or error at the end of a turn, idle when you cancel it, and clear when Amp quits. Amp has no plugin event for a permission prompt or a question. More in [`integrations/amp`](integrations/amp).
+
+aider's [`--notifications-command`](https://aider.chat/docs/usage/notifications.html) runs only when a reply ends and is waiting for input, with no details, so it can report only done: `aider --notifications --notifications-command '/Applications/Elabrava.app/Contents/MacOS/Elabrava ctl status state=done app=aider'` (on this Mac only). opencode is not covered yet: its plugin docs for the new version list no event names and no way to run a process. Cursor's old `cursor-agent` CLI is now Grok Build (above).
 
 ## Scrolling and selection
 

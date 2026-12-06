@@ -2,10 +2,10 @@ import Foundation
 import Testing
 
 /// The status hooks for other coding agents in `integrations/` (Codex,
-/// Gemini CLI, GitHub Copilot CLI) and their shared reporter
-/// `integrations/lib/elabrava-report.sh`: the sample configs, and each
-/// script run with its agent's events against a fake `ctl` and, where tmux
-/// is installed, a private tmux server.
+/// Gemini CLI, GitHub Copilot CLI, Grok Build, and the Amp plugin's script)
+/// and their shared reporter `integrations/lib/elabrava-report.sh`: the
+/// sample configs, and each script run with its agent's events against a
+/// fake `ctl` and, where tmux is installed, a private tmux server.
 @Suite struct AgentIntegrationsTests {
     static let integrations = ClaudeCodePluginTests.root.appending(path: "integrations")
     static let jq = ClaudeCodePluginTests.jq
@@ -263,6 +263,109 @@ import Testing
                     "status|state=error|\(main)msg=quota exceeded|",
                     "status|state=done|\(main)",
                     "status|state=clear|",
+                ].map { "ctl|" + $0 })
+    }
+
+    // MARK: Grok Build
+
+    @Test func grokHooksRunTheScriptForEachEventItMaps() throws {
+        let hooks = try #require(try json("grok-build/hooks.json")["hooks"] as? [String: Any])
+        // Notification carries no documented fields, so nothing reports blocked.
+        #expect(Set(hooks.keys) == ["SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "SessionEnd"])
+        for (event, value) in hooks {
+            let entries = try #require(value as? [[String: Any]], "\(event)")
+            #expect(entries.count == 1, "\(event)")
+            #expect(entries.first?["matcher"] == nil, "\(event)")
+            let commands = try #require(entries.first?["hooks"] as? [[String: Any]])
+            #expect(
+                commands.map { $0["command"] as? String } == [
+                    "$HOME/.local/share/elabrava/integrations/grok-build/elabrava-status.sh"
+                ])
+            #expect(commands.map { $0["type"] as? String } == ["command"])
+            // seconds; SessionEnd's own default is 1.5
+            #expect(commands.map { $0["timeout"] as? Int } == [event == "SessionEnd" ? 3 : 5])
+        }
+        #expect(FileManager.default.isExecutableFile(atPath: Self.script("grok-build").path))
+    }
+
+    @Test(.enabled(if: jq != nil)) func grokEventsGiveTheirReports() throws {
+        let run = try Run("grok-build")
+        func event(_ name: String, _ fields: [String: Any] = [:]) throws {
+            var event: [String: Any] = [
+                "hookEventName": name, "sessionId": "s1", "cwd": "/work/my proj", "workspaceRoot": "/work",
+            ]
+            event.merge(fields) { $1 }
+            // UserPromptSubmit's output would be read as a decision.
+            #expect(try run.event(event) == "")
+        }
+        try event("SessionStart")
+        try event("UserPromptSubmit")
+        try event("PreToolUse", ["toolName": "bash", "toolInput": ["command": "ls"]])
+        try event("PostToolUse", ["toolName": "bash", "toolInput": ["command": "ls"]])
+        try event("Notification")
+        try event("PermissionDenied", ["toolName": "bash"])
+        try event("Stop")
+        try event("UserPromptSubmit")
+        try event("StopFailure")
+        try event("SessionEnd")
+        // GROK_HOOK_EVENT names the event when the input does not.
+        run.environment["GROK_HOOK_EVENT"] = "Stop"
+        #expect(try run.event(["sessionId": "s1", "cwd": "/work/repo"]) == "")
+        let main = "app=grok-build|title=my proj|"
+        #expect(
+            run.reports
+                == [
+                    "status|state=idle|\(main)",
+                    "status|state=working|\(main)",
+                    "status|state=done|\(main)",
+                    "status|state=working|\(main)",
+                    "status|state=error|\(main)",
+                    "status|state=clear|",
+                    "status|state=done|app=grok-build|title=repo|",
+                ].map { "ctl|" + $0 })
+    }
+
+    // MARK: Amp
+
+    @Test func ampPluginListensOnlyToTheEventsItMaps() throws {
+        let plugin = try String(
+            contentsOf: Self.integrations.appending(path: "amp/elabrava.ts"), encoding: .utf8)
+        let events = try Regex(#"amp\.on\('([a-z.]+)'"#)
+        #expect(
+            Set(plugin.matches(of: events).map { String($0.output[1].substring ?? "") }) == [
+                "session.start", "agent.start", "agent.end",
+            ])
+        // tool.call must return a decision: the plugin never takes one, so no tool waits on it.
+        #expect(!plugin.contains("on('tool.call'"))
+        #expect(plugin.contains("export default function (amp: PluginAPI)"))
+        #expect(plugin.contains("amp.onDispose("))
+        // The report goes as arguments, never through Amp's shell template.
+        #expect(plugin.contains("Bun.spawn([script, state, thread, folder]"))
+        #expect(!plugin.contains(".$`"))
+        #expect(plugin.contains("/.local/share/elabrava/integrations/amp/elabrava-status.sh"))
+        #expect(FileManager.default.isExecutableFile(atPath: Self.script("amp").path))
+    }
+
+    @Test(.enabled(if: jq != nil)) func ampScriptReportsTheStateItIsGiven() throws {
+        let run = try Run("amp")
+        for state in ["idle", "working", "blocked", "done", "error", "sleeping", "clear"] {
+            #expect(try run.event([:], arguments: [state, "T-1", "/work/my proj"]) == "")
+        }
+        // No folder, no title; a folder's control characters become spaces.
+        try run.event([:], arguments: ["done", "T-1"])
+        try run.event([:], arguments: ["done", "T-1", "/work/a\u{1B}[31mb"])
+        try run.event([:])
+        let main = "app=amp|title=my proj|"
+        #expect(
+            run.reports
+                == [
+                    "status|state=idle|\(main)",
+                    "status|state=working|\(main)",
+                    "status|state=done|\(main)",
+                    "status|state=error|\(main)",
+                    "status|state=clear|",
+                    "status|state=done|app=amp|",
+                    "status|state=done|app=amp|title=a [31mb|",
                 ].map { "ctl|" + $0 })
     }
 
