@@ -38,6 +38,15 @@ Before each command it writes C with `cmdline_url` (the command line's first 102
 
 The function `elabrava_notify TITLE [BODY]` writes OSC 777 `notify;TITLE;BODY` (no `;` in the title, no control characters in either). When `TMUX` is set or `TERM` starts with `tmux` or `screen`, it goes in tmux's passthrough, `ESC P tmux; ESC ESC ] 777 ; … BEL ESC \`.
 
+The function `elabrava_status STATE [key=value …]` writes a [program status](program-status.md) report (OSC 7501), so any program on the server can say what it does: `elabrava_status working progress=40 app=cargo title='Build'`.
+
+- **STATE** is `idle`, `working`, `done`, `blocked`, `error` or `clear`.
+- **The keys** are `kind` (`permission`, `question` or `auth`), `progress` (0 to 100), `id` (up to 8 names joined by single slashes, at most 128 bytes), `app` (a name), `title` and `msg`. A name is 1 to 32 bytes of `[A-Za-z0-9_.+-]`, as the protocol's. `title` and `msg` are given as plain text: the function puts each control character as a space and writes them in base64 with the shell alone, no other program. A title longer than 192 bytes and a message longer than 2048 bytes are refused, as the terminal would drop the report.
+- **The report** has the keys in a fixed order, `state`, `kind`, `progress`, `id`, `app`, `title`, `msg`, with the empty ones left out; a key given twice keeps its last value. It ends with BEL.
+- **The pane:** when `TMUX_PANE` is tmux's pane id (`%` and 1 to 9 digits), an OSC 7502 `pane=…` comes right before it ([remote-program-status.md](remote-program-status.md)).
+- **Behind tmux** (as `elabrava_notify` decides) both go in one passthrough: `ESC P tmux; ESC ESC ] 7502 ; pane=%3 BEL ESC ESC ] 7501 ; state=done:app=claude-code BEL ESC \`. Otherwise they are written as they are.
+- **A refusal:** no state, an unknown state, an argument with no `=`, an unknown key or a value outside its form writes nothing, says why on standard error (`elabrava_status: unknown key in 'foo=1' …`) and returns 2.
+
 ## What reaches the app
 
 Straight over ssh, every sequence reaches the app as from a local shell: the marks, the commands and their output, the notification after a long command, the folder (with its host) and the title.
@@ -53,7 +62,7 @@ Behind tmux, tmux reads the shell's sequences for its own panes. Measured with t
 | OSC 133 | No. tmux keeps the marks for its copy mode and its `pane_command_*` formats and `pane-command-finished` hook. Through the passthrough they would reach the app, but the rows are tmux's drawing on the alternate screen, where the app keeps no commands, so the script does not send them there. |
 | OSC 9;4 | Only with the `progressbar` terminal feature. |
 | OSC 9, OSC 777 | No. Through the passthrough (`allow-passthrough on`) they do, from a pane that shows; `all` also from one that does not. |
-| OSC 7501 | No. Through the passthrough it does; a program on the server must wrap it itself. The shell's next prompt does not clear its record (the prompt's A does not reach the app). |
+| OSC 7501 | No. Through the passthrough it does; a program on the server must wrap it itself, as `elabrava_status` does. The shell's next prompt does not clear its record (the prompt's A does not reach the app). |
 | BEL | Yes, as tmux's bell (`bell-action`). |
 
 A tmux on the server inside a tmux on this computer needs the passthrough twice; the script wraps once.
@@ -75,6 +84,7 @@ A tmux on the server inside a tmux on this computer needs the passthrough twice;
 13. The script in zsh, bash 3.2 and bash 4.4 or later with `LANG=en_US.UTF-8`, after `cd 'é b|c'`: the folder ends in `/é b|c`.
 14. The script in bash with `HOST=localhost` and no `ELABRAVA_HOST`: with `SSH_CONNECTION=10.0.0.1 50000 10.0.0.2 22` the host is `10.0.0.2`; without it, `localhost.remote`. Neither is a local folder.
 15. The script in bash 3.2: the folder and the prompts, no command.
+16. `elabrava_status` in zsh, bash 3.2 and bash 4.4 or later, with no terminal: `working app=cargo progress=40 title=Build<TAB>all id=build/test` writes exactly `ESC ] 7501 ; state=working:progress=40:id=build/test:app=cargo:title=QnVpbGQgYWxs BEL`, whose title reads `Build all`; with `TMUX` set and `TMUX_PANE=%3`, `done app=claude-code` writes exactly `ESC P tmux; ESC ESC ] 7502 ; pane=%3 BEL ESC ESC ] 7501 ; state=done:app=claude-code BEL ESC \`; with `TMUX_PANE=%3;x` and no `TMUX`, `idle` writes only `ESC ] 7501 ; state=idle BEL`; `blocked kind=question msg=تمام شد` writes `msg=2KrZhdin2YUg2LTYrw==`, read back as `تمام شد`; `done foo=1`, `sleeping`, `blocked kind=nap`, `working progress=101`, `done id=a//b` and no argument write nothing, return 2 and say why on standard error.
 
 ## How each app does it
 
@@ -83,4 +93,4 @@ A tmux on the server inside a tmux on this computer needs the passthrough twice;
 
 ## Where it stands
 
-macOS has it, with tests 1 to 7, 9 and 11 to 15 in `Tests/ElabravaCoreTests/RemoteShellTests.swift` and tests 8 and 10 in `Tests/ElabravaUITests/TerminalsRemoteFolderTests.swift`. The table above was measured on 2026-12-04 with a private tmux 3.8 inside a test copy, with local bash and zsh standing in for a server. Not yet run on a real server, and bash 4.4 to 5.0 (PS0 with a `PROMPT_COMMAND` string) was not tried. Linux: not started.
+macOS has it, with tests 1 to 7, 9 and 11 to 16 in `Tests/ElabravaCoreTests/RemoteShellTests.swift` and tests 8 and 10 in `Tests/ElabravaUITests/TerminalsRemoteFolderTests.swift`. The table above was measured on 2026-12-04 with a private tmux 3.8 inside a test copy, with local bash and zsh standing in for a server. Not yet run on a real server, and bash 4.4 to 5.0 (PS0 with a `PROMPT_COMMAND` string) was not tried. `elabrava_status` came on 2026-12-06; its bytes are tested, but it has not reached the app through a real tmux yet. Linux: not started.

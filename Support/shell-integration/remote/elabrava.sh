@@ -14,7 +14,8 @@
 # or on the server) tmux reads them for itself and passes on only the title
 # and the folder of the pane in front, with `set-titles on` and the `osc7`
 # terminal feature; see "Shell integration on a server" in Elabrava's
-# README. elabrava_notify sends a desktop notification through tmux too.
+# README. elabrava_notify sends a desktop notification through tmux too,
+# and elabrava_status a program status (OSC 7501) with its tmux pane.
 #
 # Set before the line that sources this file:
 #     ELABRAVA_HOST=name   the name to report, instead of the host's own
@@ -126,6 +127,12 @@ _elabrava_remote_command() {
     _elabrava_remote_title "$_elabrava_remote_host: $line"
 }
 
+# 0 behind tmux, where a sequence that tmux keeps for itself has to go in
+# its passthrough.
+_elabrava_remote_tmux() {
+    [ -n "${TMUX-}" ] || case ${TERM-} in tmux* | screen*) true ;; *) false ;; esac
+}
+
 # elabrava_notify TITLE [BODY]: a desktop notification (OSC 777). Behind tmux
 # it goes in tmux's passthrough (`allow-passthrough on`, in a pane that
 # shows), since tmux keeps OSC 777 for itself.
@@ -133,11 +140,136 @@ elabrava_notify() {
     local title=${1-} body=${2-}
     title=${title//[[:cntrl:];]/}
     body=${body//[[:cntrl:]]/}
-    if [ -n "${TMUX-}" ] || case ${TERM-} in tmux* | screen*) true ;; *) false ;; esac; then
+    if _elabrava_remote_tmux; then
         # shellcheck disable=SC1003 # the backslash ends the DCS (ST).
         printf '\033Ptmux;\033\033]777;notify;%s;%s\007\033\\' "$title" "$body"
     else
         printf '\033]777;notify;%s;%s\007' "$title" "$body"
+    fi
+}
+
+# _elabrava_remote_encoded is $1 in base64, and _elabrava_remote_bytes its
+# length in bytes, with no program but the shell.
+_elabrava_remote_base64() {
+    _elabrava_remote_encoded=
+    if [ -n "${ZSH_VERSION-}" ]; then setopt localoptions no_multibyte; fi
+    local LC_ALL=C
+    local digits=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
+    local c group k i=0 n=${#1}
+    _elabrava_remote_bytes=$n
+    while [ "$i" -lt "$n" ]; do
+        # Three bytes (zeros past the end) make four digits of six bits.
+        group=0 k=0
+        while [ "$k" -lt 3 ]; do
+            c=0
+            if [ "$((i + k))" -lt "$n" ]; then printf -v c '%d' "'${1:$((i + k)):1}"; fi
+            group=$(((group << 8) | (c & 255)))
+            k=$((k + 1))
+        done
+        _elabrava_remote_encoded=$_elabrava_remote_encoded${digits:$((group >> 18 & 63)):1}${digits:$((group >> 12 & 63)):1}
+        case $((n - i)) in
+            1) _elabrava_remote_encoded="$_elabrava_remote_encoded==" ;;
+            2) _elabrava_remote_encoded=$_elabrava_remote_encoded${digits:$((group >> 6 & 63)):1}= ;;
+            *) _elabrava_remote_encoded=$_elabrava_remote_encoded${digits:$((group >> 6 & 63)):1}${digits:$((group & 63)):1} ;;
+        esac
+        i=$((i + 3))
+    done
+}
+
+# 0 when $1 is a name of program status (an app, a part of an id): 1 to 32
+# bytes of [A-Za-z0-9_.+-].
+_elabrava_remote_name() {
+    local LC_ALL=C
+    case $1 in '' | *[!A-Za-z0-9_.+-]*) return 1 ;; esac
+    [ "${#1}" -le 32 ]
+}
+
+# 0 when $1 is a record's id: empty, or up to 8 names joined by single
+# slashes, at most 128 bytes.
+_elabrava_remote_id() {
+    local rest=$1 depth=0
+    if [ -z "$rest" ]; then return 0; fi
+    if [ "${#rest}" -gt 128 ]; then return 1; fi
+    while :; do
+        depth=$((depth + 1))
+        if [ "$depth" -gt 8 ] || ! _elabrava_remote_name "${rest%%/*}"; then return 1; fi
+        case $rest in */*) rest=${rest#*/} ;; *) return 0 ;; esac
+    done
+}
+
+# Why elabrava_status refuses, on standard error, without control characters.
+_elabrava_remote_refuse() {
+    printf 'elabrava_status: %s\n' "${1//[[:cntrl:]]/}" >&2
+}
+
+# elabrava_status STATE [key=value ...]: a program status report (OSC 7501).
+# STATE is idle, working, done, blocked, error or clear; the keys are kind,
+# progress, id, app, title and msg, with title and msg as plain text, which
+# goes in base64 with each control character as a space. With TMUX_PANE set,
+# an OSC 7502 before it names the pane. Behind tmux both go in one
+# passthrough. Anything else is refused with status 2.
+elabrava_status() {
+    if [ "$#" -eq 0 ]; then
+        _elabrava_remote_refuse 'usage: elabrava_status STATE [kind=|progress=|id=|app=|title=|msg=VALUE ...]'
+        return 2
+    fi
+    local state=$1 pair key value kind='' progress='' id='' app='' title='' msg='' body escape=$'\033' bell=$'\007' sequence=''
+    case $state in
+        idle | working | done | blocked | error | clear) ;;
+        *)
+            _elabrava_remote_refuse "unknown state '$state' (idle, working, done, blocked, error or clear)"
+            return 2
+            ;;
+    esac
+    shift
+    for pair in "$@"; do
+        key=${pair%%=*} value=${pair#*=}
+        case $pair in *=*) ;; *) key= ;; esac
+        case $key in
+            kind) case $value in permission | question | auth) kind=$value ;; *) key= ;; esac ;;
+            progress) case $value in [0-9] | [1-9][0-9] | 100) progress=$value ;; *) key= ;; esac ;;
+            id) if _elabrava_remote_id "$value"; then id=$value; else key=; fi ;;
+            app) if _elabrava_remote_name "$value"; then app=$value; else key=; fi ;;
+            title) title=${value//[[:cntrl:]]/ } ;;
+            msg) msg=${value//[[:cntrl:]]/ } ;;
+            *)
+                _elabrava_remote_refuse "unknown key in '$pair' (kind, progress, id, app, title or msg)"
+                return 2
+                ;;
+        esac
+        if [ -z "$key" ]; then
+            _elabrava_remote_refuse "bad value in '$pair'"
+            return 2
+        fi
+    done
+    body=state=$state${kind:+:kind=$kind}${progress:+:progress=$progress}${id:+:id=$id}${app:+:app=$app}
+    if [ -n "$title" ]; then
+        _elabrava_remote_base64 "$title"
+        if [ "$_elabrava_remote_bytes" -gt 192 ]; then
+            _elabrava_remote_refuse 'the title is longer than 192 bytes'
+            return 2
+        fi
+        body=${body}:title=$_elabrava_remote_encoded
+    fi
+    if [ -n "$msg" ]; then
+        _elabrava_remote_base64 "$msg"
+        if [ "$_elabrava_remote_bytes" -gt 2048 ]; then
+            _elabrava_remote_refuse 'the message is longer than 2048 bytes'
+            return 2
+        fi
+        body=${body}:msg=$_elabrava_remote_encoded
+    fi
+    # tmux's pane id: % and 1 to 9 digits.
+    case ${TMUX_PANE-} in %[0-9]*)
+        case ${TMUX_PANE#%} in *[!0-9]* | ??????????*) ;; *) sequence=$escape]7502\;pane=$TMUX_PANE$bell ;; esac
+        ;;
+    esac
+    sequence=$sequence$escape]7501\;$body$bell
+    if _elabrava_remote_tmux; then
+        # shellcheck disable=SC1003 # the backslash ends the DCS (ST).
+        printf '\033Ptmux;%s\033\\' "${sequence//$escape/$escape$escape}"
+    else
+        printf '%s' "$sequence"
     fi
 }
 
