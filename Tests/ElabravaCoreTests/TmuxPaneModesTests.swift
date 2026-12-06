@@ -134,6 +134,8 @@ import Testing
             let words: [String] = [tmux, "-L", server, "-f", "/dev/null", "attach", "-t", "Main"]
             let arguments: [UnsafeMutablePointer<CChar>?] = words.map { word in word.withCString { strdup($0) } } + [nil]
             unsetenv("TMUX")
+            // tmux attaches only to a terminal that can clear; CI has no TERM.
+            setenv("TERM", "xterm-256color", 1)
             execv(tmux, arguments)
             _exit(127)
         }
