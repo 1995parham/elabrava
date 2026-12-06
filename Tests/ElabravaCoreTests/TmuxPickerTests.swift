@@ -159,7 +159,7 @@ import Testing
         // The fake ssh writes its TERM and its arguments, then runs the
         // remote command as sshd would, with the person's shell.
         try bin.write(
-            "ssh", "#!/bin/sh\necho \"TERM=$TERM\"\nfor a; do echo \"[$a]\"; done\nshift 3\nexec /bin/sh -c \"$1\"\n",
+            "ssh", "#!/bin/sh\necho \"TERM=$TERM\"\nfor a; do echo \"[$a]\"; last=$a; done\nexec /bin/sh -c \"$last\"\n",
             executable: true)
         try bin.write("tmux", "#!/bin/sh\necho \"tmux $*\"\n", executable: true)
         // The host's shell, as a fake: a real login shell runs macOS's
@@ -170,6 +170,17 @@ import Testing
         let lines = output.split(separator: "\n").map(String.init)
         #expect(Array(lines.prefix(4)) == ["TERM=xterm-256color", "[-t]", "[--]", "[death-star.home]"])
         #expect(lines.last == "tmux new-session -A -s it's Main")
+        // With a ControlPath the tab's ssh is the master of a shared
+        // connection, so the app can run tmux on the host.
+        let shared = SSHHosts.command(host: "death-star.home", session: "Main", controlPath: "/s/ssh/%C")
+        let sharedLines = try run(shared, in: bin, environment: ["SHELL": "\(bin.path)/shell"])
+            .split(separator: "\n").map(String.init)
+        #expect(sharedLines.last == "tmux new-session -A -s Main")
+        #expect(
+            Array(sharedLines.prefix(10)) == [
+                "TERM=xterm-256color", "[-o]", "[ControlMaster=auto]", "[-o]", "[ControlPath=/s/ssh/%C]", "[-o]",
+                "[ControlPersist=no]", "[-t]", "[--]", "[death-star.home]",
+            ])
     }
 
     // MARK: The control socket

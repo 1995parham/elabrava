@@ -64,6 +64,25 @@ import Testing
         #expect(changes == 1)
     }
 
+    @Test func anOSC7502NamesThePaneOfTheNextReport() {
+        let (view, titles, _) = view()
+        let pane = "\u{1b}]7502;pane=%3\u{07}"
+        view.terminal.write("\u{1b}]2;agent\u{07}" + pane + osc("state=done:app=claude-code"))
+        #expect(view.status.agent.entries.map(\.pane) == ["%3"])
+        #expect(titles().last == "✓ agent")
+        // The next report without one is the tab's own.
+        view.terminal.write(osc("state=working:app=make"))
+        #expect(view.status.agent.entries.map(\.pane) == [nil, "%3"])
+        // A pane's done record stays, seen, when the tab is shown.
+        view.agentStatusShown()
+        #expect(view.status.agent.entries.map(\.pane) == [nil, "%3"])
+        #expect(view.status.agent.entries.map(\.seen) == [false, true])
+        // A pane named over a second ago is forgotten.
+        view.status.nextPane.name("%9", at: ProcessInfo.processInfo.systemUptime - 2)
+        view.terminal.write(osc("state=blocked:app=late"))
+        #expect(view.status.agent.entries.compactMap(\.pane) == ["%3"])
+    }
+
     @Test func theSettingsTurnItOffAndQuiet() {
         let (view, _, notices) = view()
         var quiet = Settings.standard

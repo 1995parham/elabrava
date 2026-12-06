@@ -18,6 +18,8 @@ struct TabStatus {
     var foreground: ForegroundWatch?
     /// The tmux pane of the `status` report being written (`receiveStatus`).
     var reportingPane: String?
+    /// The tmux pane an OSC 7502 named for the next OSC 7501 report.
+    var nextPane = PaneReport.Pending()
     /// Clears the report at its deadline.
     var expiry: DispatchWorkItem?
     var strip: ProgressStrip?

@@ -10,9 +10,12 @@ public enum Agents {
         public var tab: Int
         /// The tab's title as the tab bar shows it, without marks.
         public var tabTitle: String
-        /// The tmux pane it came for (`status` with `pane`); nil for the
-        /// tab's own.
+        /// The tmux pane it came for (`status` with `pane`, or OSC 7502);
+        /// nil for the tab's own.
         public var pane: String?
+        /// The ssh host whose tmux has the pane, for a host's tab; nil for
+        /// a pane of the default server here.
+        public var host: String?
         /// The pane's window, once tmux named it.
         public var window: TmuxWindows.Window?
         public var report: AgentReport
@@ -23,23 +26,29 @@ public enum Agents {
         public var seen: Bool
 
         public init(
-            tab: Int, tabTitle: String, pane: String? = nil, window: TmuxWindows.Window? = nil, report: AgentReport,
-            since: TimeInterval, seen: Bool = false
+            tab: Int, tabTitle: String, pane: String? = nil, host: String? = nil, window: TmuxWindows.Window? = nil,
+            report: AgentReport, since: TimeInterval, seen: Bool = false
         ) {
             self.tab = tab
             self.tabTitle = tabTitle
             self.pane = pane
+            self.host = host
             self.window = window
             self.report = report
             self.since = since
             self.seen = seen
         }
 
-        /// Where it is: the pane's window ("Main: 2 claude"), the tab's
-        /// title and the pane while tmux has not named it ("Main %3"), or
-        /// the tab's title. The window's name is cleaned as program text.
+        /// Where it is: the pane's window ("Main: 2 claude", with the host
+        /// after it for a host's pane: "Main: 2 claude (death-star)"), the
+        /// tab's title and the pane while tmux has not named it ("Main
+        /// %3"), or the tab's title. The window's name is cleaned as program
+        /// text.
         public var place: String {
-            if let window { return ProgramText.cleaned(window.title) }
+            if let window {
+                let title = ProgramText.cleaned(window.title)
+                return host.map { "\(title) (\($0))" } ?? title
+            }
             guard let pane else { return tabTitle }
             return "\(tabTitle) \(pane)"
         }
@@ -52,11 +61,20 @@ public enum Agents {
         }
     }
 
-    /// The records of one tab, as `Agent`s.
-    public static func agents(tab: Int, title: String, watch: AgentStatusWatch) -> [Agent] {
+    /// The records of one tab, as `Agent`s; `host` for a host's tab,
+    /// whose panes are the host's.
+    public static func agents(tab: Int, title: String, host: String? = nil, watch: AgentStatusWatch) -> [Agent] {
         watch.entries.map {
-            Agent(tab: tab, tabTitle: title, pane: $0.pane, report: $0.report, since: $0.since, seen: $0.seen)
+            Agent(
+                tab: tab, tabTitle: title, pane: $0.pane, host: $0.pane == nil ? nil : host, report: $0.report,
+                since: $0.since, seen: $0.seen)
         }
+    }
+
+    /// A pane's key among the windows tmux named: the pane, after its host
+    /// for a host's pane, since two servers can both have `%3`.
+    public static func windowKey(pane: String, host: String?) -> String {
+        host.map { "\($0) \(pane)" } ?? pane
     }
 
     /// The order of the view: blocked, then error, then working, then
@@ -158,18 +176,19 @@ public enum Agents {
         return TmuxPaneSearch.selecting(pane: pane, window: window?.target ?? pane)
     }
 
-    /// The agents with their panes' windows, from tmux's list of panes.
+    /// The agents with their panes' windows, from tmux's lists of panes,
+    /// keyed by `windowKey`.
     public static func named(_ agents: [Agent], windows: [String: TmuxWindows.Window]) -> [Agent] {
         agents.map { agent in
             var agent = agent
-            agent.window = agent.pane.flatMap { windows[$0] }
+            agent.window = agent.pane.flatMap { windows[windowKey(pane: $0, host: agent.host)] }
             return agent
         }
     }
 
     /// What the control socket's `agents` gives: every record of every tab,
-    /// idle ones too, in the view's order, each with its tab, its pane and
-    /// window (null for none), its place, the record as `list` gives it,
+    /// idle ones too, in the view's order, each with its tab, its pane, its
+    /// host and window (null for none), its place, the record as `list` gives it,
     /// the whole seconds since it took its state and whether it was seen.
     public static func json(_ agents: [Agent], now: TimeInterval) -> JSON {
         .object([
@@ -179,6 +198,7 @@ public enum Agents {
                     object["tab"] = .int(agent.tab)
                     object["tab_title"] = .string(agent.tabTitle)
                     object["pane"] = agent.pane.map(JSON.string) ?? .null
+                    object["host"] = agent.host.map(JSON.string) ?? .null
                     object["window"] = agent.window.map { .string(ProgramText.cleaned($0.title)) } ?? .null
                     object["place"] = .string(agent.place)
                     object["seconds"] = .int(Int(max(now - agent.since, 0)))

@@ -119,10 +119,21 @@ public enum TmuxTabs {
     static func lines(
         tmux: String, _ arguments: [String], environment: [String: String], server: String?, timeout: TimeInterval
     ) -> [String]? {
+        lines(
+            running: tmux, ["-u"] + (server.map { ["-L", $0] } ?? []) + arguments, environment: environment,
+            timeout: timeout)
+    }
+
+    /// The lines `program` writes for `arguments`, as `lines(tmux:…)` reads
+    /// them: also ssh that runs tmux on a host (`RemoteTmux`), whose error
+    /// is tmux's own.
+    static func lines(
+        running program: String, _ arguments: [String], environment: [String: String], timeout: TimeInterval
+    ) -> [String]? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: tmux)
+        process.executableURL = URL(fileURLWithPath: program)
         process.environment = outside(environment)
-        process.arguments = ["-u"] + (server.map { ["-L", $0] } ?? []) + arguments
+        process.arguments = arguments
         let output = Pipe()
         let errors = Pipe()
         process.standardOutput = output

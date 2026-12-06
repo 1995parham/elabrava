@@ -216,6 +216,25 @@ import Testing
         #expect(named.map(\.window) == [main2, nil])
     }
 
+    @Test func aHostsPaneIsNamedByItsOwnServer() {
+        var watch = AgentStatusWatch()
+        _ = watch.receive(AgentReport(.done, app: "claude-code"), pane: "%3", at: 0, inFront: true, notify: false)
+        _ = watch.receive(AgentReport(.working), at: 1, inFront: true, notify: false)
+        // A host's tab gives its panes the host; the tab's own record has none.
+        let agents = Agents.agents(tab: 2, title: "death-star", host: "death-star", watch: watch)
+        #expect(agents.map(\.host) == [nil, "death-star"])
+        #expect(Agents.windowKey(pane: "%3", host: "death-star") == "death-star %3")
+        #expect(Agents.windowKey(pane: "%3", host: nil) == "%3")
+        // The same pane id here is another pane.
+        let work = TmuxWindows.Window(session: "Work", index: 0, name: "zsh", folder: "")
+        let named = Agents.named(agents, windows: ["%3": work, "death-star %3": main2])
+        #expect(named.map(\.window) == [nil, main2])
+        #expect(named[1].place == "Main: 2 claude (death-star)")
+        #expect(Agents.agents(tab: 2, title: "death-star", host: "death-star", watch: watch)[1].place == "death-star %3")
+        let json = Agents.json(named, now: 5)["agents"]?.array ?? []
+        #expect(json.map { $0["host"] } == [.null, .string("death-star")])
+    }
+
     @Test func theSocketGivesEveryRecordWithItsPlace() {
         var blocked = agent(AgentReport(.blocked, kind: .auth, app: "ssh"), tab: 2, title: "Main", pane: "%3", since: 10)
         blocked.window = main2
@@ -233,6 +252,7 @@ import Testing
         #expect(agents[0]["message"] == .null)
         #expect(agents[0]["seconds"] == .int(62))
         #expect(agents[0]["seen"] == .bool(false))
+        #expect(agents[0]["host"] == .null)
         #expect(agents[1]["state"] == .string("idle"))
         #expect(agents[1]["pane"] == .null)
         #expect(agents[1]["window"] == .null)

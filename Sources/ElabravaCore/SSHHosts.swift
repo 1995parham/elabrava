@@ -190,11 +190,15 @@ public enum SSHHosts {
     /// making it; a host without tmux gives its login shell. `TERM` is
     /// xterm-256color, which a host knows without Elabrava's entry (the
     /// zsh integration's `ssh` does the same, but a tab's command runs in
-    /// a shell that has not read it).
-    public static func command(host: String, session: String) -> String {
+    /// a shell that has not read it). With `controlPath`, ssh is the master
+    /// of a connection the app shares to run tmux on the host
+    /// (`RemoteTmux.masterOptions`).
+    public static func command(host: String, session: String, controlPath: String? = nil) -> String {
         let tmux = "command -v tmux >/dev/null 2>&1 && exec tmux new-session -A -s \(TmuxTabs.quoted(session))"
         let shell = "\"${SHELL:-/bin/sh}\""
         let remote = "exec \(shell) -lc \(TmuxTabs.quoted("\(tmux) || exec \(shell) -l"))"
-        return "export TERM=xterm-256color; exec ssh -t -- \(TmuxTabs.quoted(host)) \(TmuxTabs.quoted(remote))"
+        let shared = controlPath.map { RemoteTmux.masterOptions(controlPath: $0).map(TmuxTabs.quoted) } ?? []
+        let options = (shared + ["-t"]).joined(separator: " ")
+        return "export TERM=xterm-256color; exec ssh \(options) -- \(TmuxTabs.quoted(host)) \(TmuxTabs.quoted(remote))"
     }
 }

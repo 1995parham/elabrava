@@ -12,16 +12,23 @@ extension TerminalView {
     /// From `init`: the terminal's status reports.
     func connectAgentStatus() {
         terminal.onAgentStatus = { [weak self] report in self?.agentReported(report) }
+        terminal.onPaneReport = { [weak self] pane in
+            self?.status.nextPane.name(pane, at: ProcessInfo.processInfo.systemUptime)
+        }
     }
 
     private func agentReported(_ report: AgentReport) {
+        let now = ProcessInfo.processInfo.systemUptime
+        // The pane of a `status` report, else the one an OSC 7502 just named
+        // (a program in a tmux pane, here or on an ssh host).
+        let pane = status.reportingPane ?? status.nextPane.take(at: now)
         // A tab whose shell `exec`ed tmux (`[tmux] tabs`) has tmux's client
         // as its shell, and the client ends only with the tab: its group
         // never holds anything but the "shell", and the watch would take
         // each report away at once. The pane's program reports again. A
-        // report for a tmux pane (`status` with `pane`) is not of this
-        // tab's group either.
-        if let pty, report.state == .working || report.state == .blocked, status.reportingPane == nil,
+        // report for a tmux pane (`status` with `pane`, OSC 7502) is not of
+        // this tab's group either.
+        if let pty, report.state == .working || report.state == .blocked, pane == nil,
             !TmuxPaneModes.isTmux(pty.pid)
         {
             var watch = status.foreground ?? ForegroundWatch(shell: pty.pid)
@@ -29,7 +36,7 @@ extension TerminalView {
             status.foreground = watch
         }
         let change = status.agent.receive(
-            report, pane: status.reportingPane, at: ProcessInfo.processInfo.systemUptime, inFront: agentInFront,
+            report, pane: pane, at: now, inFront: agentInFront,
             notify: settings.agentStatus.notify)
         if let notice = change.notice { show(notice) }
         if change.changed { agentStatusChanged() }

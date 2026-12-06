@@ -246,7 +246,9 @@ struct TmuxTabsContext {
     let layouts: [TmuxLayouts.Layout]
 
     var opener: TmuxOpener {
-        TmuxOpener(tmux: tmux, tmuxp: tmuxp, layouts: layouts, session: options.session)
+        TmuxOpener(
+            tmux: tmux, tmuxp: tmuxp, layouts: layouts, session: options.session,
+            controlPath: RemoteTmux.preparedControlPath(environment: environment))
     }
 
     /// The tmux session a line shows; nil for a host, the shell, and a
@@ -279,6 +281,9 @@ struct TmuxOpener {
     let layouts: [TmuxLayouts.Layout]
     /// `[tmux] session`: the session ssh attaches to on a host.
     let session: String
+    /// The `ControlPath` a host's ssh shares its connection on, so the
+    /// agents view can run tmux on the host (`RemoteTmux`); nil for none.
+    var controlPath: String?
 
     /// Nil for the shell, which opens as ⌘T does without tmux, and for a
     /// layout that is gone or with no tmuxp.
@@ -292,7 +297,7 @@ struct TmuxOpener {
             guard let tmuxp, let layout = layouts.first(where: { $0.path == path }) else { return nil }
             return (TmuxLayouts.command(tmux: tmux, tmuxp: tmuxp, layout: layout), layout.session ?? layout.name)
         case .host(let host):
-            return (SSHHosts.command(host: host, session: session), host)
+            return (SSHHosts.command(host: host, session: session, controlPath: controlPath), host)
         }
     }
 }

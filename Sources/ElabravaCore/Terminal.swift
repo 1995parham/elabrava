@@ -141,6 +141,10 @@ public final class Terminal {
     public var onProgress: ((ProgressReport) -> Void)?
     /// A program status report (OSC 7501; `Terminal+AgentStatus`).
     public var onAgentStatus: ((AgentReport) -> Void)?
+    /// The tmux pane the next program status report comes from (OSC 7502;
+    /// `PaneReport`), which libghostty-vt hands to the unknown sequence
+    /// callback (`Terminal+TabColor`).
+    public var onPaneReport: ((String) -> Void)?
     /// The tab colour a program set with OSC 6 (`Terminal+TabColor`); nil
     /// before one and after a reset to the default.
     public internal(set) var tabColor: RGB?

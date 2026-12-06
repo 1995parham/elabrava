@@ -44,6 +44,7 @@ import Testing
         }
         agents = AgentsController(terminals: terminals)
         agents.tmux = { nil }
+        agents.controlPath = { nil }
         agents.showWindow = { [shownWindows] in shownWindows.windows.append($0) }
         agents.makeMenuBar = { [bar] in bar }
         agents.now = { 0 }
@@ -117,6 +118,43 @@ import Testing
         #expect(shown == [main.window])
         agents.show(tab: 999, pane: nil)
         #expect(shown == [main.window])
+    }
+
+    @Test func aHostsPaneIsNamedAndShownOverItsSharedConnection() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("elabrava-agents-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // A fake ssh: each call's arguments go to a file of their own, and a
+        // list-panes call answers with the host's one pane.
+        let ssh = folder.appendingPathComponent("ssh").path
+        // tmux parts the fields with U+001F (`TmuxBindings.separator`).
+        let separator = "\u{1F}"
+        try """
+        #!/bin/sh
+        n=$(ls "\(folder.path)" | grep -c '^call')
+        for a; do echo "$a"; done > "\(folder.path)/call$n"
+        case "$*" in *list-panes*) printf '%%3\(separator)Main\(separator)2\(separator)claude\\n' ;; esac
+        """.write(toFile: ssh, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh)
+        agents.ssh = ssh
+        agents.controlPath = { "/s/ssh/%C" }
+        let host = tab("death-star")
+        host.view.tabColor.host = "death-star"
+        host.view.terminal.write("\u{1b}]7502;pane=%3\u{07}" + osc("state=done:app=claude-code"))
+        let named = await withCheckedContinuation { done in agents.named { done.resume(returning: $0) } }
+        #expect(named.map(\.place) == ["Main: 2 claude (death-star)"])
+        // Return runs tmux on the host, never on the server here.
+        agents.show(tab: host.id, pane: "%3")
+        #expect(shown == [host.window])
+        let call = folder.appendingPathComponent("call1").path
+        for _ in 0..<300 where !FileManager.default.fileExists(atPath: call) { try await Task.sleep(for: .milliseconds(10)) }
+        let arguments = try String(contentsOfFile: call, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(
+            arguments.prefix(9) == [
+                "-o", "ControlMaster=no", "-o", "ControlPath=/s/ssh/%C", "-o", "BatchMode=yes", "-T", "--", "death-star",
+            ])
+        #expect(arguments.last?.contains("select-window") == true)
+        #expect(arguments.last?.contains("=Main:2") == true)
     }
 
     @Test func theMenuBarCountsTheAgentsAndGoesWithThem() {
