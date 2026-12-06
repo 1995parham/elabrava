@@ -255,6 +255,14 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// Window › Scratch Pad (⌥⌘S): shows or hides the quick terminal's
+    /// panel, also with its global hotkey off (`[quick_terminal] enabled`
+    /// registers only the hotkey). With `tmux_session` the panel is a client
+    /// of that tmux session.
+    @objc func toggleScratchPad(_ sender: Any?) {
+        quick?.toggle()
+    }
+
     /// The menu's: installs the Claude Code plugin `elabrava-status`.
     @objc func installClaudeCodePlugin(_ sender: Any?) {
         claudePlugin.install()
@@ -362,6 +370,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let agents = window.addItem(
             withTitle: AgentsController.menuTitle, action: #selector(showAgents(_:)), keyEquivalent: "a")
         agents.keyEquivalentModifierMask = [.command, .option]
+        let scratch = window.addItem(
+            withTitle: "Scratch Pad", action: #selector(toggleScratchPad(_:)), keyEquivalent: "s")
+        scratch.keyEquivalentModifierMask = [.command, .option]
         // ⌘← and ⌘→ too, as in Ghostty's binding of previous_tab and
         // next_tab: hidden items whose keys still work.
         for (title, action, arrow) in [

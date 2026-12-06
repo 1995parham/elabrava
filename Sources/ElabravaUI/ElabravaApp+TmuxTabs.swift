@@ -31,7 +31,8 @@ extension ElabravaApp {
     func openTmuxSessions() -> NSWindow? {
         guard let context = tmuxTabs else { return nil }
         let answer = TmuxTabs.sessions(tmux: context.tmux, environment: context.environment)
-        let running = answer ?? []
+        let running = TmuxTabs.tabSessions(
+            answer ?? [], quick: live?.settings.quickTerminal.tmuxSession ?? "", main: context.options.session)
         var tabs = running.map { (command: TmuxTabs.command(tmux: context.tmux, session: $0), title: $0) }
         var problem: String?
         if running.isEmpty {
@@ -375,7 +376,8 @@ extension ElabravaApp {
         let changes = tmuxWatch.look(windows)
         guard let options = live?.settings.tmuxTabs, !changes.sessions.isEmpty || !changes.alerts.isEmpty else { return }
         if options.follow, let front = terminals.frontWindow {
-            for session in changes.sessions {
+            let quick = live?.settings.quickTerminal.tmuxSession ?? ""
+            for session in TmuxTabs.tabSessions(changes.sessions, quick: quick, main: options.session) {
                 // Behind the tab in front: the person goes on where they were.
                 guard let (_, _, view) = terminals.open(command: TmuxTabs.command(tmux: tmux, session: session), beside: front)
                 else { continue }

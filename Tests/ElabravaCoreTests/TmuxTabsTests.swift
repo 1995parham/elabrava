@@ -7,6 +7,16 @@ import Testing
 /// `[tmux] tabs`: where tmux is, the sessions a real server has, and the
 /// command a tab runs.
 @Suite struct TmuxTabsTests {
+    @Test func theQuickTerminalsSessionGetsNoTabOfItsOwn() {
+        let running = ["Main", "scratch", "Work"]
+        #expect(TmuxTabs.tabSessions(running, quick: "scratch", main: "Main") == ["Main", "Work"])
+        #expect(TmuxTabs.tabSessions(running, quick: "", main: "Main") == running)
+        // A panel that shares `[tmux] session` leaves it its tab.
+        #expect(TmuxTabs.tabSessions(running, quick: "Main", main: "Main") == running)
+        // Only the session alone runs: no tab for it, so the launch makes `[tmux] session`.
+        #expect(TmuxTabs.tabSessions(["scratch"], quick: "scratch", main: "Main").isEmpty)
+    }
+
     @Test func tmuxIsFoundInPathThenInHomebrewsFolders() {
         let there: Set = ["/opt/homebrew/bin/tmux", "/home/me/bin/tmux"]
         let executable = { there.contains($0) }

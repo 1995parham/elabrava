@@ -103,6 +103,8 @@ hide_on_blur = true
 tmux_session = ""   # a tmux session to attach to (or make), so the panel's work outlives Elabrava
 ```
 
+**Window › Scratch Pad** (⌥⌘S, also in the command palette) shows and hides the same panel, also with `enabled = false`, so you can use it from Elabrava without taking a global hotkey. With `tmux_session` (for example `"scratch"`) the panel is a client of that tmux session: its windows and panes outlive Elabrava, and with `[tmux] tabs` the session gets no tab of its own, though ⌘T still lists it.
+
 The hotkey needs no Accessibility permission. Only a function key (`f1` to `f12`) may stand alone; every other key, Space and Return too, needs ctrl, alt or cmd. When another app already holds the same keys, macOS refuses them, and `Elabrava ctl quick` says `"registered": false`. With the quick terminal on, Elabrava keeps running after its last window closes, and a click on its Dock icon opens a new window.
 
 ## Font size

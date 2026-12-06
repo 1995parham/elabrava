@@ -44,6 +44,17 @@ import Testing
         menu.items.flatMap { $0.submenu.map(items) ?? [$0] }
     }
 
+    @Test func theWindowMenuShowsTheScratchPad() throws {
+        let items = ElabravaApp.menu().items.compactMap(\.submenu).first { $0.title == "Window" }?.items ?? []
+        let scratch = try #require(items.first { $0.action == #selector(ElabravaApp.toggleScratchPad(_:)) })
+        #expect(scratch.title == "Scratch Pad")
+        #expect(scratch.keyEquivalent == "s")
+        #expect(scratch.keyEquivalentModifierMask == [.command, .option])
+        // No other item takes ⌥⌘S.
+        let all = ElabravaApp.menu().items.compactMap(\.submenu).flatMap(\.items)
+        #expect(all.filter { $0.keyEquivalent == "s" && $0.keyEquivalentModifierMask == [.command, .option] }.count == 1)
+    }
+
     @Test func theTitleBarsButtonOpensANewWindowAsCommandNDoes() throws {
         let window = TerminalWindow(
             contentRect: NSRect(x: 40, y: 400, width: 500, height: 300),

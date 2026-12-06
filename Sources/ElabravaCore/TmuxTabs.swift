@@ -182,6 +182,15 @@ public enum TmuxTabs {
         environment.filter { $0.key != "TMUX" && $0.key != "TMUX_PANE" }
     }
 
+    /// The sessions that get a tab of their own, at launch and when the app
+    /// follows tmux (`tmux-tabs.md`, 14): all but the quick terminal's
+    /// (`quick`), which its panel shows. A quick terminal that names
+    /// `[tmux] session` (`main`) shares it, and it keeps its tab.
+    public static func tabSessions(_ sessions: [String], quick: String, main: String) -> [String] {
+        guard !quick.isEmpty, quick != main else { return sessions }
+        return sessions.filter { $0 != quick }
+    }
+
     /// The command a tab's shell runs: attach to `session`, or make it when
     /// it is not there (`new-session -A`). An empty name makes a session
     /// that tmux names. `exec`, so the tab ends when tmux ends: a detach
