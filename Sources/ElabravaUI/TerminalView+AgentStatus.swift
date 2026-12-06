@@ -215,6 +215,11 @@ extension TerminalView {
         if status.agent.keepPanes(panes) { agentStatusChanged() }
     }
 
+    /// The person dismissed a record in the agents view.
+    func dismissAgent(pane: String?, id: String) {
+        if status.agent.dismiss(pane: pane, id: id) { agentStatusChanged() }
+    }
+
     /// tmux's agent options of the panes of the sessions this tab shows
     /// (`AgentStatusWatch.adopt`); nothing while `[agent_status]` is off.
     func adoptAgentPanes(_ options: [String: (record: TmuxAgentOptions.Record, since: TimeInterval)]) {

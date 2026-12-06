@@ -29,8 +29,8 @@ final class StatusBarItem: AgentsMenuBar {
 /// tmux panes (`Agents`): Window › Agents… (the command palette's view),
 /// the menu bar's item, the control socket's `agents` and a click on a
 /// status notification. Picking a record shows its tab, then its pane with
-/// tmux commands; Tab on a pane's line in the view replies to its agent.
-/// The app delegate owns it.
+/// tmux commands; Tab on a pane's line in the view replies to its agent,
+/// and ⌘⌫ dismisses its record. The app delegate owns it.
 @MainActor
 final class AgentsController: NSObject, NSMenuDelegate {
     private let terminals: Terminals
@@ -67,6 +67,13 @@ final class AgentsController: NSObject, NSMenuDelegate {
     /// nil when the pane's tmux cannot be asked. A test gives a recorder.
     lazy var send: (AgentPreview.Target, String) -> (@Sendable () -> Bool)? = { [weak self] in
         self?.sending($0, $1)
+    }
+    /// The unset of a pane's agent options, to run off the main thread:
+    /// with a command, only while the pane still runs it (options an ended
+    /// agent left behind), with none at once (a dismissed record); nil when
+    /// the pane's tmux cannot be asked. A test gives a recorder.
+    lazy var unset: (AgentPreview.Target, String?) -> (@Sendable () -> Bool)? = { [weak self] in
+        self?.unsetting($0, whileRunning: $1)
     }
     /// The wall clock, in Unix seconds, to put the panes' options on `now`.
     var unixNow: () -> TimeInterval = { Date().timeIntervalSince1970 }
@@ -149,6 +156,12 @@ final class AgentsController: NSObject, NSMenuDelegate {
             let (here, there) = answer
             if let here { learn(here.panes, host: nil, clients: here.clients) }
             for (host, panes) in there { learn(panes, host: host) }
+            if statusOn {
+                for pane in here?.panes ?? [] where pane.leftBehind { unsetOptions(pane.pane, host: nil, pane.command) }
+                for (host, panes) in there {
+                    for pane in panes where pane.leftBehind { unsetOptions(pane.pane, host: host, pane.command) }
+                }
+            }
             then(agents)
         }
     }
@@ -228,6 +241,13 @@ final class AgentsController: NSObject, NSMenuDelegate {
                 guard let self, let palette else { return }
                 reply(to: Agents.agent(item.id, in: list), list: list, in: palette)
             }
+            palette.onDelete = { [weak self, weak palette] item in
+                guard let self, let palette, let agent = Agents.agent(item.id, in: list) else { return false }
+                dismiss(agent)
+                palette.remove(item.id)
+                if palette.items.isEmpty { palette.add(Agents.items([], now: now())) }
+                return true
+            }
             palette.onSelect?(palette.rows.indices.contains(palette.selected) ? palette.rows[palette.selected].item : nil)
         }
     }
@@ -279,6 +299,46 @@ final class AgentsController: NSObject, NSMenuDelegate {
         return {
             AgentReply.local(
                 pane: target.pane, text: text, tmux: tmux.program, environment: tmux.environment, server: tmux.server)
+        }
+    }
+
+    // MARK: Options and dismissed records
+
+    /// ⌘⌫ on `agent`'s line: its record goes from its tab, and a pane's
+    /// main record (no id) also takes the pane's options with it, so the
+    /// next look does not bring it back.
+    private func dismiss(_ agent: Agents.Agent) {
+        terminals.tabs.first { $0.id == agent.tab }?.view.dismissAgent(pane: agent.pane, id: agent.report.id)
+        if let pane = agent.pane, agent.report.id.isEmpty { unsetOptions(pane, host: agent.host, nil) }
+    }
+
+    /// Unsets the agent options of `pane` (on `host`, nil here) off the main
+    /// thread; with `command`, only while the pane still runs it. Its answer
+    /// is not awaited: a failure leaves the options for the next look.
+    private func unsetOptions(_ pane: String, host: String?, _ command: String?) {
+        guard let work = unset(AgentPreview.Target(pane: pane, host: host), command) else { return }
+        TmuxTabs.ask(work) { _ in }
+    }
+
+    /// The unset of `target`'s options: on the default server here, or on
+    /// its host over the shared connection; nil with no tmux or no shared
+    /// connection.
+    private func unsetting(_ target: AgentPreview.Target, whileRunning command: String?) -> (@Sendable () -> Bool)? {
+        if let host = target.host {
+            guard let path = controlPath() else { return nil }
+            let ssh = ssh
+            let environment = ProcessInfo.processInfo.environment
+            return {
+                TmuxAgentOptions.unsetRemote(
+                    pane: target.pane, whileRunning: command, host: host, controlPath: path, ssh: ssh,
+                    environment: environment)
+            }
+        }
+        guard let tmux = tmux() else { return nil }
+        return {
+            TmuxAgentOptions.unsetLocal(
+                pane: target.pane, whileRunning: command, tmux: tmux.program, environment: tmux.environment,
+                server: tmux.server)
         }
     }
 
