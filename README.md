@@ -26,7 +26,7 @@ Each terminal is a native macOS tab, and the tab shows the title that the progra
 | Key | What it does |
 | --- | --- |
 | ⌘T | A new tab in the window in front, with the shell in the folder of the tab in front (the home folder when its shell did not report one) |
-| ⌘N | A new window |
+| ⌘N | A new window (also the button at the right end of the title bar) |
 | ⌘W | Close the tab |
 | ⇧⌘W | Close the window and all its tabs |
 | ⇧⌘T | Reopen the tab closed last, in its folder and in its window when that window is still open (up to the last 10 tabs) |

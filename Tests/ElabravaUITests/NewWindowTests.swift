@@ -44,6 +44,28 @@ import Testing
         menu.items.flatMap { $0.submenu.map(items) ?? [$0] }
     }
 
+    @Test func theTitleBarsButtonOpensANewWindowAsCommandNDoes() throws {
+        let window = TerminalWindow(
+            contentRect: NSRect(x: 40, y: 400, width: 500, height: 300),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        // Terminals turns this off for the app's windows too.
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let room = window.contentLayoutRect
+        window.addNewWindowButton()
+        let accessory = try #require(window.titlebarAccessoryViewControllers.first)
+        #expect(window.titlebarAccessoryViewControllers.count == 1)
+        #expect(accessory.layoutAttribute == .trailing)
+        let button = try #require(accessory.view as? NSButton)
+        // Up the responder chain to the app, which ⌘N's menu item also reaches.
+        #expect(button.target == nil)
+        #expect(button.action == #selector(ElabravaApp.newWindow(_:)))
+        #expect(button.image?.isValid == true)
+        #expect(button.toolTip == "New Window (⌘N)")
+        // It takes no room from the terminal.
+        #expect(window.contentLayoutRect == room)
+    }
+
     @Test func openWithWindowMakesAWindowOfItsOwnBehindTheOneInFront() throws {
         let ordered = Ordered()
         let terminals = terminals(ordered)

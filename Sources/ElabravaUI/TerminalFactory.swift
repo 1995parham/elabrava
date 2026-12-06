@@ -73,6 +73,7 @@ struct TerminalFactory {
         window.tabbingMode = .automatic
         window.titlebarAppearsTransparent = true
         window.title = "Elabrava"
+        window.addNewWindowButton()
         window.apply(settings)
         window.setTerminal(view, settings: settings)
         window.center()

@@ -40,6 +40,22 @@ final class TerminalWindow: NSWindow {
         }
     }
 
+    /// The title bar's button that opens a new window, as ⌘N does. It sends
+    /// `newWindow(_:)` up the responder chain, so the app opens the window.
+    /// It sits at the trailing end of the title bar and takes no room from
+    /// the terminal (`contentLayoutRect` stays the same).
+    func addNewWindowButton() {
+        let image = NSImage(systemSymbolName: "macwindow.badge.plus", accessibilityDescription: "New Window")
+        let button = NSButton(image: image ?? NSImage(), target: nil, action: #selector(ElabravaApp.newWindow(_:)))
+        button.isBordered = false
+        button.toolTip = "New Window (⌘N)"
+        button.frame = NSRect(x: 0, y: 0, width: 34, height: 28)
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = button
+        accessory.layoutAttribute = .trailing
+        addTitlebarAccessoryViewController(accessory)
+    }
+
     private func select(_ index: Int?) {
         guard let index else { return }
         tabs[index].makeKeyAndOrderFront(nil)
