@@ -101,9 +101,12 @@ hotkey = "ctrl+`"   # modifiers (ctrl, alt or option, shift, cmd or command) and
 height = 0.4        # a share of the screen's height, from 0.1 to 1.0
 hide_on_blur = true
 tmux_session = ""   # a tmux session to attach to (or make), so the panel's work outlives Elabrava
+per_project = false # with tmux_session: a scratch session for each project, "scratch-<session>"
 ```
 
 **Window › Scratch Pad** (⌥⌘S, also in the command palette) shows and hides the same panel, also with `enabled = false`, so you can use it from Elabrava without taking a global hotkey. With `tmux_session` (for example `"scratch"`) the panel is a client of that tmux session: its windows and panes outlive Elabrava, and with `[tmux] tabs` the session gets no tab of its own, though ⌘T still lists it.
+
+With `per_project = true` as well, the scratch pad follows the project of the tab in front. When that tab shows the tmux session `hatchup`, ⌥⌘S and the hotkey show `scratch-hatchup`, made in the folder of `hatchup`'s active pane when it does not run yet; a tab without tmux gives its folder's name (`scratch-elabrava`; `.` and `:` become `_`), and a tab with neither gives plain `scratch`. The panel keeps its one terminal: its tmux client switches to the project's session, so the next press for the same project shows the same scratch pad. With `[tmux] tabs`, no `scratch-…` session gets a tab of its own; ⌘T still lists them. `Elabrava ctl quick` shows the panel with the session it has.
 
 The hotkey needs no Accessibility permission. Only a function key (`f1` to `f12`) may stand alone; every other key, Space and Return too, needs ctrl, alt or cmd. When another app already holds the same keys, macOS refuses them, and `Elabrava ctl quick` says `"registered": false`. With the quick terminal on, Elabrava keeps running after its last window closes, and a click on its Dock icon opens a new window.
 

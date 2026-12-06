@@ -185,10 +185,15 @@ public enum TmuxTabs {
     /// The sessions that get a tab of their own, at launch and when the app
     /// follows tmux (`tmux-tabs.md`, 14): all but the quick terminal's
     /// (`quick`), which its panel shows. A quick terminal that names
-    /// `[tmux] session` (`main`) shares it, and it keeps its tab.
-    public static func tabSessions(_ sessions: [String], quick: String, main: String) -> [String] {
-        guard !quick.isEmpty, quick != main else { return sessions }
-        return sessions.filter { $0 != quick }
+    /// `[tmux] session` (`main`) shares it, and it keeps its tab. With
+    /// `perProject`, each `<quick>-…` session is the panel's too
+    /// (`ScratchPad`), but `main` keeps its tab.
+    public static func tabSessions(_ sessions: [String], quick: String, main: String, perProject: Bool = false) -> [String] {
+        guard !quick.isEmpty else { return sessions }
+        return sessions.filter { session in
+            guard session != main else { return true }
+            return perProject ? !ScratchPad.isScratch(session, base: quick) : session != quick
+        }
     }
 
     /// The command a tab's shell runs: attach to `session`, or make it when
