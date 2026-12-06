@@ -461,6 +461,15 @@ public struct AgentStatusWatch: Sendable, Equatable {
         remove(keys: { !$0.pane.isEmpty && !panes.contains($0.pane) })
     }
 
+    /// The person dismissed the record `id` of `pane` (nil: the tab's own)
+    /// in the agents view: it goes, and only it, whatever its state. True
+    /// when it was there.
+    @discardableResult
+    public mutating func dismiss(pane: String?, id: String) -> Bool {
+        let key = Key(pane: pane ?? "", id: id)
+        return remove(keys: { $0 == key })
+    }
+
     /// Removes the records that pass; true when one went.
     private mutating func remove(where gone: (AgentReport) -> Bool) -> Bool {
         let records = records

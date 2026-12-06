@@ -17,17 +17,28 @@ public enum TmuxPaneSearch {
         }
     }
 
-    /// A pane of the server: its id (`%3`), its window, and the record its
-    /// agent keeps in its options (`TmuxAgentOptions`), nil with none.
+    /// A pane of the server: its id (`%3`), its window, the record its
+    /// agent keeps in its options (`TmuxAgentOptions`), nil with none, and
+    /// its current command (`zsh`, `node`).
     public struct Pane: Sendable, Equatable {
         public var pane: String
         public var window: TmuxWindows.Window
         public var agent: TmuxAgentOptions.Record?
+        public var command: String
+        /// Its options say working or blocked while only a shell runs in it
+        /// (`TmuxAgentOptions.isLeftBehind`): they give no `agent`, and the
+        /// app unsets them.
+        public var leftBehind: Bool
 
-        public init(pane: String, window: TmuxWindows.Window, agent: TmuxAgentOptions.Record? = nil) {
+        public init(
+            pane: String, window: TmuxWindows.Window, agent: TmuxAgentOptions.Record? = nil, command: String = "",
+            leftBehind: Bool = false
+        ) {
             self.pane = pane
             self.window = window
             self.agent = agent
+            self.command = command
+            self.leftBehind = leftBehind
         }
     }
 
@@ -38,7 +49,8 @@ public enum TmuxPaneSearch {
 
     static let paneFormat =
         (["#{pane_id}", "#{session_name}", "#{window_index}", "#{window_name}"]
-        + TmuxAgentOptions.names.map { "#{\($0)}" }).joined(separator: TmuxBindings.separator)
+        + TmuxAgentOptions.names.map { "#{\($0)}" } + ["#{pane_current_command}"])
+        .joined(separator: TmuxBindings.separator)
 
     /// Every pane's lines, the latest first, with no blank line and each
     /// text once a pane. Runs tmux once for the panes and once a pane.
@@ -63,15 +75,20 @@ public enum TmuxPaneSearch {
     }
 
     /// The lines of `list-panes -a -F` with the pane, the session, the
-    /// window's index and its name, then the agent's options.
+    /// window's index and its name, then the agent's options, then the
+    /// pane's current command. Options an ended agent left behind give no
+    /// record.
     static func panes(_ lines: [String]) -> [Pane] {
-        lines.compactMap { line in
+        let options = TmuxAgentOptions.names.count
+        return lines.compactMap { line in
             let parts = line.components(separatedBy: TmuxBindings.separator)
-            guard parts.count == 4 + TmuxAgentOptions.names.count, parts[0].hasPrefix("%"), let index = Int(parts[2])
-            else { return nil }
+            guard parts.count == 5 + options, parts[0].hasPrefix("%"), let index = Int(parts[2]) else { return nil }
+            let record = TmuxAgentOptions.record(Array(parts[4..<4 + options]))
+            let command = parts[4 + options]
+            let leftBehind = TmuxAgentOptions.isLeftBehind(record, command: command)
             return Pane(
                 pane: parts[0], window: TmuxWindows.Window(session: parts[1], index: index, name: parts[3], folder: ""),
-                agent: TmuxAgentOptions.record(Array(parts[4...])))
+                agent: leftBehind ? nil : record, command: command, leftBehind: leftBehind)
         }
     }
 

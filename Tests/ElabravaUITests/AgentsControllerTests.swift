@@ -169,7 +169,7 @@ import Testing
         #!/bin/sh
         n=$(ls "\(folder.path)" | grep -c '^call')
         for a; do echo "$a"; done > "\(folder.path)/call$n"
-        case "$*" in *list-panes*) printf '%%3\(separator)Main\(separator)2\(separator)claude\(String(repeating: separator, count: 6))\\n' ;; esac
+        case "$*" in *list-panes*) printf '%%3\(separator)Main\(separator)2\(separator)claude\(String(repeating: separator, count: 7))\\n' ;; esac
         """.write(toFile: ssh, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ssh)
         agents.ssh = ssh
@@ -406,7 +406,7 @@ import Testing
         let pid = try #require(main.view.pid)
         let separator = "\u{1F}"
         func pane(_ id: String, _ session: String, _ options: [String]) -> String {
-            ([id, session, "1", "claude"] + options).joined(separator: separator)
+            ([id, session, "1", "claude"] + options + ["node"]).joined(separator: separator)
         }
         // Main's client shows %3 (blocked since 40 s ago) and %4 (idle);
         // %5's session has no tab.
@@ -450,7 +450,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let ssh = folder.appendingPathComponent("ssh").path
         // printf's format: `%%` is a `%`.
-        let fields = ["%%7", "Main", "0", "zsh", "done", "", "claude-code", "api", "تمام شد", "990"]
+        let fields = ["%%7", "Main", "0", "zsh", "done", "", "claude-code", "api", "تمام شد", "990", "zsh"]
         try """
         #!/bin/sh
         printf '\(fields.joined(separator: "\u{1F}"))\\n'
@@ -466,6 +466,82 @@ import Testing
         #expect(named.map(\.place) == ["Main: 0 zsh (death-star)"])
         #expect(named.map(\.detail) == ["done · api · تمام شد"])
         #expect(named.map(\.since) == [490])
+    }
+
+    /// The unsets of panes' options asked for, each with its condition.
+    final class Unsets {
+        var unset: [(target: AgentPreview.Target, command: String?)] = []
+
+        func work(_ target: AgentPreview.Target, _ command: String?) -> (@Sendable () -> Bool)? {
+            unset.append((target, command))
+            return { true }
+        }
+    }
+
+    @Test func optionsAnEndedAgentLeftBehindGiveNoRecordAndAreUnset() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("elabrava-left-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let unsets = Unsets()
+        agents.unset = unsets.work
+        let main = tab("Main")
+        let pid = try #require(main.view.pid)
+        let separator = "\u{1F}"
+        // %3 says blocked with only zsh in the pane; %4's agent is done.
+        let tmux = try fakeTmux(
+            in: folder,
+            panes: [
+                (["%3", "Main", "1", "zsh", "blocked", "permission", "codex", "", "", "960", "zsh"]),
+                (["%4", "Main", "2", "zsh", "done", "", "claude-code", "", "", "990", "zsh"]),
+            ].map { $0.joined(separator: separator) },
+            clients: ["\(pid) /dev/ttys9 /dev/ttys8 Main"])
+        agents.tmux = { (tmux, [:], nil) }
+        agents.apply(AgentStatusOptions(enabled: true, notify: true, menuBar: false))
+        _ = await withCheckedContinuation { done in agents.named { done.resume(returning: $0) } }
+        #expect(main.view.status.agent.entries.map(\.pane) == ["%4"])
+        #expect(unsets.unset.map(\.target) == [AgentPreview.Target(pane: "%3")])
+        #expect(unsets.unset.map(\.command) == ["zsh"])
+        // Off, nothing is unset.
+        agents.apply(AgentStatusOptions(enabled: false, notify: true, menuBar: false))
+        _ = await withCheckedContinuation { done in agents.named { done.resume(returning: $0) } }
+        #expect(unsets.unset.count == 1)
+    }
+
+    @Test func commandDeleteDismissesALineAndUnsetsItsPanesOptions() {
+        agents.capture = Captures().work
+        let unsets = Unsets()
+        agents.unset = unsets.work
+        let main = paneTab([("%3", "state=blocked:kind=permission:app=claude-code"), ("%4", "state=working:app=codex")])
+        main.view.terminal.write(osc("state=done:app=cargo"))
+        agents.show(over: main.view)
+        let palette = try! #require(main.view.commandPalette)
+        #expect(palette.rows.map(\.item.title) == ["✋ Main %3", "● Main %4", "✓ Main"])
+        #expect(palette.perform(#selector(NSResponder.moveDown(_:))))
+        let delete = #selector(NSResponder.deleteToBeginningOfLine(_:))
+        #expect(palette.perform(delete))
+        // The line and its record go; the line after it takes its place.
+        #expect(palette.rows.map(\.item.title) == ["✋ Main %3", "✓ Main"])
+        #expect(palette.selected == 1)
+        #expect(main.view.status.agent.entries.map(\.pane) == [nil, "%3"])
+        #expect(unsets.unset.map(\.target) == [AgentPreview.Target(pane: "%4")])
+        #expect(unsets.unset.map(\.command) == [nil])
+        // A tab's own record is only removed.
+        #expect(palette.perform(delete))
+        #expect(palette.rows.map(\.item.title) == ["✋ Main %3"])
+        #expect(palette.selected == 0)
+        #expect(unsets.unset.count == 1)
+        // In the reply field ⌘⌫ is the field's own.
+        #expect(palette.perform(#selector(NSResponder.insertTab(_:))))
+        #expect(!palette.perform(delete))
+        #expect(palette.perform(#selector(NSResponder.cancelOperation(_:))))
+        #expect(palette.rows.count == 1)
+        // The last one leaves the line that says there is none.
+        #expect(palette.perform(delete))
+        #expect(palette.rows.map(\.item.title) == [Agents.noneTitle])
+        #expect(main.view.status.agent.entries.isEmpty)
+        #expect(unsets.unset.map(\.target.pane) == ["%4", "%3"])
+        #expect(!palette.perform(delete))
+        #expect(palette.rows.map(\.item.title) == [Agents.noneTitle])
     }
 
     @Test func theMenuBarCountsTheAgentsAndGoesWithThem() {

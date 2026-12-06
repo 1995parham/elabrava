@@ -40,6 +40,10 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
     var onClose: (() -> Void)?
     /// Tab on the selected line: its item; nil leaves Tab to the field.
     var onTab: ((PaletteItem) -> Void)?
+    /// ⌘⌫ (`deleteToBeginningOfLine:`) on the selected line: its item;
+    /// true when it took the key, false (or nil) leaves the key to the
+    /// field. The agents view dismisses the line's record.
+    var onDelete: ((PaletteItem) -> Bool)?
 
     /// The field asks for text about the selected line (`ask`) instead of
     /// finding lines: what goes back when it ends.
@@ -230,6 +234,20 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         onResize?()
     }
 
+    /// Takes the line with `id` out of the list, keeping the query and the
+    /// selected place: the line after it, or the new last line. The
+    /// selected line is told again (`onSelect`), as it changed.
+    func remove(_ id: String) {
+        guard let row = rows.firstIndex(where: { $0.item.id == id }) else { return }
+        items.removeAll { $0.id == id }
+        rows = rank(items, asking?.query ?? field.stringValue, recent)
+        table.reloadData()
+        empty.isHidden = !rows.isEmpty
+        select(min(row, rows.count - 1))
+        onSelect?(rows.indices.contains(selected) ? rows[selected].item : nil)
+        onResize?()
+    }
+
     // MARK: The prompt
 
     /// The field asks for text about the selected line: it empties and
@@ -312,8 +330,9 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
 
     /// A command of the field's keys: Up and Down (and ⌃P and ⌃N) move,
     /// Page Up and Page Down move a page, Return runs, Tab goes to `onTab`,
-    /// Escape closes. While the field asks (`ask`), Return sends, Escape
-    /// goes back to the list and the moves do nothing. False for a command
+    /// ⌘⌫ to `onDelete`, Escape closes. While the field asks (`ask`),
+    /// Return sends, Escape goes back to the list and the moves do nothing
+    /// (⌘⌫ is the field's own again). False for a command
     /// the field does itself.
     func perform(_ selector: Selector) -> Bool {
         if let asking { return performAsking(selector, asking) }
@@ -329,6 +348,9 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         case #selector(NSResponder.insertTab(_:)):
             guard let onTab else { return false }
             if rows.indices.contains(selected) { onTab(rows[selected].item) }
+        case #selector(NSResponder.deleteToBeginningOfLine(_:)):
+            guard let onDelete, rows.indices.contains(selected) else { return false }
+            return onDelete(rows[selected].item)
         case #selector(NSResponder.cancelOperation(_:)):
             onClose?()
         default:
