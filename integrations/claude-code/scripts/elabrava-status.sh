@@ -43,9 +43,11 @@
 # below the hook's own 40) and prints the decision as Claude Code's
 # PermissionRequest output. For no decision (no notice went, the notice was
 # clicked or dismissed, the time ran out, Claude Code went on) or any
-# failure it prints nothing, and Claude Code shows its own prompt; when the
-# ask fails (no Elabrava here, no tab for the pane) the report goes on the
-# tty instead, as any other.
+# failure it prints nothing, and Claude Code shows its own prompt. The
+# report also goes on the tty, as any other, 0.3 seconds after the ask
+# started: an Elabrava here has the blocked record (and the notice with the
+# buttons) by then, so the same report changes nothing, and an Elabrava on
+# another computer whose ssh tab shows this tmux session gets it.
 # Best-effort: nothing here fails the hook, and the hook prints nothing else
 # (SessionStart's output would go to Claude's context).
 input=$(cat)
@@ -243,11 +245,18 @@ opt() {
 if [[ ${event} == PermissionRequest ]]; then
     keep_options
     decision=""
-    if [[ -x ${ctl} ]] && answer=$("${ctl}" ctl ask "${fields[@]}" timeout_ms=25000 2>/dev/null); then
-        decision=$(jq -r '.result.decision // empty' <<<"${answer}" 2>/dev/null)
-    else
-        send_tty "${fields[@]}"
+    ask_pid=""
+    answer_file=$(mktemp "${TMPDIR:-/tmp}/elabrava-ask.XXXXXX" 2>/dev/null) || answer_file=""
+    if [[ -x ${ctl} && -n ${answer_file} ]]; then
+        "${ctl}" ctl ask "${fields[@]}" timeout_ms=25000 >"${answer_file}" 2>/dev/null &
+        ask_pid=$!
+        sleep 0.3
     fi
+    send_tty "${fields[@]}"
+    if [[ -n ${ask_pid} ]] && wait "${ask_pid}"; then
+        decision=$(jq -r '.result.decision // empty' <"${answer_file}" 2>/dev/null)
+    fi
+    [[ -n ${answer_file} ]] && rm -f "${answer_file}"
     case ${decision} in
     allow)
         printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
