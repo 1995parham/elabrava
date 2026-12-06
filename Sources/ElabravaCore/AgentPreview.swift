@@ -4,7 +4,8 @@ import Foundation
 /// (`docs/specs/program-status.md`, What each app does, 7): the last lines
 /// that are not blank, captured off the main thread on the default server
 /// here, or on a host over its tab's shared connection (`RemoteTmux`). One
-/// capture runs at a time and the latest selection wins (`Turn`).
+/// capture runs at a time and the latest selection wins (`Turn`). ⌘T's
+/// list uses the same capture for a running session (`TmuxPicker`).
 public enum AgentPreview {
     /// The most lines the preview shows.
     public static let shown = 12
@@ -31,8 +32,13 @@ public enum AgentPreview {
 
     /// tmux's arguments that write `pane`'s screen and the `history` lines
     /// above it, each line that wraps on the screen joined into one (`-J`).
-    public static func arguments(pane: String) -> [String] {
-        ["capture-pane", "-p", "-J", "-S", "-\(history)", "-t", pane]
+    public static func arguments(pane: String) -> [String] { arguments(target: pane) }
+
+    /// The same for any tmux target of a pane: a pane id (`%3`), or
+    /// `=session:` for a session's current window's active pane (⌘T's
+    /// preview, `TmuxPicker.previewTarget`).
+    public static func arguments(target: String) -> [String] {
+        ["capture-pane", "-p", "-J", "-S", "-\(history)", "-t", target]
     }
 
     /// The captured lines as the preview shows them: cleaned as program
@@ -53,7 +59,16 @@ public enum AgentPreview {
     public static func local(
         pane: String, tmux: String, environment: [String: String], server: String? = nil
     ) -> [String]? {
-        TmuxTabs.lines(tmux: tmux, arguments(pane: pane), environment: environment, server: server, timeout: 2)
+        local(target: pane, tmux: tmux, environment: environment, server: server)
+    }
+
+    /// The preview of the pane `target` names on a server here (a pane id,
+    /// or `=session:`); nil when tmux fails or does not answer within 2
+    /// seconds.
+    public static func local(
+        target: String, tmux: String, environment: [String: String], server: String? = nil
+    ) -> [String]? {
+        TmuxTabs.lines(tmux: tmux, arguments(target: target), environment: environment, server: server, timeout: 2)
             .map(lines)
     }
 

@@ -44,6 +44,38 @@ public enum SSHHosts {
         }
     }
 
+    /// The lines of each `Host` entry that names `host` (not by a pattern)
+    /// in the person's `~/.ssh/config` and the files it includes, for ⌘T's
+    /// preview: each line as its keyword and its words, from the entry's
+    /// `Host` line to the next `Host` or `Match` line. An `Include` is read
+    /// in its place; inside the entry, the included file's lines before its
+    /// own first `Host` belong to the entry, as ssh reads them. Nothing
+    /// connects to the host.
+    public static func entry(of host: String, home: String) -> [String] {
+        entry(of: host, file: "\(home)/.ssh/config", home: home, inside: false, level: 0)
+    }
+
+    private static func entry(of host: String, file: String, home: String, inside: Bool, level: Int) -> [String] {
+        guard level < depth, let data = FileManager.default.contents(atPath: file) else { return [] }
+        var inside = inside
+        var lines: [String] = []
+        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+            let words = self.words(line.trimmingCharacters(in: .whitespaces))
+            guard let keyword = words.first else { continue }
+            let rest = Array(words.dropFirst().drop { $0 == "=" })
+            switch keyword.lowercased() {
+            case "host": inside = rest.contains(host)
+            case "match": inside = false
+            case "include":
+                lines += rest.flatMap { files(matching: $0, home: home) }.flatMap {
+                    entry(of: host, file: $0, home: home, inside: inside, level: level + 1)
+                }
+            default: if inside { lines.append(([keyword] + rest).joined(separator: " ")) }
+            }
+        }
+        return lines
+    }
+
     enum Line: Equatable {
         case host([String])
         case include([String])

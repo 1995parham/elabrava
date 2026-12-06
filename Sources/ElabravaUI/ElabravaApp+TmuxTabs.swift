@@ -65,7 +65,8 @@ extension ElabravaApp {
     /// front lists the running sessions, tmuxp's layouts (when tmuxp is
     /// there), ssh's hosts and a plain shell; the line picked shows in its
     /// tab, or a new tab beside the tab in front. The list shows when tmux
-    /// has named its sessions, asked off the main thread. With no window,
+    /// has named its sessions, asked off the main thread; the selected
+    /// line's preview shows below it (`TmuxPickerPreview`). With no window,
     /// the session tabs open as at launch. False, with nothing done, when
     /// the tabs are off or there is no tmux.
     func pickTmuxTab(beside front: NSWindow?) -> Bool {
@@ -82,7 +83,7 @@ extension ElabravaApp {
             let items = TmuxPicker.items(sessions: sessions, layouts: context.layouts, hosts: SSHHosts.read(home: context.home))
             front.makeKeyAndOrderFront(nil)
             view.closePalette()
-            view.showPalette(
+            let palette = view.showPalette(
                 items: items, recent: tmuxPicks.ids, focus: true, placeholder: Self.tmuxPickerPlaceholder,
                 rank: TmuxPicker.rank
             ) { [weak self, weak front] item in
@@ -92,6 +93,10 @@ extension ElabravaApp {
                     if shown == nil { self?.openShellTab(beside: front) }
                 }
             }
+            _ = TmuxPickerPreview(
+                palette: palette,
+                work: TmuxPickerPreview.work(
+                    tmux: tmux, environment: environment, home: context.home, sessions: Set(sessions)))
         }
         return true
     }
