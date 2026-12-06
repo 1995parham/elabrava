@@ -7,7 +7,8 @@
 #   SessionStart (not compact)        idle
 #   UserPromptSubmit, PostToolUse     working
 #   PermissionRequest                 blocked, kind=permission, and waits for
-#                                     Allow or Deny on Elabrava's notice
+#                                     Allow, Always Allow or Deny on
+#                                     Elabrava's notice
 #   Notification elicitation_dialog   blocked, kind=question
 #   Stop                              done, with the start of the last answer
 #   StopFailure                       error, with the error as the message
@@ -39,9 +40,14 @@
 #
 # PermissionRequest asks instead of reporting (`ctl ask`): Elabrava writes
 # the blocked report, and its notice, when the tab or pane is not in sight,
-# has Allow and Deny. The hook waits for the click (at most 25 seconds,
-# below the hook's own 40) and prints the decision as Claude Code's
-# PermissionRequest output. For no decision (no notice went, the notice was
+# has Allow and Deny. When Claude Code suggests allow rules for the request
+# (permission_suggestions entries of type addRules with behavior allow),
+# the notice also has Always Allow and names those rules; a click on it
+# allows with exactly those entries as updatedPermissions, so Claude Code
+# keeps the rules. Other suggestions (a mode, directories) never go on: the
+# person sees rules, not a mode. The hook waits for the click (at most 25
+# seconds, below the hook's own 40) and prints the decision as Claude
+# Code's PermissionRequest output. For no decision (no notice went, the notice was
 # clicked or dismissed, the time ran out, Claude Code went on) or any
 # failure it prints nothing, and Claude Code shows its own prompt. The
 # report also goes on the tty, as any other, 0.3 seconds after the ask
@@ -79,6 +85,7 @@ sub_name() {
 
 msg=""
 sub=""
+always=""
 case ${event} in
 SessionStart)
     # compaction runs within a turn
@@ -95,6 +102,10 @@ PermissionRequest)
     # What the person allows: the tool and its command, file or address.
     # shellcheck disable=SC2016 # $d is jq's
     msg=$(line '"Allow " + (.tool_name // "a tool") + ((.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_input.pattern) as $d | if $d then ": " + ($d | tostring) else "" end) + "?"')
+    # The allow rules Claude Code suggests, which Always Allow keeps, and
+    # them for people: Tool(ruleContent), or Tool for the whole tool.
+    allow_rules='[.permission_suggestions[]? | select(.type == "addRules" and .behavior == "allow" and (.rules | type == "array" and length > 0))]'
+    always=$(line "${allow_rules} | [.[].rules[] | .toolName + (if (.ruleContent // \"\") != \"\" then \"(\" + .ruleContent + \")\" else \"\" end)] | join(\", \")")
     ;;
 Notification)
     case $(field .notification_type) in
@@ -248,7 +259,7 @@ if [[ ${event} == PermissionRequest ]]; then
     ask_pid=""
     answer_file=$(mktemp "${TMPDIR:-/tmp}/elabrava-ask.XXXXXX" 2>/dev/null) || answer_file=""
     if [[ -x ${ctl} && -n ${answer_file} ]]; then
-        "${ctl}" ctl ask "${fields[@]}" timeout_ms=25000 >"${answer_file}" 2>/dev/null &
+        "${ctl}" ctl ask "${fields[@]}" ${always:+"always=${always}"} timeout_ms=25000 >"${answer_file}" 2>/dev/null &
         ask_pid=$!
         sleep 0.3
     fi
@@ -260,6 +271,13 @@ if [[ ${event} == PermissionRequest ]]; then
     case ${decision} in
     allow)
         printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
+        ;;
+    always)
+        # Only when the notice offered it: the suggested allow rules, as given.
+        [[ -n ${always} ]] || exit 0
+        out=$(jq -c "{hookSpecificOutput: {hookEventName: \"PermissionRequest\", decision: {behavior: \"allow\", updatedPermissions: ${allow_rules}}}}" <<<"${input}" 2>/dev/null)
+        [[ -n ${out} ]] || exit 0
+        printf '%s\n' "${out}"
         ;;
     deny)
         printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"The person denied this in an Elabrava notification."}}}'
