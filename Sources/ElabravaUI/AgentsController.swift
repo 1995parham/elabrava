@@ -56,6 +56,12 @@ final class AgentsController: NSObject, NSMenuDelegate {
     var makeMenuBar: () -> AgentsMenuBar = { StatusBarItem() }
     /// The clock of the records (`systemUptime`).
     var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// The capture of a pane for the view's preview, to run off the main
+    /// thread; nil when the pane's tmux cannot be asked. A test gives a
+    /// recorder.
+    lazy var capture: (AgentPreview.Target) -> (@Sendable () -> [String]?)? = { [weak self] in
+        self?.capturing($0)
+    }
 
     /// The menu bar's item while it shows.
     private(set) var menuBar: AgentsMenuBar?
@@ -70,6 +76,11 @@ final class AgentsController: NSObject, NSMenuDelegate {
     /// The panes tmux was asked about (by `Agents.windowKey`), so the menu
     /// bar asks once a pane.
     private var asked: Set<String> = []
+    /// Whose preview is captured and shown in the open view.
+    private var previewTurn = AgentPreview.Turn<AgentPreview.Target>()
+    /// The view the preview belongs to: each `show(over:)` starts a new one,
+    /// and an answer for an earlier view is dropped.
+    private var previewView = 0
 
     init(terminals: Terminals) {
         self.terminals = terminals
@@ -137,12 +148,67 @@ final class AgentsController: NSObject, NSMenuDelegate {
             guard let self, let view else { return }
             let list = Agents.active(agents)
             view.closePalette()
-            view.showPalette(
+            let palette = view.showPalette(
                 items: Agents.items(list, now: now()), recent: [], focus: true, placeholder: Agents.placeholder
             ) { [weak self] item in
                 guard let agent = Agents.agent(item.id, in: list) else { return }
                 self?.show(tab: agent.tab, pane: agent.pane)
             }
+            previewView += 1
+            previewTurn = AgentPreview.Turn()
+            palette.onSelect = { [weak self, weak palette] item in
+                guard let self, let palette else { return }
+                preview(item.flatMap { Agents.agent($0.id, in: list) }, in: palette)
+            }
+            palette.onSelect?(palette.rows.indices.contains(palette.selected) ? palette.rows[palette.selected].item : nil)
+        }
+    }
+
+    // MARK: The preview
+
+    /// The selected line changed to `agent`'s (nil for none): its pane's
+    /// last lines below the list, captured off the main thread, one capture
+    /// at a time (`AgentPreview.Turn`). A line with no pane hides the
+    /// preview and runs no tmux; another pane's lines stay until its own
+    /// answer comes, so the view does not jump.
+    private func preview(_ agent: Agents.Agent?, in palette: CommandPalette) {
+        let target = agent.flatMap(AgentPreview.Target.init)
+        if target == nil { palette.showPreview([]) }
+        if let next = previewTurn.select(target) { startCapture(next, in: palette) }
+    }
+
+    private func startCapture(_ target: AgentPreview.Target, in palette: CommandPalette) {
+        guard let work = capture(target) else { return captured(nil, in: palette) }
+        let view = previewView
+        TmuxTabs.ask(work) { [weak self, weak palette] lines in
+            guard let self, let palette, view == previewView else { return }
+            captured(lines, in: palette)
+        }
+    }
+
+    /// A capture answered (nil: it failed or could not run): shown when it
+    /// is the selected line's, and the selected line's capture starts when
+    /// the selection moved meanwhile.
+    private func captured(_ lines: [String]?, in palette: CommandPalette) {
+        let (show, next) = previewTurn.finished()
+        if show { palette.showPreview(lines ?? []) }
+        if let next { startCapture(next, in: palette) }
+    }
+
+    /// The capture of `target`: on the default server here, or on its host
+    /// over the shared connection; nil with no tmux or no shared connection.
+    private func capturing(_ target: AgentPreview.Target) -> (@Sendable () -> [String]?)? {
+        if let host = target.host {
+            guard let path = controlPath() else { return nil }
+            let ssh = ssh
+            let environment = ProcessInfo.processInfo.environment
+            return {
+                AgentPreview.remote(pane: target.pane, host: host, controlPath: path, ssh: ssh, environment: environment)
+            }
+        }
+        guard let tmux = tmux() else { return nil }
+        return {
+            AgentPreview.local(pane: target.pane, tmux: tmux.program, environment: tmux.environment, server: tmux.server)
         }
     }
 

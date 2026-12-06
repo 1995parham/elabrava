@@ -29,6 +29,7 @@ A tab the app opens for an ssh host (`tmux-tabs.md`, 3) runs ssh as the master o
 - **The panes:** when the agents view, the menu bar's item or `agents` needs the windows (program status, What each app does, 7), the app asks each host that has a pane record, off the main thread, with a limit of 5 seconds: `list-panes -a -F` with the fields of program status 7. A host's answer names its panes' windows, and the records of a pane it no longer lists go from that host's tabs. No answer changes nothing.
 - **The place:** a host's pane is named by its window and then the host in brackets, `Main: 2 claude (death-star)`; before the host named it, by the tab's title and the pane, as a local pane. The control socket's `agents` gives `host` (null for a local pane and a tab's own record).
 - **A notice's sight:** whether the tab's client shows a pane (program status, What each app does, 2) is asked of the host over the shared connection, as the panes are, with the limit of 1 second that program status gives; with no shared connection the tab's rule decides.
+- **The preview** of a selected host's pane in the agents view (program status, What each app does, 7) runs `capture-pane -p -J -S -40 -t <pane>` on the host over the shared connection, off the main thread, with a limit of 5 seconds; with no shared connection (no state folder) there is no preview.
 - **Return** (or a click on a notice) shows the tab and runs `select-window -t <window> ; select-pane -t <pane>` on the host, over the shared connection.
 - **Keys are never typed** into the tab's tmux client to do any of this.
 
@@ -47,6 +48,7 @@ A tab the app opens for an ssh host (`tmux-tabs.md`, 3) runs ssh as the master o
 - A command on the host: the arguments before the remote command are `-o ControlMaster=no -o ControlPath=/s/ssh/%C -o BatchMode=yes -T -- death-star`; the remote command, run by a fake login shell, gives tmux `-u`, `select-window`, `-t`, `=it's Main:2`, `;`, `select-pane`, each whole.
 - The host's panes through a fake ssh: `%3` in `Main: 2 claude` and `%9` in `Work: 0 zsh`; no ssh gives none.
 - The place: a host's tab gives its pane records the host and its own record none; the key of `%3` on `death-star` is `death-star %3`, so a local `%3` is another pane; named, `Main: 2 claude (death-star)`; before, `death-star %3`; `agents` gives `host`.
+- The preview of `%3` on `death-star` through a fake ssh: ssh gets `-o ControlMaster=no -o ControlPath=…` first, and the host's tmux `-u capture-pane -p -J -S -40 -t %3`; its lines come back cleaned; no ssh gives none.
 - Return on a host's pane runs ssh with the shared connection's arguments and `select-window -t =Main:2`, never the local tmux.
 
 ## Where it stands
