@@ -31,14 +31,16 @@ A tab the app opens for an ssh host (`tmux-tabs.md`, 3) runs ssh as the master o
 - **The place:** a host's pane is named by its window and then the host in brackets, `Main: 2 claude (death-star)`; before the host named it, by the tab's title and the pane, as a local pane. The control socket's `agents` gives `host` (null for a local pane and a tab's own record).
 - **A notice's sight:** whether the tab's client shows a pane (program status, What each app does, 2) is asked of the host over the shared connection, as the panes are, with the limit of 1 second that program status gives; with no shared connection the tab's rule decides.
 - **The preview** of a selected host's pane in the agents view (program status, What each app does, 7) runs `capture-pane -p -J -S -40 -t <pane>` on the host over the shared connection, off the main thread, with a limit of 5 seconds; with no shared connection (no state folder) there is no preview.
+- **A reply** to a selected host's pane in the agents view (program status, What each app does, 7) runs `send-keys -t <pane> -l -- <text> ; send-keys -t <pane> Enter` on the host over the shared connection, off the main thread, with a limit of 5 seconds; with no shared connection it is not sent and the line says so.
 - **Return** (or a click on a notice) shows the tab and runs `select-window -t <window> ; select-pane -t <pane>` on the host, over the shared connection.
-- **Keys are never typed** into the tab's tmux client to do any of this.
+- **Keys are never typed** into the tab's tmux client to do any of this; a reply goes to the pane by `send-keys -t`, never through the client.
 
 ## Security
 
 - The sequence only names a pane for a report the program could send anyway; it reaches nothing the program could not reach before.
 - The pane is checked before use: only `%` and digits, so it cannot carry a tmux command or a shell word.
 - The shared connection's socket is in the state folder (0700), the user's only, as the control socket is. A command on the host runs as the person, on the host they chose to open, with tmux arguments the app builds; nothing from the program's report goes into it but the checked pane and tmux's own window names, each as one quoted argument.
+- A reply's text is only what the person typed in the agents view, with its control characters gone, sent as one quoted argument with `-l`: it reaches the pane as typed text and Enter, never as a tmux command or a shell word on the host.
 
 ## The tests every app must have
 
@@ -51,6 +53,7 @@ A tab the app opens for an ssh host (`tmux-tabs.md`, 3) runs ssh as the master o
 - A host's options: a host's tab with no record, and a fake ssh that lists `%7` in `Main: 0 zsh` done with the title `api` and the message `تمام شد` since 990, at a wall clock of 1000 and an uptime of 500, gives the record `Main: 0 zsh (death-star)`, `done · api · تمام شد`, since 490.
 - The place: a host's tab gives its pane records the host and its own record none; the key of `%3` on `death-star` is `death-star %3`, so a local `%3` is another pane; named, `Main: 2 claude (death-star)`; before, `death-star %3`; `agents` gives `host`.
 - The preview of `%3` on `death-star` through a fake ssh: ssh gets `-o ControlMaster=no -o ControlPath=…` first, and the host's tmux `-u capture-pane -p -J -S -40 -t %3`; its lines come back cleaned; no ssh gives none.
+- A reply to `%3` on `death-star` through a fake ssh: ssh gets `-o ControlMaster=no -o ControlPath=…` first, and the host's tmux `-u send-keys -t %3 -l -- <text> ; send-keys -t %3 Enter`, the text whole with its quotes and a trailing `;` as `\;`; no ssh is not sent.
 - Return on a host's pane runs ssh with the shared connection's arguments and `select-window -t =Main:2`, never the local tmux.
 
 ## Where it stands

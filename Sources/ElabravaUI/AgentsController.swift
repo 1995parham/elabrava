@@ -29,7 +29,8 @@ final class StatusBarItem: AgentsMenuBar {
 /// tmux panes (`Agents`): Window › Agents… (the command palette's view),
 /// the menu bar's item, the control socket's `agents` and a click on a
 /// status notification. Picking a record shows its tab, then its pane with
-/// tmux commands. The app delegate owns it.
+/// tmux commands; Tab on a pane's line in the view replies to its agent.
+/// The app delegate owns it.
 @MainActor
 final class AgentsController: NSObject, NSMenuDelegate {
     private let terminals: Terminals
@@ -62,6 +63,11 @@ final class AgentsController: NSObject, NSMenuDelegate {
     lazy var capture: (AgentPreview.Target) -> (@Sendable () -> [String]?)? = { [weak self] in
         self?.capturing($0)
     }
+    /// The send of a reply's text to a pane, to run off the main thread;
+    /// nil when the pane's tmux cannot be asked. A test gives a recorder.
+    lazy var send: (AgentPreview.Target, String) -> (@Sendable () -> Bool)? = { [weak self] in
+        self?.sending($0, $1)
+    }
     /// The wall clock, in Unix seconds, to put the panes' options on `now`.
     var unixNow: () -> TimeInterval = { Date().timeIntervalSince1970 }
 
@@ -83,6 +89,9 @@ final class AgentsController: NSObject, NSMenuDelegate {
     /// The view the preview belongs to: each `show(over:)` starts a new one,
     /// and an answer for an earlier view is dropped.
     private var previewView = 0
+    /// The replies sent from the view, by the record they answered
+    /// (`AgentReply.key`): true when tmux took one.
+    private(set) var replies: [String: Bool] = [:]
     /// `[agent_status] enabled`: the panes' options are read only then.
     private var statusOn = false
     /// The panes' options are read at the next look (`lookAtPaneOptions`):
@@ -194,14 +203,17 @@ final class AgentsController: NSObject, NSMenuDelegate {
 
     /// Window › Agents… (⌥⌘A): the command palette's view over `view` with
     /// a line for each record, the most urgent first and idle ones last,
-    /// dimmed; Return shows the record's tab and pane.
+    /// dimmed; Return shows the record's tab and pane, Tab replies to it.
     func show(over view: TerminalView) {
         named { [weak self, weak view] agents in
             guard let self, let view else { return }
             let list = Agents.active(agents)
+            // A reply to a record that took a new state or went is forgotten.
+            let keys = Set(list.compactMap(AgentReply.key))
+            replies = replies.filter { keys.contains($0.key) }
             view.closePalette()
             let palette = view.showPalette(
-                items: Agents.items(list, now: now()), recent: [], focus: true, placeholder: Agents.placeholder
+                items: items(list), recent: [], focus: true, placeholder: Agents.placeholder
             ) { [weak self] item in
                 guard let agent = Agents.agent(item.id, in: list) else { return }
                 self?.show(tab: agent.tab, pane: agent.pane)
@@ -212,7 +224,61 @@ final class AgentsController: NSObject, NSMenuDelegate {
                 guard let self, let palette else { return }
                 preview(item.flatMap { Agents.agent($0.id, in: list) }, in: palette)
             }
+            palette.onTab = { [weak self, weak palette] item in
+                guard let self, let palette else { return }
+                reply(to: Agents.agent(item.id, in: list), list: list, in: palette)
+            }
             palette.onSelect?(palette.rows.indices.contains(palette.selected) ? palette.rows[palette.selected].item : nil)
+        }
+    }
+
+    /// The view's lines, a replied record's marked.
+    private func items(_ list: [Agents.Agent]) -> [PaletteItem] {
+        AgentReply.marked(Agents.items(list, now: now()), agents: list, replies: replies)
+    }
+
+    // MARK: The reply
+
+    /// Tab on `agent`'s line: the field asks for the reply to its pane; a
+    /// tab's own record has no pane, and the view says so below the list.
+    private func reply(to agent: Agents.Agent?, list: [Agents.Agent], in palette: CommandPalette) {
+        guard let agent else { return }
+        guard let target = AgentPreview.Target(agent), let key = AgentReply.key(agent) else {
+            return palette.showPreview([AgentReply.noPane])
+        }
+        palette.ask(AgentReply.placeholder(agent)) { [weak self, weak palette] text in
+            guard let self, let text = AgentReply.cleaned(text) else { return false }
+            let done: @MainActor (Bool) -> Void = { [weak self, weak palette] sent in
+                guard let self else { return }
+                replies[key] = sent
+                palette?.update(items(list))
+            }
+            guard let work = send(target, text) else {
+                done(false)
+                return true
+            }
+            TmuxTabs.ask(work) { sent in done(sent) }
+            return true
+        }
+    }
+
+    /// The send of `text` to `target`: on the default server here, or on
+    /// its host over the shared connection; nil with no tmux or no shared
+    /// connection.
+    private func sending(_ target: AgentPreview.Target, _ text: String) -> (@Sendable () -> Bool)? {
+        if let host = target.host {
+            guard let path = controlPath() else { return nil }
+            let ssh = ssh
+            let environment = ProcessInfo.processInfo.environment
+            return {
+                AgentReply.remote(
+                    pane: target.pane, text: text, host: host, controlPath: path, ssh: ssh, environment: environment)
+            }
+        }
+        guard let tmux = tmux() else { return nil }
+        return {
+            AgentReply.local(
+                pane: target.pane, text: text, tmux: tmux.program, environment: tmux.environment, server: tmux.server)
         }
     }
 
