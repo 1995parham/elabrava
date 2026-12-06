@@ -11,11 +11,18 @@ public struct AgentStatusOptions: Sendable, Equatable {
     /// An item in the menu bar that counts the programs by state and lists
     /// them (`Agents`); hidden while no program reports.
     public var menuBar: Bool
+    /// Seconds a record stays blocked before one more notice
+    /// (`AgentStatusWatch.remind`); 0 for none.
+    public var remindAfter: Int
 
-    public init(enabled: Bool, notify: Bool, menuBar: Bool = false) {
+    /// The values `remind_after` takes besides 0: a minute to a day.
+    public static let remindAfterRange = 60...86_400
+
+    public init(enabled: Bool, notify: Bool, menuBar: Bool = false, remindAfter: Int = 0) {
         self.enabled = enabled
         self.notify = notify
         self.menuBar = menuBar
+        self.remindAfter = remindAfter
     }
 }
 
@@ -148,19 +155,23 @@ public struct AgentStatusWatch: Sendable, Equatable {
         /// The tmux pane the record came for (`status` with `pane`), so a
         /// click on the notification shows it; nil for the tab's own.
         public var pane: String?
+        /// One more notice for a record that stayed blocked (`remind`).
+        public var reminder: Bool
 
-        public init(report: AgentReport, pane: String? = nil) {
+        public init(report: AgentReport, pane: String? = nil, reminder: Bool = false) {
             self.report = report
             self.pane = pane
+            self.reminder = reminder
         }
 
         /// The notification's title and body. The text comes from the
         /// program, so the body says which tab of Elabrava it came from.
         /// The program's name and the tab's title are isolated (FSI, PDI):
         /// a right-to-left name does not turn the whole line right to left.
+        /// A reminder's title starts with "Still waiting: ".
         public func text(tab: String) -> (title: String, body: String) {
             let name = [report.title, report.app].first { !$0.isEmpty }.map(Self.isolated) ?? "A program"
-            let title =
+            let said =
                 switch (report.state, report.kind) {
                 case (.blocked, .permission?): "\(name) asks for permission"
                 case (.blocked, .question?): "\(name) asks a question"
@@ -168,6 +179,7 @@ public struct AgentStatusWatch: Sendable, Equatable {
                 case (.blocked, _): "\(name) needs you"
                 default: "\(name) is done"
                 }
+            let title = reminder ? "Still waiting: \(said)" : said
             let message = report.message.count > 200 ? report.message.prefix(199) + "…" : report.message
             let place = tab.isEmpty ? "In an Elabrava tab." : "In the Elabrava tab “\(Self.isolated(tab))”."
             return (title, [message, place].filter { !$0.isEmpty }.joined(separator: "\n"))
@@ -205,6 +217,19 @@ public struct AgentStatusWatch: Sendable, Equatable {
         var seen = false
         /// The pane's options a record came from (`adopt`); nil for a report.
         var option: TmuxAgentOptions.Record?
+        /// When it took its state, kind and message: a blocked record's
+        /// reminder counts from it.
+        var asked: TimeInterval
+        /// Its reminder came, was not needed (the person saw its place) or
+        /// is not wanted (a reply answered it).
+        var reminded = false
+
+        /// Whether `report` asks what this record asked: the same state,
+        /// kind and message, so it keeps its question's time.
+        func asks(_ report: AgentReport) -> Bool {
+            self.report.state == report.state && self.report.kind == report.kind
+                && self.report.message == report.message
+        }
     }
 
     /// One record, with the pane it came for and the time it took its state.
@@ -299,7 +324,10 @@ public struct AgentStatusWatch: Sendable, Equatable {
         let old = kept?.report
         sequence += 1
         let since = kept.flatMap { $0.report.state == report.state ? $0.since : nil } ?? now
-        records[key] = Record(report: report, updated: sequence, since: since)
+        let same = kept.map { $0.asks(report) } ?? false
+        records[key] = Record(
+            report: report, updated: sequence, since: since, asked: same ? kept!.asked : now,
+            reminded: same && kept!.reminded)
         if records.count > Self.limit, let oldest = records.min(by: { $0.value.updated < $1.value.updated }) {
             records[oldest.key] = nil
         }
@@ -380,8 +408,11 @@ public struct AgentStatusWatch: Sendable, Equatable {
                 continue
             }
             sequence += 1
+            let kept = self.records[key]
+            let same = kept.map { $0.asks(option.record.report) } ?? false
             self.records[key] = Record(
-                report: option.record.report, updated: sequence, since: option.since, option: option.record)
+                report: option.record.report, updated: sequence, since: option.since, option: option.record,
+                asked: same ? kept!.asked : option.since, reminded: same && kept!.reminded)
             changed = true
         }
         while self.records.count > Self.limit, let oldest = self.records.min(by: { $0.value.updated < $1.value.updated }) {
@@ -408,6 +439,74 @@ public struct AgentStatusWatch: Sendable, Equatable {
         else { return nil }
         lastNotice = Sent(at: now, report: current)
         return Notice(report: current, pane: key.pane.isEmpty ? nil : key.pane)
+    }
+
+    /// A record that waits for its reminder: blocked, not reminded, and not
+    /// held (`held`: an open `ask` for it, by pane, "" for the tab's own,
+    /// and id). The earliest due first.
+    private func waitingReminders(after: TimeInterval, held: (_ pane: String, _ id: String) -> Bool) -> [(
+        key: Key, due: TimeInterval
+    )] {
+        records.filter { key, record in
+            record.report.state == .blocked && !record.reminded && !held(key.pane, key.id)
+        }
+        .map { (key: $0.key, due: $0.value.asked + after) }
+        .sorted { ($0.due, $0.key) < ($1.due, $1.key) }
+    }
+
+    /// The end of the interval a reminder waits for: an earlier blocked
+    /// notice's, as for any blocked notice; nil when none holds it.
+    private func intervalEnd(at now: TimeInterval) -> TimeInterval? {
+        guard let lastNotice, lastNotice.report.state == .blocked, now >= lastNotice.at,
+            now - lastNotice.at < Self.notifyInterval
+        else { return nil }
+        return lastNotice.at + Self.notifyInterval
+    }
+
+    /// When the next reminder is due, `after` seconds after its record
+    /// took its state, kind and message (`[agent_status] remind_after`),
+    /// or at the end of the interval of an earlier blocked notice; nil when
+    /// no blocked record waits for one. `held` as for `dueReminder`.
+    public func nextReminder(
+        after: TimeInterval, at now: TimeInterval, held: (_ pane: String, _ id: String) -> Bool
+    ) -> TimeInterval? {
+        guard let due = waitingReminders(after: after, held: held).first?.due else { return nil }
+        return max(due, intervalEnd(at: now) ?? due)
+    }
+
+    /// The record whose reminder is due at `now`, by its pane (nil for the
+    /// tab's own) and id; nil while none is, or the interval holds it.
+    /// `held` takes a pane ("" for the tab's own) and an id, and is true
+    /// while the record's reminder waits (an open `ask` for it).
+    public func dueReminder(
+        after: TimeInterval, at now: TimeInterval, held: (_ pane: String, _ id: String) -> Bool
+    ) -> (pane: String?, id: String)? {
+        guard intervalEnd(at: now) == nil, let first = waitingReminders(after: after, held: held).first,
+            first.due <= now
+        else { return nil }
+        return (first.key.pane.isEmpty ? nil : first.key.pane, first.key.id)
+    }
+
+    /// The reminder of the record `id` of `pane` (from `dueReminder`): when
+    /// the record still waits for it at `now`, it is spent, and its notice
+    /// comes when the person does not see its place and `notify` is on.
+    public mutating func remind(
+        pane: String?, id: String, after: TimeInterval, at now: TimeInterval, inFront: Bool, notify: Bool
+    ) -> Notice? {
+        let key = Key(pane: pane ?? "", id: id)
+        guard let record = records[key], record.report.state == .blocked, !record.reminded,
+            record.asked + after <= now, intervalEnd(at: now) == nil
+        else { return nil }
+        records[key]!.reminded = true
+        guard notify, !inFront, let report = report(key) else { return nil }
+        lastNotice = Sent(at: now, report: report)
+        return Notice(report: report, pane: pane, reminder: true)
+    }
+
+    /// A reply answered the record `id` of `pane`: it gets no reminder
+    /// until it changes.
+    public mutating func replied(pane: String?, id: String) {
+        records[Key(pane: pane ?? "", id: id)]?.reminded = true
     }
 
     /// A new shell prompt: the program that reported has ended, so its idle,
