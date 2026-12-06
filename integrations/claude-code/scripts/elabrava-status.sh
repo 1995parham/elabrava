@@ -47,9 +47,9 @@
 # keeps the rules. Other suggestions (a mode, directories) never go on: the
 # person sees rules, not a mode. The hook waits for the click (at most 25
 # seconds, below the hook's own 40) and prints the decision as Claude
-# Code's PermissionRequest output. For no decision (no notice went, the notice was
-# clicked or dismissed, the time ran out, Claude Code went on) or any
-# failure it prints nothing, and Claude Code shows its own prompt. The
+# Code's PermissionRequest output. For no decision (no notice went, the
+# notice was clicked or dismissed, the time ran out, Claude Code went on)
+# or any failure it prints nothing, and Claude Code shows its own prompt. The
 # report also goes on the tty, as any other, 0.3 seconds after the ask
 # started: an Elabrava here has the blocked record (and the notice with the
 # buttons) by then, so the same report changes nothing, and an Elabrava on
