@@ -1,0 +1,8 @@
+{
+  "name": "elabrava-status",
+  "description": "Reports Claude Code's state to Elabrava (program status, OSC 7501): a mark on the tab, a notice, a line in Window › Agents… and the agent's tmux pane, also over ssh.",
+  "author": { "name": "Parham Alvani" },
+  "homepage": "https://github.com/1995parham/elabrava",
+  "repository": "https://github.com/1995parham/elabrava",
+  "license": "GPL-3.0"
+}

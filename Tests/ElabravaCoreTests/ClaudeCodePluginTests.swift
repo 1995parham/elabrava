@@ -1,0 +1,195 @@
+import Foundation
+import Testing
+
+/// The Claude Code plugin in `integrations/claude-code` (`elabrava-status`):
+/// its manifests, its hooks, and its script run with Claude Code's events
+/// against a fake `ctl` and, where tmux is installed, a private tmux server.
+@Suite struct ClaudeCodePluginTests {
+    static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+    static let plugin = root.appending(path: "integrations/claude-code")
+    static let script = plugin.appending(path: "scripts/elabrava-status.sh")
+    static let tmux = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"].first {
+        FileManager.default.isExecutableFile(atPath: $0)
+    }
+    static let jq = ["/opt/homebrew/bin/jq", "/usr/local/bin/jq", "/usr/bin/jq"].first {
+        FileManager.default.isExecutableFile(atPath: $0)
+    }
+
+    private func json(_ path: String) throws -> [String: Any] {
+        let data = try Data(contentsOf: Self.root.appending(path: path))
+        return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    @Test func theMarketplaceListsThePluginByItsOwnName() throws {
+        let marketplace = try json(".claude-plugin/marketplace.json")
+        let manifest = try json("integrations/claude-code/.claude-plugin/plugin.json")
+        #expect(marketplace["name"] as? String == "elabrava")
+        let plugins = try #require(marketplace["plugins"] as? [[String: Any]])
+        #expect(plugins.map { $0["name"] as? String } == [manifest["name"] as? String])
+        #expect(plugins.first?["source"] as? String == "./integrations/claude-code")
+        // No version: each commit of the plugin is a new version for its users.
+        #expect(manifest["version"] == nil)
+    }
+
+    @Test func everyEventRunsTheScriptOnce() throws {
+        let hooks = try #require(try json("integrations/claude-code/hooks/hooks.json")["hooks"] as? [String: Any])
+        #expect(
+            Set(hooks.keys) == [
+                "SessionStart", "UserPromptSubmit", "PostToolUse", "PermissionRequest", "Notification", "Stop",
+                "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd",
+            ])
+        for (event, value) in hooks {
+            let entries = try #require(value as? [[String: Any]], "\(event)")
+            #expect(entries.count == 1, "\(event)")
+            #expect(entries.first?["matcher"] as? String == (event == "Notification" ? "elicitation_dialog" : nil))
+            let commands = try #require(entries.first?["hooks"] as? [[String: Any]])
+            #expect(commands.map { $0["command"] as? String } == ["\"${CLAUDE_PLUGIN_ROOT}\"/scripts/elabrava-status.sh"])
+            #expect(commands.map { $0["timeout"] as? Int } == [5])
+        }
+        #expect(FileManager.default.isExecutableFile(atPath: Self.script.path))
+    }
+
+    /// A folder with a fake `ctl` that writes its arguments, one report a line.
+    final class Run {
+        let folder: URL
+        var environment: [String: String]
+
+        init() throws {
+            folder = FileManager.default.temporaryDirectory.appending(path: "elabrava-plugin-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: folder.appending(path: "tmp"), withIntermediateDirectories: true)
+            let ctl = folder.appending(path: "ctl")
+            try "#!/bin/sh\nprintf '%s|' \"$@\" >>'\(folder.path)/ctl.log'\necho >>'\(folder.path)/ctl.log'\n"
+                .write(to: ctl, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ctl.path)
+            environment = [
+                "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "ELABRAVA_CTL": ctl.path,
+                "TMPDIR": folder.appending(path: "tmp").path,
+            ]
+        }
+
+        deinit { try? FileManager.default.removeItem(at: folder) }
+
+        /// Runs the script with one event; gives what it printed.
+        @discardableResult
+        func event(_ fields: [String: String]) throws -> String {
+            let process = Process()
+            process.executableURL = URL(filePath: "/bin/bash")
+            process.arguments = [ClaudeCodePluginTests.script.path]
+            process.environment = environment
+            let input = Pipe()
+            let output = Pipe()
+            process.standardInput = input
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            var event = ["session_id": "s1", "cwd": "/work/my proj"]
+            event.merge(fields) { $1 }
+            input.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: event))
+            try input.fileHandleForWriting.close()
+            let printed = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return String(decoding: printed, as: UTF8.self)
+        }
+
+        var reports: [String] {
+            let log = (try? String(contentsOf: folder.appending(path: "ctl.log"), encoding: .utf8)) ?? ""
+            return log.split(separator: "\n").map(String.init)
+        }
+    }
+
+    @Test(.enabled(if: jq != nil)) func eachEventGivesItsReport() throws {
+        let run = try Run()
+        // SessionStart's output would go to Claude's context: the hook prints nothing.
+        #expect(try run.event(["hook_event_name": "SessionStart", "source": "startup"]) == "")
+        try run.event(["hook_event_name": "SessionStart", "source": "compact"])
+        try run.event(["hook_event_name": "UserPromptSubmit"])
+        // After a tool, working again only after a blocked state.
+        try run.event(["hook_event_name": "PostToolUse"])
+        try run.event(["hook_event_name": "PermissionRequest", "tool_name": "Bash"])
+        try run.event(["hook_event_name": "PostToolUse"])
+        try run.event(["hook_event_name": "Notification", "notification_type": "idle_prompt", "message": "x"])
+        try run.event([
+            "hook_event_name": "Notification", "notification_type": "elicitation_dialog", "message": "Which one?\nA or B",
+        ])
+        try run.event(["hook_event_name": "SubagentStart", "agent_type": "Explore", "agent_id": "agent-12345678"])
+        try run.event(["hook_event_name": "SubagentStop", "agent_type": "Plan", "agent_id": "no-start"])
+        try run.event([
+            "hook_event_name": "SubagentStop", "agent_type": "Explore", "agent_id": "agent-12345678",
+            "last_assistant_message": "Found it",
+        ])
+        try run.event(["hook_event_name": "StopFailure", "error": "rate limit"])
+        try run.event(["hook_event_name": "Stop"])
+        try run.event(["hook_event_name": "UserPromptSubmit"])
+        try run.event(["hook_event_name": "SessionEnd"])
+        let main = "app=claude-code|title=my proj|"
+        #expect(
+            run.reports
+                == [
+                    "status|state=idle|\(main)",
+                    "status|state=working|\(main)",
+                    "status|state=blocked|kind=permission|\(main)msg=Allow Bash?|",
+                    "status|state=working|\(main)",
+                    "status|state=blocked|kind=question|\(main)msg=Which one? A or B|",
+                    "status|state=working|id=sub/Explore-12345678|app=claude-code|title=Explore|",
+                    "status|state=done|id=sub/Explore-12345678|app=claude-code|title=Explore|msg=Found it|",
+                    "status|state=error|\(main)msg=rate limit|",
+                    "status|state=done|\(main)",
+                    // A new prompt takes away the finished subagent's record.
+                    "status|state=clear|id=sub/Explore-12345678|",
+                    "status|state=working|\(main)",
+                    "status|state=clear|",
+                ].map { "ctl|" + $0 })
+    }
+
+    @Test(.enabled(if: jq != nil && tmux != nil)) func theMainRecordIsKeptOnThePane() throws {
+        let tmux = try #require(Self.tmux)
+        let server = "elabrava-plugin-\(UUID().uuidString.prefix(8))"
+        func run(_ arguments: [String]) throws -> String {
+            let process = Process()
+            process.executableURL = URL(filePath: tmux)
+            process.arguments = ["-L", server, "-f", "/dev/null"] + arguments
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+        }
+        _ = try run(["new-session", "-d", "-s", "t"])
+        defer { _ = try? run(["kill-server"]) }
+        let pane = try run(["list-panes", "-F", "#{pane_id}"])
+        let socket = try run(["display-message", "-p", "#{socket_path}"])
+        let hook = try Run()
+        hook.environment["TMUX"] = "\(socket),1,0"
+        hook.environment["TMUX_PANE"] = pane
+        func options() throws -> [String: String] {
+            Dictionary(
+                uniqueKeysWithValues: try run(["show-options", "-p", "-t", pane]).split(separator: "\n").map {
+                    let parts = $0.split(separator: " ", maxSplits: 1).map(String.init)
+                    return (parts[0], parts.count > 1 ? parts[1] : "")
+                })
+        }
+
+        try hook.event(["hook_event_name": "PermissionRequest", "tool_name": "Bash;"])
+        var now = try options()
+        #expect(now["@agent_state"] == "blocked")
+        #expect(now["@agent_kind"] == "permission")
+        #expect(now["@agent_app"] == "claude-code")
+        #expect(now["@agent_title"] == "\"my proj\"")
+        let since = try #require(now["@agent_since"])
+        #expect(now["@agent_msg"]?.contains("Allow Bash;?") == true)
+        // A subagent never goes on the pane.
+        try hook.event(["hook_event_name": "SubagentStart", "agent_type": "Explore", "agent_id": "a-1"])
+        #expect(try options()["@agent_state"] == "blocked")
+        try hook.event(["hook_event_name": "Stop"])
+        now = try options()
+        #expect(now["@agent_state"] == "done")
+        #expect(now["@agent_kind"] == nil)
+        #expect(now["@agent_msg"] == nil)
+        #expect(Int(now["@agent_since"] ?? "") ?? 0 >= Int(since) ?? .max)
+        try hook.event(["hook_event_name": "SessionEnd"])
+        #expect(try options().keys.filter { $0.hasPrefix("@agent_") }.isEmpty)
+    }
+}

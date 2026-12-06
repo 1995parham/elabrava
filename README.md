@@ -203,6 +203,28 @@ A program that cannot write on its tab's screen, such as an agent's hook that ru
 
 An agent in a tmux pane on an ssh host has no socket to reach, so it names its pane with Elabrava's own sequence, OSC 7502, right before its OSC 7501 report, both in one write through tmux's passthrough: `printf '\ePtmux;\e\e]7502;pane=%s\a\e\e]7501;state=done:app=claude-code\a\e\\' "$TMUX_PANE"`. A tab that ⌘T opened for a host runs ssh as the master of a shared connection (`ControlMaster`, its socket in the state folder), and Elabrava runs tmux on the host over it: Window › Agents… names the pane's window and host ("Main: 2 claude (death-star)"), drops the records of a pane that closed, and Return selects the pane on the host, with no new login and no keys typed. The rules are in [`docs/specs/remote-program-status.md`](docs/specs/remote-program-status.md); a proposal to add a `pane` key to the protocol itself is in [`docs/proposals/program-status-pane.md`](docs/proposals/program-status-pane.md).
 
+
+### Claude Code
+
+Claude Code does not send OSC 7501 itself. The plugin `elabrava-status` in this repository reports its state with hooks: idle when a session starts, working on a prompt, blocked on a permission or a question, done at the end of a turn, error when a turn fails, and clear when the session ends, with each subagent as a record of its own (`id=sub/<type>-<id>`). It reports through the control socket and on the terminal (OSC 7502 and 7501, through tmux's passthrough), so it works on this Mac, in tmux, and on an ssh host whose tmux an Elabrava tab shows; in tmux it also keeps the state in the pane's options, for Elabrava and the tmux status bar. Install it in Claude Code:
+
+```
+/plugin install elabrava-status --marketplace 1995parham/elabrava
+```
+
+On a Claude Code older than 2.1.275, run `/plugin marketplace add 1995parham/elabrava` and then `/plugin install elabrava-status@elabrava`. To keep it in your settings instead, add the marketplace and turn the plugin on in `~/.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "elabrava": { "source": { "source": "github", "repo": "1995parham/elabrava" }, "autoUpdate": true }
+  },
+  "enabledPlugins": { "elabrava-status@elabrava": true }
+}
+```
+
+It needs `jq`, and in tmux `set -g allow-passthrough all`, so a pane that is not shown reaches the terminal too. The plugin is in [`integrations/claude-code`](integrations/claude-code).
+
 ## Scrolling and selection
 
 The mouse wheel and the trackpad scroll through the history, and Shift-Page Up and Shift-Page Down move it a screen (on the alternate screen, which has no history, they go to the program); a key you type brings the screen back to the bottom. A drag selects text, a double click a word and a triple click a line, and Shift-click extends the selection. **Edit › Copy** (⌘C) copies it as the program wrote it, so Persian copies in logical order, and **Edit › Select All** (⌘A) selects the history too. The selection stays on its text while output arrives. When a program asks for the mouse (vim, htop, tmux with `mouse on`), the clicks and the wheel go to it, and a program that asks for every motion (any-event tracking, mode 1003) also gets the pointer's moves over the window with the keys, once per cell; hold Option to select all the same. On the alternate screen of a program that did not ask for the mouse (`less`, `man`), the wheel sends the arrow keys. A click on Persian text selects the word you see under the pointer, and the highlight covers the text that ⌘C copies. The control socket's `screen` and `wait` always read the bottom of the screen, also while you read the history. On a touch screen, a finger drags the text to scroll, a tap gives the terminal the keys (and clicks when a program asks for the mouse), a double tap selects a word, and a long press then a drag selects.

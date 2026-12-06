@@ -1,0 +1,14 @@
+{
+  "name": "elabrava",
+  "owner": {
+    "name": "Parham Alvani"
+  },
+  "description": "Elabrava's integrations for Claude Code: its state in the terminal's tabs, notices and agents view.",
+  "plugins": [
+    {
+      "name": "elabrava-status",
+      "source": "./integrations/claude-code",
+      "description": "Reports Claude Code's state to Elabrava: the tab's mark, notices, Window › Agents… and the agent's tmux pane."
+    }
+  ]
+}

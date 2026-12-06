@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# Report Claude Code's state to Elabrava with the program status protocol
+# (OSC 7501): a mark on the tab's title, a notification when the tab is
+# behind, the Dock badge, and a line in Window › Agents… (⌥⌘A), where Return
+# goes to the agent's tmux pane. Other terminals ignore it.
+#
+#   SessionStart (not compact)        idle
+#   UserPromptSubmit, PostToolUse     working
+#   PermissionRequest                 blocked, kind=permission
+#   Notification elicitation_dialog   blocked, kind=question
+#   Stop                              done
+#   StopFailure                       error, with the error as the message
+#   SessionEnd                        clear (the subagents' records too)
+#   SubagentStart                     working, id=sub/<type>-<end of agent id>
+#   SubagentStop                      done, same id, with its last message
+#
+# A subagent's done record goes at the next prompt; a running one stays.
+#
+# Where Elabrava runs on this machine, the report goes through its control
+# socket (`ctl status`), which names $TMUX_PANE: the record keeps its pane, so
+# the agents view names the tmux window, goes to the pane, and keeps a
+# finished agent listed. The hook also always writes the sequence to the tty
+# of the claude process, for an Elabrava on another machine whose ssh tab
+# shows this tmux session (hooks have no controlling terminal, and Claude
+# Code's terminalSequence output accepts only OSC 0/1/2/9/99/777). An Elabrava
+# that gets both keeps one record: the same pane and id. In tmux, Elabrava's
+# OSC 7502 names the pane first, and both go in one DCS through tmux's
+# passthrough (`set -g allow-passthrough all` in tmux.conf, so a pane that is
+# not shown reaches the terminal too); Elabrava then
+# lists the pane and selects it on the host over the tab's shared ssh
+# connection.
+#
+# In tmux, the main record (never a subagent's) is also kept on the pane as
+# user options, for the tmux status bar and Elabrava: @agent_state,
+# @agent_kind (only while blocked), @agent_app, @agent_title, @agent_msg (one
+# line, at most 200 characters) and @agent_since (Unix seconds when the state
+# began; a report in the same state keeps it). A clear unsets them all.
+# Best-effort: nothing here fails the hook, and the hook prints nothing
+# (SessionStart's output would go to Claude's context).
+input=$(cat)
+field() { jq -r "${1} // empty" <<<"${input}"; }
+# One line for people: control characters as spaces, at most 200 characters.
+line() { jq -r "(${1} // \"\") | gsub(\"[[:cntrl:]]\"; \" \") | .[0:200]" <<<"${input}"; }
+
+event=$(field .hook_event_name)
+
+# PostToolUse runs after every tool: report working again only after a
+# blocked state, which the session's state file remembers. The session's
+# subagents are files in its .sub folder, named as their record and holding
+# their state.
+session=$(field .session_id)
+state_dir="${TMPDIR:-/tmp}/claude-elabrava"
+state_file="${state_dir}/${session:-none}"
+sub_dir="${state_file}.sub"
+
+# A subagent's record name: its type and the end of its id, in the bytes an
+# id part may hold, at most 32 bytes.
+sub_name() {
+    local type id
+    type=$(field .agent_type)
+    type=$(printf '%s' "${type:-agent}" | LC_ALL=C tr -c 'A-Za-z0-9_.+-' '-' | head -c 23)
+    id=$(field .agent_id)
+    id=$(printf '%s' "${id}" | LC_ALL=C tr -cd 'A-Za-z0-9_.+-' | tail -c 8)
+    printf '%s-%s' "${type}" "${id}"
+}
+
+msg=""
+sub=""
+case ${event} in
+SessionStart)
+    # compaction runs within a turn
+    [[ $(field .source) == compact ]] && exit 0
+    state=(state=idle)
+    ;;
+UserPromptSubmit) state=(state=working) ;;
+PostToolUse)
+    [[ -f ${state_file} ]] || exit 0
+    state=(state=working)
+    ;;
+PermissionRequest)
+    state=(state=blocked kind=permission)
+    msg=$(line '"Allow " + (.tool_name // "a tool") + "?"')
+    ;;
+Notification)
+    case $(field .notification_type) in
+    elicitation_dialog) state=(state=blocked kind=question) ;;
+    *) exit 0 ;;
+    esac
+    msg=$(line .message)
+    ;;
+Stop) state=(state=done) ;;
+StopFailure)
+    state=(state=error)
+    msg=$(line .error)
+    ;;
+SessionEnd) state=(state=clear) ;;
+SubagentStart)
+    sub=$(sub_name)
+    state=(state=working)
+    mkdir -p "${sub_dir}" && echo working >"${sub_dir}/${sub}"
+    ;;
+SubagentStop)
+    # Claude Code's own internal agents stop without a start: no record.
+    sub=$(sub_name)
+    [[ -f ${sub_dir}/${sub} ]] || exit 0
+    state=(state=done)
+    msg=$(line .last_assistant_message)
+    echo "done" >"${sub_dir}/${sub}"
+    ;;
+*) exit 0 ;;
+esac
+
+if [[ -z ${sub} ]]; then
+    if [[ ${state[0]} == state=blocked ]]; then
+        mkdir -p "${state_dir}" && : >"${state_file}"
+    else
+        rm -f "${state_file}"
+    fi
+    # the clear with no id takes the subagents' records too
+    [[ ${state[0]} == state=clear ]] && rm -rf "${sub_dir}"
+fi
+
+# The tty of the first ancestor that has one (the claude process).
+tty=""
+pid=${PPID}
+while [[ ${pid} -gt 1 ]]; do
+    read -r t parent < <(ps -o tty=,ppid= -p "${pid}")
+    # no terminal: "??" on macOS, "?" on Linux
+    if [[ -n ${t} && ${t} != "?" && ${t} != "??" ]]; then
+        tty="/dev/${t}"
+        break
+    fi
+    pid=${parent:-1}
+done
+[[ -w ${tty} ]] || tty=""
+
+ctl=${ELABRAVA_CTL:-/Applications/Elabrava.app/Contents/MacOS/Elabrava}
+
+# Send one report, given as key=value words, through the control socket and
+# as the sequence (title and msg in base64) on the tty.
+report() {
+    [[ -x ${ctl} ]] && "${ctl}" ctl status "$@" >/dev/null 2>&1
+    [[ -n ${tty} ]] || return 0
+    local body="" f
+    for f in "$@"; do
+        case ${f} in
+        title=* | msg=*) f="${f%%=*}=$(printf '%s' "${f#*=}" | base64 | tr -d '\n')" ;;
+        esac
+        body+="${body:+:}${f}"
+    done
+    if [[ -n ${TMUX_PANE:-} ]]; then
+        # OSC 7502 names the pane of the report after it; the DCS ends with ST (ESC \)
+        printf '\ePtmux;\e\e]7502;pane=%s\a\e\e]7501;%s\a%s' "${TMUX_PANE}" "${body}" $'\e\\' >"${tty}" 2>/dev/null
+    else
+        printf '\e]7501;%s\a' "${body}" >"${tty}" 2>/dev/null
+    fi
+    return 0
+}
+
+# A new prompt takes away the records of the subagents that finished.
+if [[ ${event} == UserPromptSubmit && -d ${sub_dir} ]]; then
+    for f in "${sub_dir}"/*; do
+        [[ -f ${f} && $(<"${f}") == "done" ]] || continue
+        report state=clear "id=sub/${f##*/}"
+        rm -f "${f}"
+    done
+fi
+
+# The report's fields: the state, then a subagent's id, the app, the
+# project's folder (or the subagent's type) as the title and the message
+# (none for a clear).
+if [[ -n ${sub} ]]; then
+    title=$(line .agent_type)
+else
+    title=$(line '.cwd | split("/") | last')
+fi
+fields=("${state[@]}")
+[[ -n ${sub} ]] && fields+=("id=sub/${sub}")
+if [[ ${state[0]} != state=clear ]]; then
+    fields+=(app=claude-code)
+    [[ -n ${title} ]] && fields+=("title=${title}")
+    [[ -n ${msg} ]] && fields+=("msg=${msg}")
+fi
+report "${fields[@]}"
+
+# The main record on the pane's options, in one tmux command.
+[[ -n ${TMUX_PANE:-} && -z ${sub} ]] || exit 0
+command -v tmux >/dev/null 2>&1 || exit 0
+args=()
+# Set an option, or unset it with no value.
+opt() {
+    local value=${2-}
+    # tmux takes an argument's last ";" as the end of the command; "\;" is a ";"
+    [[ ${value} == *";" ]] && value="${value%;}\\;"
+    if [[ -n ${value} ]]; then
+        args+=(set-option -p -t "${TMUX_PANE}" "${1}" "${value}" \;)
+    else
+        args+=(set-option -p -u -t "${TMUX_PANE}" "${1}" \;)
+    fi
+}
+if [[ ${state[0]} == state=clear ]]; then
+    for name in state kind app title msg since; do opt "@agent_${name}"; done
+else
+    new=${state[0]#state=}
+    old=$(tmux show-options -p -t "${TMUX_PANE}" -qv @agent_state 2>/dev/null)
+    kind=""
+    [[ ${state[1]:-} == kind=* ]] && kind=${state[1]#kind=}
+    opt @agent_state "${new}"
+    opt @agent_kind "${kind}"
+    opt @agent_app claude-code
+    opt @agent_title "${title}"
+    opt @agent_msg "${msg}"
+    [[ ${old} == "${new}" ]] || opt @agent_since "$(date +%s)"
+fi
+tmux "${args[@]}" >/dev/null 2>&1
+exit 0
