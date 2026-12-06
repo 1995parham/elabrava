@@ -157,6 +157,81 @@ import Testing
         #expect(arguments.last?.contains("=Main:2") == true)
     }
 
+    /// The captures the preview asked for, with an answer for each pane;
+    /// with `holdsFirst`, the first capture runs until `hold` is signalled.
+    final class Captures {
+        var targets: [AgentPreview.Target] = []
+        let hold = DispatchSemaphore(value: 0)
+        var holdsFirst = false
+
+        func work(_ target: AgentPreview.Target) -> (@Sendable () -> [String]?)? {
+            targets.append(target)
+            let held = holdsFirst && targets.count == 1 ? hold : nil
+            return {
+                held?.wait()
+                return AgentPreview.lines(["$ make \(target.pane)", "", "ok"])
+            }
+        }
+    }
+
+    /// A tab with a record for each pane, in the order of the reports.
+    private func paneTab(_ reports: [(pane: String, body: String)]) -> (id: Int, window: NSWindow, view: TerminalView) {
+        let main = tab("Main")
+        for report in reports { main.view.terminal.write("\u{1b}]7502;pane=\(report.pane)\u{07}" + osc(report.body)) }
+        return main
+    }
+
+    private func waitForPreview(_ palette: CommandPalette, _ text: String) async throws {
+        for _ in 0..<300 where palette.preview.stringValue != text { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func theSelectedPanesLastLinesShowBelowTheList() async throws {
+        let captures = Captures()
+        agents.capture = captures.work
+        let main = paneTab([("%3", "state=blocked:kind=permission:app=claude-code")])
+        main.view.terminal.write(osc("state=working:app=cargo"))
+        agents.show(over: main.view)
+        let palette = try #require(main.view.commandPalette)
+        #expect(palette.rows.map(\.item.title) == ["✋ Main %3", "● Main"])
+        let listOnly = CommandPalette.header + 2 * CommandPalette.rowHeight + CommandPalette.inset
+        try await waitForPreview(palette, "$ make %3\nok")
+        #expect(palette.preview.stringValue == "$ make %3\nok")
+        #expect(!palette.preview.isHidden)
+        #expect(palette.preferredHeight == listOnly + 2 * CommandPalette.previewLine + 2 * CommandPalette.inset)
+        #expect(captures.targets == [AgentPreview.Target(pane: "%3")])
+        // A long line stays on one line: two lines are two lines tall.
+        palette.showPreview([String(repeating: "x", count: 400), "ok"])
+        let size = try #require(palette.preview.cell).cellSize(forBounds: NSRect(x: 0, y: 0, width: 300, height: 1000))
+        #expect(size.height == 2 * CommandPalette.previewLine)
+        // The tab's own record has no pane: no preview and no capture.
+        #expect(palette.perform(#selector(NSResponder.moveDown(_:))))
+        #expect(palette.preview.isHidden)
+        #expect(palette.preferredHeight == listOnly)
+        #expect(captures.targets.count == 1)
+    }
+
+    @Test func movingFastCapturesTheRunningLineAndTheLastOneOnly() async throws {
+        let captures = Captures()
+        captures.holdsFirst = true
+        agents.capture = captures.work
+        let main = paneTab([
+            ("%1", "state=blocked:app=claude-code"), ("%2", "state=error:app=claude-code"),
+            ("%3", "state=working:app=claude-code"),
+        ])
+        agents.show(over: main.view)
+        let palette = try #require(main.view.commandPalette)
+        // %1's capture runs; the keys still move through the list.
+        #expect(palette.perform(#selector(NSResponder.moveDown(_:))))
+        #expect(palette.perform(#selector(NSResponder.moveDown(_:))))
+        #expect(palette.selected == 2)
+        #expect(captures.targets.map(\.pane) == ["%1"])
+        #expect(palette.preview.isHidden)
+        captures.hold.signal()
+        try await waitForPreview(palette, "$ make %3\nok")
+        #expect(palette.preview.stringValue == "$ make %3\nok")
+        #expect(captures.targets.map(\.pane) == ["%1", "%3"])
+    }
+
     @Test func theMenuBarCountsTheAgentsAndGoesWithThem() {
         agents.apply(AgentStatusOptions(enabled: true, notify: true, menuBar: true))
         #expect(agents.menuBar == nil)

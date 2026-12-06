@@ -13,6 +13,9 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
     let field = NSTextField()
     let table = PaletteTable()
     let empty = NSTextField(labelWithString: "No matches")
+    /// The lines below the list that show what the selected line is about
+    /// (the agents view's pane); hidden while it has none.
+    let preview = NSTextField(labelWithString: "")
     private let scroll = NSScrollView()
     private(set) var items: [PaletteItem]
     private let recent: [String]
@@ -28,6 +31,9 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
     private let colors: Colors
     /// A line was picked: the palette closes first, then it runs.
     var onPick: ((PaletteItem) -> Void)?
+    /// The selected line changed (the keys, a click, a new query): its
+    /// item, nil for none.
+    var onSelect: ((PaletteItem?) -> Void)?
     /// Escape, or the window lost the keys.
     var onClose: (() -> Void)?
     private var resignObserver: NSObjectProtocol?
@@ -39,6 +45,8 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
     static let header: CGFloat = 44
     static let inset: CGFloat = 6
     static let radius: CGFloat = 9
+    /// The height of a line of the preview.
+    static let previewLine: CGFloat = 15
 
     struct Colors {
         let text: NSColor
@@ -87,7 +95,9 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         scroll.autohidesScrollers = true
         empty.textColor = colors.dim
         empty.isHidden = true
-        for item in [field, scroll, empty] { content.addSubview(item) }
+        preview.maximumNumberOfLines = 0
+        preview.isHidden = true
+        for item in [field, scroll, empty, preview] { content.addSubview(item) }
         filter("")
     }
 
@@ -115,7 +125,34 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
     /// The height for the lines it shows now.
     var preferredHeight: CGFloat {
         let lines = rows.isEmpty ? 1 : min(rows.count, Self.visibleRows)
-        return Self.header + CGFloat(lines) * Self.rowHeight + Self.inset
+        return Self.header + CGFloat(lines) * Self.rowHeight + previewHeight + Self.inset
+    }
+
+    /// The room the preview takes below the list: its lines and a margin
+    /// above and below them; none while it is hidden.
+    private var previewHeight: CGFloat {
+        preview.isHidden ? 0 : CGFloat(previewLines) * Self.previewLine + 2 * Self.inset
+    }
+
+    private var previewLines = 0
+
+    /// Shows `lines` below the list, each on one line cut with "…" at its
+    /// end, in the dimmed text colour; no lines hide the preview.
+    func showPreview(_ lines: [String]) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        paragraph.minimumLineHeight = Self.previewLine
+        paragraph.maximumLineHeight = Self.previewLine
+        preview.attributedStringValue = NSAttributedString(
+            string: lines.joined(separator: "\n"),
+            attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: colors.dim,
+                .paragraphStyle: paragraph,
+            ])
+        previewLines = lines.count
+        preview.isHidden = lines.isEmpty
+        needsLayout = true
+        onResize?()
     }
 
     override func layout() {
@@ -123,9 +160,12 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         field.frame = NSRect(x: 10, y: 9, width: bounds.width - 20, height: 26)
         scroll.frame = NSRect(
             x: Self.inset, y: Self.header, width: bounds.width - 2 * Self.inset,
-            height: max(bounds.height - Self.header - Self.inset, 0))
+            height: max(bounds.height - Self.header - previewHeight - Self.inset, 0))
         table.tableColumns.first?.width = scroll.contentSize.width
         empty.frame = NSRect(x: 18, y: Self.header + 5, width: bounds.width - 36, height: 18)
+        preview.frame = NSRect(
+            x: 16, y: scroll.frame.maxY + Self.inset, width: max(bounds.width - 32, 0),
+            height: CGFloat(previewLines) * Self.previewLine)
     }
 
     // MARK: The list
@@ -194,6 +234,10 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
 
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         PaletteRowView(selection: colors.selection)
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        onSelect?(rows.indices.contains(selected) ? rows[selected].item : nil)
     }
 
     // MARK: The field
