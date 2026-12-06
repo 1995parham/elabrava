@@ -13,13 +13,18 @@ public struct PaletteItem: Sendable, Equatable, Identifiable {
     public var shortcut: String
     /// Other words it is found by ("zoom in" for Bigger); never highlighted.
     public var keywords: [String]
+    /// The title in grey too: a line that asks for nothing (an idle agent).
+    public var dimmed: Bool
 
-    public init(id: String, title: String, detail: String = "", shortcut: String = "", keywords: [String] = []) {
+    public init(
+        id: String, title: String, detail: String = "", shortcut: String = "", keywords: [String] = [], dimmed: Bool = false
+    ) {
         self.id = id
         self.title = title
         self.detail = detail
         self.shortcut = shortcut
         self.keywords = keywords
+        self.dimmed = dimmed
     }
 }
 

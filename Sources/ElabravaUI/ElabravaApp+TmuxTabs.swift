@@ -55,6 +55,7 @@ extension ElabravaApp {
             if tab.title == context.options.session { shown = shown ?? window }
         }
         shown = shown ?? opened.first
+        agents.wantPaneOptions()
         if let problem { (shown as? TerminalWindow)?.showBanner(problem) }
         return shown
     }
@@ -216,6 +217,7 @@ extension ElabravaApp {
             keepImages(of: view, session: session)
             view.showsSession(session)
         }
+        agents.wantPaneOptions()
         if case .host(let host) = target {
             tmuxHostTabs[id] = host
             view.tabColor.host = host
@@ -322,6 +324,7 @@ extension ElabravaApp {
             MainActor.assumeIsolated {
                 self?.lookAtTmux()
                 self?.lookAtTabSessions()
+                self?.agents.lookAtPaneOptions()
             }
         }
     }
@@ -379,6 +382,7 @@ extension ElabravaApp {
                 keepImages(of: view, session: session)
                 view.showsSession(session)
                 view.give(title: session)
+                agents.wantPaneOptions()
             }
         }
         guard options.notify, !changes.alerts.isEmpty else { return }

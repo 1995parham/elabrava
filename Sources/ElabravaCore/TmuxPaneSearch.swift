@@ -17,44 +17,61 @@ public enum TmuxPaneSearch {
         }
     }
 
+    /// A pane of the server: its id (`%3`), its window, and the record its
+    /// agent keeps in its options (`TmuxAgentOptions`), nil with none.
+    public struct Pane: Sendable, Equatable {
+        public var pane: String
+        public var window: TmuxWindows.Window
+        public var agent: TmuxAgentOptions.Record?
+
+        public init(pane: String, window: TmuxWindows.Window, agent: TmuxAgentOptions.Record? = nil) {
+            self.pane = pane
+            self.window = window
+            self.agent = agent
+        }
+    }
+
     /// The lines of history each pane gives, above its screen.
     public static let history = 2000
     /// The most rows a query shows.
     public static let shown = 500
 
-    static let paneFormat = ["#{pane_id}", "#{session_name}", "#{window_index}", "#{window_name}"]
-        .joined(separator: TmuxBindings.separator)
+    static let paneFormat =
+        (["#{pane_id}", "#{session_name}", "#{window_index}", "#{window_name}"]
+        + TmuxAgentOptions.names.map { "#{\($0)}" }).joined(separator: TmuxBindings.separator)
 
     /// Every pane's lines, the latest first, with no blank line and each
     /// text once a pane. Runs tmux once for the panes and once a pane.
     public static func read(tmux: String, environment: [String: String], server: String? = nil) -> [Line] {
-        (panes(tmux: tmux, environment: environment, server: server) ?? []).flatMap { pane, window -> [Line] in
+        (panes(tmux: tmux, environment: environment, server: server) ?? []).flatMap { pane -> [Line] in
             // -J joins a line that wraps on the screen into one.
             let text =
                 TmuxTabs.lines(
-                    tmux: tmux, ["capture-pane", "-p", "-J", "-S", "-\(history)", "-t", pane], environment: environment,
+                    tmux: tmux, ["capture-pane", "-p", "-J", "-S", "-\(history)", "-t", pane.pane], environment: environment,
                     server: server, timeout: 2) ?? []
-            return lines(text, pane: pane, window: window)
+            return lines(text, pane: pane.pane, window: pane.window)
         }
     }
 
-    /// Every pane of the server (`%3`) with its window, in tmux's order;
-    /// empty when no server runs, nil when tmux fails or does not answer.
-    public static func panes(
-        tmux: String, environment: [String: String], server: String? = nil
-    ) -> [(pane: String, window: TmuxWindows.Window)]? {
+    /// Every pane of the server (`%3`) with its window and its agent's
+    /// options, in tmux's order; empty when no server runs, nil when tmux
+    /// fails or does not answer.
+    public static func panes(tmux: String, environment: [String: String], server: String? = nil) -> [Pane]? {
         TmuxTabs.lines(
             tmux: tmux, ["list-panes", "-a", "-F", paneFormat], environment: environment, server: server, timeout: 2
         ).map(panes)
     }
 
     /// The lines of `list-panes -a -F` with the pane, the session, the
-    /// window's index and its name.
-    static func panes(_ lines: [String]) -> [(pane: String, window: TmuxWindows.Window)] {
+    /// window's index and its name, then the agent's options.
+    static func panes(_ lines: [String]) -> [Pane] {
         lines.compactMap { line in
             let parts = line.components(separatedBy: TmuxBindings.separator)
-            guard parts.count == 4, parts[0].hasPrefix("%"), let index = Int(parts[2]) else { return nil }
-            return (parts[0], TmuxWindows.Window(session: parts[1], index: index, name: parts[3], folder: ""))
+            guard parts.count == 4 + TmuxAgentOptions.names.count, parts[0].hasPrefix("%"), let index = Int(parts[2])
+            else { return nil }
+            return Pane(
+                pane: parts[0], window: TmuxWindows.Window(session: parts[1], index: index, name: parts[3], folder: ""),
+                agent: TmuxAgentOptions.record(Array(parts[4...])))
         }
     }
 

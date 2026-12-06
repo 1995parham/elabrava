@@ -51,12 +51,12 @@ public enum RemoteTmux {
         ]
     }
 
-    /// Every pane of the host's default server with its window, as
-    /// `TmuxPaneSearch.panes` gives them here; nil when ssh or tmux fails
-    /// or does not answer.
+    /// Every pane of the host's default server with its window and its
+    /// agent's options, as `TmuxPaneSearch.panes` gives them here; nil when
+    /// ssh or tmux fails or does not answer.
     public static func panes(
         host: String, controlPath: String, ssh: String = "/usr/bin/ssh", environment: [String: String]
-    ) -> [(pane: String, window: TmuxWindows.Window)]? {
+    ) -> [TmuxPaneSearch.Pane]? {
         TmuxTabs.lines(
             running: ssh,
             arguments(host: host, controlPath: controlPath, tmux: ["list-panes", "-a", "-F", TmuxPaneSearch.paneFormat]),

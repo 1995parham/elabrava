@@ -156,6 +156,12 @@ extension TerminalView {
         if status.agent.keepPanes(panes) { agentStatusChanged() }
     }
 
+    /// tmux's agent options of the panes of the sessions this tab shows
+    /// (`AgentStatusWatch.adopt`); nothing while `[agent_status]` is off.
+    func adoptAgentPanes(_ options: [String: (record: TmuxAgentOptions.Record, since: TimeInterval)]) {
+        if settings.agentStatus.enabled, status.agent.adopt(options) { agentStatusChanged() }
+    }
+
     /// `[agent_status]` changed: off drops the records and the reports.
     func applyAgentStatus(_ options: AgentStatusOptions) {
         terminal.apply(options)
