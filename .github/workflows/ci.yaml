@@ -29,6 +29,12 @@ jobs:
         with:
           path: build/vt
           key: vt-${{ hashFiles('Support/ghostty.commit', 'scripts/vt.sh') }}
+      # tmux for the tests that run a private tmux server (the agents' pane
+      # options, the Claude Code plugin's hook); without it they are skipped.
+      - name: tmux
+        run: |
+          command -v tmux >/dev/null || brew install --quiet tmux
+          tmux -V
       - run: just lint
       - run: just test
       # The real release artifact on every push, not only the debug build.
