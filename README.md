@@ -74,6 +74,8 @@ With `[tmux] tabs = true`, each tab is a tmux client of one session, and tmux is
 - **An ssh host** gets `ssh -t`, and on the host its login shell runs `tmux new-session -A -s` with `[tmux] session`; a host without tmux gives its login shell. The server gets `TERM=xterm-256color`. Your prefix key then goes to the tmux on the host.
 - **Shell Tab** opens a plain shell.
 
+Below the list, a preview shows what the selected line opens: the last lines of a session's current pane, a layout's windows and their commands, or a host's lines in `~/.ssh/config` (`HostName`, `User`, `ProxyJump`…); Elabrava never connects to the host for it.
+
 A session or a host that has a tab already is shown in that tab; no second tab opens for it. `Elabrava ctl session name=Main` (or `layout=avee`, `host=death-star`) does the same from a script, such as a key binding of tmux.
 
 `[tmux] layout` names a tmuxp layout (its file's name without `.yaml`) that makes the session at launch when no session runs, so `layout = "main"` gives the windows of `main.yaml` after a reboot, not an empty session.
