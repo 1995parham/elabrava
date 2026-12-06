@@ -130,7 +130,11 @@ import Testing
         agents.send = sends.work
         terminals.onReply = { [agents] in agents.reply(pane: $0, host: $1, text: $2, then: $3) }
         let main = paneTab([("%3", "state=blocked:kind=permission:app=claude-code")])
+        let free: (String, String) -> Bool = { _, _ in false }
+        #expect(main.view.status.agent.nextReminder(after: 60, at: 0, held: free) != nil)
         let answer = try #require(await handle(#"{"id":1,"method":"reply","params":{"pane":"%3","text":"yes"}}"#))
+        // Answered: its record gets no reminder.
+        #expect(main.view.status.agent.nextReminder(after: 60, at: 0, held: free) == nil)
         #expect(answer["result"]?["agent"]?["pane"] == .string("%3"))
         #expect(answer["result"]?["agent"]?["place"] == .string("Main %3"))
         #expect(sends.sent.map(\.text) == ["yes"])
