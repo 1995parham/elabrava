@@ -24,6 +24,7 @@ extension ElabravaApp: NSMenuItemValidation {
         switch item.action {
         case #selector(reopenClosedTab(_:)): session?.closed.isEmpty == false
         case #selector(toggleSecureKeyboardEntry(_:)): validateSecureKeyboardEntry(item)
+        case #selector(installClaudeCodePlugin(_:)): claudePlugin.validate(item)
         default: true
         }
     }

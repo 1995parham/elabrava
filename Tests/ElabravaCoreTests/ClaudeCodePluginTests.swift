@@ -1,6 +1,8 @@
 import Foundation
 import Testing
 
+@testable import ElabravaCore
+
 /// The Claude Code plugin in `integrations/claude-code` (`elabrava-status`):
 /// its manifests, its hooks, and its script run with Claude Code's events
 /// against a fake `ctl` and, where tmux is installed, a private tmux server.
@@ -191,5 +193,66 @@ import Testing
         #expect(Int(now["@agent_since"] ?? "") ?? 0 >= Int(since) ?? .max)
         try hook.event(["hook_event_name": "SessionEnd"])
         #expect(try options().keys.filter { $0.hasPrefix("@agent_") }.isEmpty)
+    }
+}
+
+/// Elabrava › Install Claude Code Plugin…'s commands and answers (`ClaudeCodePlugin`).
+@Suite struct ClaudeCodePluginInstallTests {
+    @Test func theListSaysWhetherThePluginIsThere() {
+        let ours = #"{"id":"elabrava-status@elabrava","scope":"user","enabled":true}"#
+        let off = #"{"id":"elabrava-status@elabrava","scope":"user","enabled":false}"#
+        let other = #"{"id":"swift-lsp@claude-plugins-official","enabled":true}"#
+        #expect(ClaudeCodePlugin.state(fromList: "[\(other),\(ours)]") == .installed(enabled: true))
+        #expect(ClaudeCodePlugin.state(fromList: "[\(off)]") == .installed(enabled: false))
+        // Another scope's enabled copy counts.
+        #expect(ClaudeCodePlugin.state(fromList: "[\(off),\(ours)]") == .installed(enabled: true))
+        #expect(ClaudeCodePlugin.state(fromList: "[\(other)]") == .missing)
+        #expect(ClaudeCodePlugin.state(fromList: "[]") == .missing)
+        #expect(ClaudeCodePlugin.state(fromList: "") == .unknown)
+        #expect(ClaudeCodePlugin.state(fromList: "Installed plugins:") == .unknown)
+    }
+
+    @Test func theInstallSaysHowItWent() {
+        let done =
+            #"{"command":"install","outcome":"ok","plugin":"elabrava-status@elabrava","message":"Installed elabrava-status@elabrava"}"#
+        #expect(
+            ClaudeCodePlugin.outcome(status: 0, output: "Installing…\n\(done)\n", error: "")
+                == .init(ok: true, message: "Installed elabrava-status@elabrava"))
+        let refused = #"{"command":"install","outcome":"error","message":"Marketplace not found"}"#
+        #expect(
+            ClaudeCodePlugin.outcome(status: 1, output: refused, error: "")
+                == .init(ok: false, message: "Marketplace not found"))
+        #expect(
+            ClaudeCodePlugin.outcome(status: 127, output: "", error: "zsh:1: command not found: claude\n")
+                == .init(ok: false, message: "Claude Code's `claude` is not on the login shell's PATH."))
+        #expect(
+            ClaudeCodePlugin.outcome(status: 1, output: "", error: "error: unknown option '--marketplace'\n")
+                == .init(ok: false, message: "error: unknown option '--marketplace'"))
+        #expect(
+            ClaudeCodePlugin.outcome(status: 3, output: "", error: "") == .init(ok: false, message: "claude ended with status 3.")
+        )
+    }
+
+    @Test func claudeRunsInTheLoginShell() throws {
+        let bin = FileManager.default.temporaryDirectory.appending(path: "elabrava-claude-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: bin) }
+        // A login shell that puts the fake claude on PATH, as a profile would.
+        let shell = bin.appending(path: "shell")
+        try "#!/bin/sh\n[ \"$1\" = -lc ] || exit 9\nPATH='\(bin.path)':$PATH exec /bin/sh -c \"$2\"\n"
+            .write(to: shell, atomically: true, encoding: .utf8)
+        let claude = bin.appending(path: "claude")
+        try "#!/bin/sh\necho \"$*\"\necho oops >&2\nexit 4\n".write(to: claude, atomically: true, encoding: .utf8)
+        for file in [shell, claude] {
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        let answer = try #require(
+            ClaudeCodePlugin.run(
+                ClaudeCodePlugin.installCommand, environment: ["SHELL": shell.path, "PATH": "/usr/bin:/bin"], timeout: 5))
+        #expect(answer.status == 4)
+        #expect(answer.output == "plugin install elabrava-status --marketplace 1995parham/elabrava --scope user --json\n")
+        #expect(answer.error == "oops\n")
+        #expect(ClaudeCodePlugin.shell(environment: [:]) == "/bin/zsh")
+        #expect(ClaudeCodePlugin.shell(environment: ["SHELL": "zsh"]) == "/bin/zsh")
     }
 }

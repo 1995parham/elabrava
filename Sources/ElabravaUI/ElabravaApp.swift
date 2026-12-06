@@ -25,6 +25,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// Every program status record in one place (Window › Agents…, the
     /// menu bar, `ctl agents`).
     lazy var agents = AgentsController(terminals: terminals)
+    /// Elabrava › Install Claude Code Plugin….
+    lazy var claudePlugin = ClaudePluginInstaller(environment: ProcessInfo.processInfo.environment)
     /// The session across launches and the closed tabs (`ElabravaApp+Session.swift`).
     var session: SessionKeeper?
     /// Secure keyboard entry (`ElabravaApp+SecureInput.swift`).
@@ -253,6 +255,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// The menu's: installs the Claude Code plugin `elabrava-status`.
+    @objc func installClaudeCodePlugin(_ sender: Any?) {
+        claudePlugin.install()
+    }
+
     /// The menu's: asks macOS again for every folder it says no to.
     @objc func askForFolders(_ sender: Any?) {
         folderGuard.check(from: NSApp.keyWindow, again: true)
@@ -299,6 +306,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         app.addItem(.separator())
         app.addItem(
             withTitle: "Secure Keyboard Entry", action: #selector(toggleSecureKeyboardEntry(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(
+            withTitle: "Install Claude Code Plugin…", action: #selector(installClaudeCodePlugin(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Elabrava", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit Elabrava", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

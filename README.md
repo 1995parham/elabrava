@@ -206,7 +206,7 @@ An agent in a tmux pane on an ssh host has no socket to reach, so it names its p
 
 ### Claude Code
 
-Claude Code does not send OSC 7501 itself. The plugin `elabrava-status` in this repository reports its state with hooks: idle when a session starts, working on a prompt, blocked on a permission or a question, done at the end of a turn, error when a turn fails, and clear when the session ends, with each subagent as a record of its own (`id=sub/<type>-<id>`). It reports through the control socket and on the terminal (OSC 7502 and 7501, through tmux's passthrough), so it works on this Mac, in tmux, and on an ssh host whose tmux an Elabrava tab shows; in tmux it also keeps the state in the pane's options, for Elabrava and the tmux status bar. Install it in Claude Code:
+Claude Code does not send OSC 7501 itself. The plugin `elabrava-status` in this repository reports its state with hooks: idle when a session starts, working on a prompt, blocked on a permission or a question, done at the end of a turn, error when a turn fails, and clear when the session ends, with each subagent as a record of its own (`id=sub/<type>-<id>`). It reports through the control socket and on the terminal (OSC 7502 and 7501, through tmux's passthrough), so it works on this Mac, in tmux, and on an ssh host whose tmux an Elabrava tab shows; in tmux it also keeps the state in the pane's options, for Elabrava and the tmux status bar. Install it from the menu, **Elabrava › Install Claude Code Plugin…** (also in the command palette): it runs your own `claude` through your login shell and says how it went, and the item has a check mark once Claude Code has the plugin. Or in Claude Code:
 
 ```
 /plugin install elabrava-status --marketplace 1995parham/elabrava
