@@ -17,6 +17,8 @@ struct TerminalFactory {
     /// The password prompt of a tmux pane, for a tab whose program in front
     /// is a tmux client.
     let paneModes: TmuxPaneModes
+    /// Which tmux panes the clients show, for a pane's status notice.
+    let paneSights: TmuxPaneSights
 
     /// The terminal of tab `tab`: `command` (nil: the shell) in `directory`,
     /// with `extra` added to its environment.
@@ -54,6 +56,7 @@ struct TerminalFactory {
         view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }
         view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
         view.tmuxPaneModes = { [paneModes] in paneModes.localModes(ofClient: $0) }
+        view.paneSights = paneSights
         view.blocks.openAgent = { [weak app, weak view] launch in app?.openAgentTab(launch, beside: view?.window) }
         return view
     }

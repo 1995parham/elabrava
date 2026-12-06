@@ -91,7 +91,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let paneModes = TmuxPaneModes(environment: environment)
         let factory = TerminalFactory(
             app: self, live: live, environment: environment, notifier: notifier, folderGuard: folderGuard,
-            secure: secure, paneModes: paneModes)
+            secure: secure, paneModes: paneModes, paneSights: TmuxPaneSights(environment: environment))
         self.factory = factory
         terminals.makeWindow = { factory.window(tab: $0, command: $1, directory: $2) }
         dock.source = { [terminals] in Self.progress(of: terminals) }
