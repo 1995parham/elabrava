@@ -5,7 +5,8 @@ import os
 /// A program's status (OSC 7501), such as a coding agent that works, waits
 /// for permission or is done: a mark in the tab's title, `ctl list`, and a
 /// notification when it becomes blocked or done in a tab that is not in
-/// front (`[agent_status]`). `AgentStatusWatch` keeps the records.
+/// front, or in a tmux pane the tab's client does not show
+/// (`[agent_status]`). `AgentStatusWatch` keeps the records.
 extension TerminalView {
     private static let agentLog = Logger(subsystem: "me.parham1995.elabrava", category: "agent_status")
 
@@ -36,11 +37,38 @@ extension TerminalView {
             status.foreground = watch
         }
         let change = status.agent.receive(
-            report, pane: pane, at: now, inFront: agentInFront,
+            report, pane: pane, at: now, inFront: sees(pane, tab: agentInFront),
             notify: settings.agentStatus.notify)
         if let notice = change.notice { show(notice) }
         if change.changed { agentStatusChanged() }
+        if let pane, status.agent.awaitedPanes.contains(pane) { lookAtPane(pane) }
         scheduleHeldNotice()
+    }
+
+    /// Whether the person sees the place of a record of `pane` (nil: the
+    /// tab's own): the tab's rule, and for a pane the last fresh answer of
+    /// the tab's tmux (`TmuxPaneSight.sees`); nil when the tab is in front
+    /// and tmux must be asked first.
+    private func sees(_ pane: String?, tab inFront: Bool) -> Bool? {
+        guard inFront, pane != nil, let paneSights else { return inFront }
+        guard let sight = paneSights.sight(server: tabColor.host) else { return nil }
+        return TmuxPaneSight.sees(tab: true, pane: pane, sight: sight, session: tabColor.session)
+    }
+
+    /// Asks the tab's tmux whether its client shows `pane`, off the main
+    /// thread; the notice the pane's report waits for comes with the
+    /// answer, or with the tab's rule when tmux does not answer in time.
+    private func lookAtPane(_ pane: String) {
+        paneSights?.look(server: tabColor.host) { [weak self] sight in
+            guard let self else { return }
+            let seen = TmuxPaneSight.sees(tab: agentInFront, pane: pane, sight: sight, session: tabColor.session)
+            if let notice = status.agent.sighted(
+                pane: pane, seen: seen, at: ProcessInfo.processInfo.systemUptime, notify: settings.agentStatus.notify)
+            {
+                show(notice)
+            }
+            scheduleHeldNotice()
+        }
     }
 
     /// Whether the person sees this tab now, as the bell decides.
@@ -81,10 +109,21 @@ extension TerminalView {
     }
 
     /// The timer: the held notice, for the tab's status now; a later notice
-    /// may have moved the end, so it waits again then.
+    /// may have moved the end, so it waits again then. When the tab is in
+    /// front and the status is a pane's, tmux says first whether its client
+    /// shows the pane.
     func releaseHeldNotice(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         status.heldNotice = nil
-        if let notice = status.agent.releaseHeld(at: now, inFront: agentInFront, notify: settings.agentStatus.notify) {
+        guard agentInFront, status.agent.currentPane != nil, let paneSights else {
+            return releaseHeldNotice(at: now, sight: nil)
+        }
+        paneSights.look(server: tabColor.host) { [weak self] sight in self?.releaseHeldNotice(at: now, sight: sight) }
+    }
+
+    private func releaseHeldNotice(at now: TimeInterval, sight: TmuxPaneSight?) {
+        let inFront = TmuxPaneSight.sees(
+            tab: agentInFront, pane: status.agent.currentPane, sight: sight, session: tabColor.session)
+        if let notice = status.agent.releaseHeld(at: now, inFront: inFront, notify: settings.agentStatus.notify) {
             show(notice)
         }
         scheduleHeldNotice()

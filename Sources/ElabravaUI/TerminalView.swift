@@ -85,6 +85,9 @@ public final class TerminalView: NSView {
     /// (`TmuxPaneModes`): in a tab whose program in front is tmux, a
     /// password prompt is on the pane's tty, not on this pty.
     var tmuxPaneModes: ((pid_t) -> tcflag_t?)?
+    /// Which tmux panes the tab's client shows, for a pane's status notice
+    /// (`TerminalView+AgentStatus`); nil: the tab's rule decides.
+    var paneSights: TmuxPaneSights?
     /// Sees the program's output before the screen takes it: the images
     /// of a tmux tab are kept (`TmuxImageStore`).
     var onOutputData: ((Data) -> Void)?

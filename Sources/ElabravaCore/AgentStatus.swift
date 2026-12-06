@@ -239,6 +239,9 @@ public struct AgentStatusWatch: Sendable, Equatable {
     private var lastNotice: Sent?
     /// A notice waits for the end of the interval (`releaseHeld`).
     private var held = false
+    /// The reports of panes whose notice waits for tmux to say whether the
+    /// person sees the pane (`sighted`).
+    private var awaiting: [Key: AgentReport] = [:]
 
     public init() {}
 
@@ -268,14 +271,18 @@ public struct AgentStatusWatch: Sendable, Equatable {
     }
 
     /// A report from the program, or for the tmux `pane` that `status`
-    /// names. `inFront` when the tab is the one the person sees; `notify`
-    /// from `[agent_status] notify`. A record that becomes blocked or done
-    /// (or says a new kind or message while it is) notifies once, at most
-    /// once in `notifyInterval` (a blocked record only after an earlier
-    /// blocked one), and only behind. A `clear` reaches only the records of
-    /// its own pane, or the tab's own.
+    /// names. `inFront` when the person sees the record's place: the tab,
+    /// and for a pane's record the pane in the tab's tmux client
+    /// (`TmuxPaneSight.sees`); nil when the tab is in front but tmux has not
+    /// said yet whether its client shows the pane: the record changes now
+    /// and its notice waits for `sighted`. `notify` from `[agent_status]
+    /// notify`. A record that becomes blocked or done (or says a new kind
+    /// or message while it is) notifies once, at most once in
+    /// `notifyInterval` (a blocked record only after an earlier blocked
+    /// one), and only where the person does not look. A `clear` reaches
+    /// only the records of its own pane, or the tab's own.
     public mutating func receive(
-        _ report: AgentReport, pane: String? = nil, at now: TimeInterval, inFront: Bool, notify: Bool
+        _ report: AgentReport, pane: String? = nil, at now: TimeInterval, inFront: Bool?, notify: Bool
     ) -> Change {
         let before = (entries, current)
         let pane = pane ?? ""
@@ -295,18 +302,51 @@ public struct AgentStatusWatch: Sendable, Equatable {
             records[oldest.key] = nil
         }
         let changed = (entries, current) != before
-        guard notify, !inFront, report.state == .blocked || report.state == .done,
+        guard notify, inFront != true, report.state == .blocked || report.state == .done,
             old?.state != report.state || old?.kind != report.kind || old?.message != report.message
         else { return Change(changed: changed, notice: nil) }
+        guard inFront == false else {
+            // Not known yet: only a pane's sight is asked.
+            if !pane.isEmpty { awaiting[key] = report }
+            return Change(changed: changed, notice: nil)
+        }
+        return Change(changed: changed, notice: send(key, at: now))
+    }
+
+    /// The panes whose notice waits for `sighted`.
+    public var awaitedPanes: Set<String> { Set(awaiting.keys.map(\.pane)) }
+
+    /// tmux said whether the person sees `pane` (`TmuxPaneSight.sees`, the
+    /// tab's rule when tmux did not answer): the notice its reports waited
+    /// for comes when they do not see it and the record is still the
+    /// report that asked, within the interval as `receive` gives one.
+    public mutating func sighted(pane: String, seen: Bool, at now: TimeInterval, notify: Bool) -> Notice? {
+        let keys = awaiting.keys.filter { $0.pane == pane }.sorted()
+        var notice: Notice?
+        for key in keys {
+            let report = awaiting.removeValue(forKey: key)
+            guard notify, !seen, records[key]?.report == report, let sent = send(key, at: now) else { continue }
+            notice = notice ?? sent
+        }
+        return notice
+    }
+
+    /// The pane of the record `releaseHeld` would tell; nil for the tab's
+    /// own or none.
+    public var currentPane: String? { currentKey.flatMap { $0.pane.isEmpty ? nil : $0.pane } }
+
+    /// A notice for the record of `key` now, or nil when the interval holds
+    /// it back for `releaseHeld`.
+    private mutating func send(_ key: Key, at now: TimeInterval) -> Notice? {
+        guard let report = report(key) else { return nil }
         if let lastNotice, now - lastNotice.at < Self.notifyInterval, now >= lastNotice.at,
             report.state == .done || lastNotice.report.state == .blocked
         {
             held = true
-            return Change(changed: changed, notice: nil)
+            return nil
         }
-        let notice = Notice(report: self.report(key) ?? report, pane: pane.isEmpty ? nil : pane)
-        lastNotice = Sent(at: now, report: notice.report)
-        return Change(changed: changed, notice: notice)
+        lastNotice = Sent(at: now, report: report)
+        return Notice(report: report, pane: key.pane.isEmpty ? nil : key.pane)
     }
 
     /// When the notice the interval held back is due; nil when none waits.
