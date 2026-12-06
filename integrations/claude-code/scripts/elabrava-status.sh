@@ -6,9 +6,10 @@
 #
 #   SessionStart (not compact)        idle
 #   UserPromptSubmit, PostToolUse     working
-#   PermissionRequest                 blocked, kind=permission
+#   PermissionRequest                 blocked, kind=permission, and waits for
+#                                     Allow or Deny on Elabrava's notice
 #   Notification elicitation_dialog   blocked, kind=question
-#   Stop                              done
+#   Stop                              done, with the start of the last answer
 #   StopFailure                       error, with the error as the message
 #   SessionEnd                        clear (the subagents' records too)
 #   SubagentStart                     working, id=sub/<type>-<end of agent id>
@@ -35,7 +36,17 @@
 # @agent_kind (only while blocked), @agent_app, @agent_title, @agent_msg (one
 # line, at most 200 characters) and @agent_since (Unix seconds when the state
 # began; a report in the same state keeps it). A clear unsets them all.
-# Best-effort: nothing here fails the hook, and the hook prints nothing
+#
+# PermissionRequest asks instead of reporting (`ctl ask`): Elabrava writes
+# the blocked report, and its notice, when the tab or pane is not in sight,
+# has Allow and Deny. The hook waits for the click (at most 25 seconds,
+# below the hook's own 40) and prints the decision as Claude Code's
+# PermissionRequest output. For no decision (no notice went, the notice was
+# clicked or dismissed, the time ran out, Claude Code went on) or any
+# failure it prints nothing, and Claude Code shows its own prompt; when the
+# ask fails (no Elabrava here, no tab for the pane) the report goes on the
+# tty instead, as any other.
+# Best-effort: nothing here fails the hook, and the hook prints nothing else
 # (SessionStart's output would go to Claude's context).
 input=$(cat)
 field() { jq -r "${1} // empty" <<<"${input}"; }
@@ -79,7 +90,9 @@ PostToolUse)
     ;;
 PermissionRequest)
     state=(state=blocked kind=permission)
-    msg=$(line '"Allow " + (.tool_name // "a tool") + "?"')
+    # What the person allows: the tool and its command, file or address.
+    # shellcheck disable=SC2016 # $d is jq's
+    msg=$(line '"Allow " + (.tool_name // "a tool") + ((.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_input.pattern) as $d | if $d then ": " + ($d | tostring) else "" end) + "?"')
     ;;
 Notification)
     case $(field .notification_type) in
@@ -88,7 +101,10 @@ Notification)
     esac
     msg=$(line .message)
     ;;
-Stop) state=(state=done) ;;
+Stop)
+    state=(state=done)
+    msg=$(line .last_assistant_message)
+    ;;
 StopFailure)
     state=(state=error)
     msg=$(line .error)
@@ -137,9 +153,14 @@ done
 ctl=${ELABRAVA_CTL:-/Applications/Elabrava.app/Contents/MacOS/Elabrava}
 
 # Send one report, given as key=value words, through the control socket and
-# as the sequence (title and msg in base64) on the tty.
+# as the sequence on the tty.
 report() {
     [[ -x ${ctl} ]] && "${ctl}" ctl status "$@" >/dev/null 2>&1
+    send_tty "$@"
+}
+
+# The report as the sequence (title and msg in base64) on the tty.
+send_tty() {
     [[ -n ${tty} ]] || return 0
     local body="" f
     for f in "$@"; do
@@ -181,13 +202,30 @@ if [[ ${state[0]} != state=clear ]]; then
     [[ -n ${title} ]] && fields+=("title=${title}")
     [[ -n ${msg} ]] && fields+=("msg=${msg}")
 fi
-report "${fields[@]}"
 
 # The main record on the pane's options, in one tmux command.
-[[ -n ${TMUX_PANE:-} && -z ${sub} ]] || exit 0
-command -v tmux >/dev/null 2>&1 || exit 0
-args=()
-# Set an option, or unset it with no value.
+keep_options() {
+    [[ -n ${TMUX_PANE:-} && -z ${sub} ]] || return 0
+    command -v tmux >/dev/null 2>&1 || return 0
+    local args=() name new old kind
+    if [[ ${state[0]} == state=clear ]]; then
+        for name in state kind app title msg since; do opt "@agent_${name}"; done
+    else
+        new=${state[0]#state=}
+        old=$(tmux show-options -p -t "${TMUX_PANE}" -qv @agent_state 2>/dev/null)
+        kind=""
+        [[ ${state[1]:-} == kind=* ]] && kind=${state[1]#kind=}
+        opt @agent_state "${new}"
+        opt @agent_kind "${kind}"
+        opt @agent_app claude-code
+        opt @agent_title "${title}"
+        opt @agent_msg "${msg}"
+        [[ ${old} == "${new}" ]] || opt @agent_since "$(date +%s)"
+    fi
+    tmux "${args[@]}" >/dev/null 2>&1
+    return 0
+}
+# Set an option, or unset it with no value (in keep_options' args).
 opt() {
     local value=${2-}
     # tmux takes an argument's last ";" as the end of the command; "\;" is a ";"
@@ -198,19 +236,38 @@ opt() {
         args+=(set-option -p -u -t "${TMUX_PANE}" "${1}" \;)
     fi
 }
-if [[ ${state[0]} == state=clear ]]; then
-    for name in state kind app title msg since; do opt "@agent_${name}"; done
-else
-    new=${state[0]#state=}
-    old=$(tmux show-options -p -t "${TMUX_PANE}" -qv @agent_state 2>/dev/null)
-    kind=""
-    [[ ${state[1]:-} == kind=* ]] && kind=${state[1]#kind=}
-    opt @agent_state "${new}"
-    opt @agent_kind "${kind}"
-    opt @agent_app claude-code
-    opt @agent_title "${title}"
-    opt @agent_msg "${msg}"
-    [[ ${old} == "${new}" ]] || opt @agent_since "$(date +%s)"
+
+# A permission request waits for Allow or Deny on Elabrava's notice. Only
+# the documented PermissionRequest output is printed, and only for a
+# decision (https://code.claude.com/docs/en/hooks.md, PermissionRequest).
+if [[ ${event} == PermissionRequest ]]; then
+    keep_options
+    decision=""
+    if [[ -x ${ctl} ]] && answer=$("${ctl}" ctl ask "${fields[@]}" timeout_ms=25000 2>/dev/null); then
+        decision=$(jq -r '.result.decision // empty' <<<"${answer}" 2>/dev/null)
+    else
+        send_tty "${fields[@]}"
+    fi
+    case ${decision} in
+    allow)
+        printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
+        ;;
+    deny)
+        printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"The person denied this in an Elabrava notification."}}}'
+        ;;
+    *) exit 0 ;;
+    esac
+    # Decided: the agent goes on.
+    rm -f "${state_file}"
+    state=(state=working)
+    msg=""
+    fields=("${state[@]}" app=claude-code)
+    [[ -n ${title} ]] && fields+=("title=${title}")
+    report "${fields[@]}"
+    keep_options
+    exit 0
 fi
-tmux "${args[@]}" >/dev/null 2>&1
+
+report "${fields[@]}"
+keep_options
 exit 0

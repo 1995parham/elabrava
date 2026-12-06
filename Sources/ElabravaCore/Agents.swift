@@ -216,26 +216,32 @@ public enum Agents {
     public struct Place: Sendable, Equatable {
         public var tab: Int
         public var pane: String?
+        /// The token of the permission request (`PermissionAsks`) the
+        /// notification's Allow and Deny answer; nil for another notice.
+        public var ask: String?
 
-        public init(tab: Int, pane: String? = nil) {
+        public init(tab: Int, pane: String? = nil, ask: String? = nil) {
             self.tab = tab
             self.pane = pane
+            self.ask = ask
         }
 
         static let tabKey = "elabrava.agent.tab"
         static let paneKey = "elabrava.agent.pane"
+        static let askKey = "elabrava.agent.ask"
 
         /// As a notification's user info keeps it.
         public var userInfo: [String: Any] {
             var info: [String: Any] = [Self.tabKey: tab]
             if let pane { info[Self.paneKey] = pane }
+            if let ask { info[Self.askKey] = ask }
             return info
         }
 
         /// From a notification's user info; nil for another notification.
         public init?(userInfo: [AnyHashable: Any]) {
             guard let tab = userInfo[Self.tabKey] as? Int else { return nil }
-            self.init(tab: tab, pane: userInfo[Self.paneKey] as? String)
+            self.init(tab: tab, pane: userInfo[Self.paneKey] as? String, ask: userInfo[Self.askKey] as? String)
         }
     }
 }

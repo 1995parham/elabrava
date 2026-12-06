@@ -104,6 +104,11 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             agents.handle(reply: reply)
         }
         notifier.onOpen = { [weak self] place in self?.agents.show(tab: place.tab, pane: place.pane) }
+        // Allow and Deny on a permission request's notice, or `none` for
+        // the notice itself, its dismissal or a notice the system refused.
+        notifier.onDecide = { [weak self] place, ask, decision in
+            self?.terminals.view(ofTab: place.tab)?.decide(ask, decision)
+        }
         terminals.reload = { [live] in live.reload(again: true) }
         terminals.onPalette = { [weak self] view, text, show, reply in
             guard let self else { return reply([:]) }

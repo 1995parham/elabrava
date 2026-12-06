@@ -17,8 +17,23 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
+        // A permission request's notice (`ctl ask`): Allow needs the Mac
+        // unlocked; the dismissal comes to `didReceive` too.
+        center.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: PermissionAsks.category,
+                actions: [
+                    UNNotificationAction(
+                        identifier: PermissionAsks.allowAction, title: "Allow", options: [.authenticationRequired]),
+                    UNNotificationAction(identifier: PermissionAsks.denyAction, title: "Deny", options: []),
+                ],
+                intentIdentifiers: [], options: [.customDismissAction])
+        ])
         self.center = center
     }
+
+    /// Whether notifications can go at all (not outside an app bundle).
+    var canShow: Bool { center != nil }
 
     /// Asks macOS once, at launch, as Daftar for macOS does; a first request
     /// made only when a program asks was refused at once ("Notifications are
@@ -39,9 +54,14 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// A click on a notification of a program's status, with the tab and
     /// the pane it came from; the app delegate shows them.
     var onOpen: ((Agents.Place) -> Void)?
+    /// The answer to a permission request's notice (`Agents.Place.ask`):
+    /// Allow, Deny, or `none` for a click on the notice, its dismissal, or
+    /// a notice the system refused.
+    var onDecide: ((Agents.Place, String, PermissionAsks.Decision) -> Void)?
 
     /// `place` is the tab and pane of a program status notice, kept in the
-    /// notification for a click (`onOpen`).
+    /// notification for a click (`onOpen`); with an `ask` the notice has
+    /// Allow and Deny (`onDecide`), and the ask's token is its identifier.
     func show(title: String, body: String, place: Agents.Place? = nil) {
         guard let center else { return }
         let content = UNMutableNotificationContent()
@@ -49,7 +69,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.body = body
         content.sound = .default
         if let place { content.userInfo = place.userInfo }
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        if place?.ask != nil { content.categoryIdentifier = PermissionAsks.category }
+        let request = UNNotificationRequest(identifier: place?.ask ?? UUID().uuidString, content: content, trigger: nil)
         let log = log
         log.info("a program asks for a notification: \(content.title, privacy: .private)")
         Task {
@@ -57,14 +78,29 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 // Asks the first time and answers at once after that.
                 guard try await center.requestAuthorization(options: [.alert, .sound]) else {
                     log.error("notifications are turned off for Elabrava in System Settings")
+                    refused(place)
                     return
                 }
                 try await center.add(request)
                 log.info("notification shown: \(content.title, privacy: .private)")
             } catch {
                 log.error("notification failed: \(error.localizedDescription, privacy: .public)")
+                refused(place)
             }
         }
+    }
+
+    /// A permission request whose notice the system refused gives the
+    /// question back to the agent.
+    private func refused(_ place: Agents.Place?) {
+        guard let place, let ask = place.ask else { return }
+        onDecide?(place, ask, .none)
+    }
+
+    /// A permission request ended without a click: its notice goes.
+    func remove(ask: String) {
+        center?.removeDeliveredNotifications(withIdentifiers: [ask])
+        center?.removePendingNotificationRequests(withIdentifiers: [ask])
     }
 
     /// A program asks for a notification while its window is in front too
@@ -77,13 +113,18 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// A click on a notification: a program status notice shows its tab
-    /// and pane; any other only brings the app forward, as macOS does.
+    /// and pane; any other only brings the app forward, as macOS does. On a
+    /// permission request's notice Allow and Deny answer it, and the notice
+    /// itself and its dismissal answer `none`. Only this click answers an
+    /// ask: nothing a program writes reaches it.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            let place = Agents.Place(userInfo: response.notification.request.content.userInfo)
-        else { return }
-        await MainActor.run { onOpen?(place) }
+        let action = response.actionIdentifier
+        guard let place = Agents.Place(userInfo: response.notification.request.content.userInfo) else { return }
+        await MainActor.run {
+            if let ask = place.ask { onDecide?(place, ask, PermissionAsks.decision(forAction: action)) }
+            if action == UNNotificationDefaultActionIdentifier { onOpen?(place) }
+        }
     }
 }

@@ -124,4 +124,132 @@ import Testing
         for _ in 0..<50 where NSApp.dockTile.badgeLabel != nil { try await Task.sleep(for: .milliseconds(20)) }
         #expect(NSApp.dockTile.badgeLabel == nil)
     }
+
+    /// A view whose permission notices and ended asks are recorded; the
+    /// notices go unless `shows` is false (desktop notices off).
+    @MainActor private final class AskRecorder {
+        var notices: [(title: String, pane: String?, ask: String?)] = []
+        var ended: [String] = []
+        var answers: [PermissionAsks.Decision] = []
+        var shows = true
+
+        func watch(_ view: TerminalView) {
+            view.onAgentNotification = { [unowned self] title, _, pane, ask in
+                notices.append((title, pane, ask))
+                return shows
+            }
+            view.onAskEnded = { [unowned self] in ended.append($0) }
+        }
+
+        func ask(_ view: TerminalView, pane: String? = nil, timeout: Int = 25000) {
+            view.ask(
+                "state=blocked:kind=permission:app=claude-code", pane: pane, id: "", timeout: timeout
+            ) { [unowned self] in answers.append($0) }
+        }
+    }
+
+    @Test func anAskBehindGetsItsNoticeAndOneClickAnswers() throws {
+        let (view, _, _) = view()
+        let recorder = AskRecorder()
+        recorder.watch(view)
+        recorder.ask(view, pane: "%2")
+        // A view with no window is not in front: the notice goes with the ask.
+        #expect(recorder.notices.count == 1)
+        let ask = try #require(recorder.notices.first?.ask)
+        #expect(recorder.notices.first?.pane == "%2")
+        #expect(recorder.notices.first?.title == "\u{2068}claude-code\u{2069} asks for permission")
+        #expect(recorder.answers.isEmpty)
+        // Nothing a program writes answers it, the same report again included.
+        view.terminal.write(osc("state=blocked:kind=permission:app=claude-code"))
+        view.terminal.write("\u{1b}]7502;pane=%2\u{07}" + osc("state=blocked:kind=permission:app=claude-code"))
+        #expect(recorder.answers.isEmpty)
+        #expect(view.decide(ask, .allow))
+        #expect(!view.decide(ask, .deny))
+        #expect(recorder.answers == [.allow])
+        #expect(view.status.askTimers.isEmpty)
+        // A report on the screen gives a notice with no ask.
+        let (other, _, _) = self.view()
+        let screen = AskRecorder()
+        screen.watch(other)
+        other.terminal.write(osc("state=blocked:kind=permission:app=claude-code"))
+        #expect(screen.notices.count == 1)
+        #expect(screen.notices.first?.ask == nil)
+    }
+
+    @Test func noNoticeMeansNoWait() {
+        let (view, _, _) = view()
+        let recorder = AskRecorder()
+        recorder.watch(view)
+        recorder.shows = false
+        recorder.ask(view)
+        #expect(recorder.answers == [.none])
+        var quiet = Settings.standard
+        quiet.agentStatus.notify = false
+        view.apply(quiet)
+        recorder.shows = true
+        view.terminal.write(osc("state=working"))
+        recorder.ask(view)
+        #expect(recorder.answers == [.none, .none])
+        #expect(recorder.notices.count == 1)
+        #expect(view.status.asks.tokens.isEmpty)
+    }
+
+    @Test func theAgentGoingOnEndsTheAskAndItsNotice() throws {
+        let (view, _, _) = view()
+        let recorder = AskRecorder()
+        recorder.watch(view)
+        recorder.ask(view)
+        let ask = try #require(recorder.notices.first?.ask)
+        view.receiveStatus("state=working:app=claude-code", pane: nil)
+        #expect(recorder.answers == [.none])
+        #expect(recorder.ended == [ask])
+        #expect(!view.decide(ask, .allow))
+        // The tab closing ends an ask too.
+        recorder.ask(view)
+        view.endAsks()
+        #expect(recorder.answers == [.none, .none])
+        #expect(recorder.ended.count == 2)
+    }
+
+    @Test func theTimeEndsTheAsk() async throws {
+        let (view, _, _) = view()
+        let recorder = AskRecorder()
+        recorder.watch(view)
+        recorder.ask(view, timeout: 10)
+        let ask = try #require(recorder.notices.first?.ask)
+        for _ in 0..<100 where recorder.answers.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(recorder.answers == [.none])
+        #expect(recorder.ended == [ask])
+        #expect(view.status.askTimers.isEmpty)
+    }
+
+    @Test func theSocketsAskAnswersWithTheClick() throws {
+        _ = NSApplication.shared
+        let terminals = Terminals()
+        terminals.makeWindow = { _, _, _ in
+            let view = TerminalView(settings: .standard, environment: [:])
+            let window = TerminalWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled, .closable],
+                backing: .buffered, defer: true)
+            window.setTerminal(view, settings: .standard)
+            return (window, view)
+        }
+        let (tab, window, view) = try #require(terminals.open())
+        defer { window.close() }
+        let recorder = AskRecorder()
+        recorder.watch(view)
+        // The pane of an agent in tmux: the tab's own record would follow
+        // the tab's shell, which has no program in front here.
+        terminals.tabOfPane = { _, then in then(tab) }
+        var replies: [String] = []
+        let request = try Control.parse(#"{"id":7,"method":"ask","params":{"pane":"%4","app":"claude-code"}}"#).get()
+        terminals.handle(request) { replies.append($0.line) }
+        #expect(replies.isEmpty)
+        #expect(recorder.notices.first?.pane == "%4")
+        let ask = try #require(recorder.notices.first?.ask)
+        #expect(terminals.view(ofTab: tab)?.decide(ask, .deny) == true)
+        #expect(replies.count == 1)
+        #expect(replies.first?.contains(#""decision":"deny""#) == true)
+        #expect(replies.first?.contains(#""id":7"#) == true)
+    }
 }

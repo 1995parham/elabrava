@@ -16,6 +16,9 @@ public enum Control {
     public static let longestWait = 60_000
     /// The wait when a `wait` names none.
     public static let defaultWait = 10_000
+    /// How long an `ask` waits for a click when it names no time: below
+    /// the 40 seconds the Claude Code plugin gives its PermissionRequest hook.
+    public static let defaultAsk = 25_000
 
     /// What a request asks for, its parameters checked.
     public enum Call: Sendable, Equatable {
@@ -52,6 +55,11 @@ public enum Control {
         /// cannot send it on the screen: a hook of an agent in a tmux pane,
         /// whose tab is the one whose client shows the pane's session.
         case status(StatusTarget, report: String)
+        /// A permission request (`state=blocked:kind=permission`, the record
+        /// `id`) written as `status` writes it; the answer waits for a click
+        /// on Allow or Deny of its notification (`PermissionAsks`), at most
+        /// the time given.
+        case ask(StatusTarget, report: String, id: String, timeoutMilliseconds: Int)
         /// Every program status record of every tab, the most urgent first
         /// (`Agents`), with the window of each tmux pane.
         case agents
@@ -61,8 +69,8 @@ public enum Control {
 
         public var tab: Int? {
             switch self {
-            case .status(.tab(let tab), _): tab
-            case .list, .open, .reload, .quick, .session, .status, .agents: nil
+            case .status(.tab(let tab), _), .ask(.tab(let tab), _, _, _): tab
+            case .list, .open, .reload, .quick, .session, .status, .ask, .agents: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
                 .palette(let tab, _, _), .color(let tab, _):
@@ -330,32 +338,18 @@ public enum Control {
             if let kind, AgentReport.Kind(rawValue: kind) == nil {
                 throw Failure(.badRequest, "`kind` is one of permission, question and auth.")
             }
-            var progress: Int?
-            if let value = params["progress"], value != .null {
-                guard let percent = value.int, (0...100).contains(percent) else {
-                    throw Failure(.badRequest, "`progress` is an integer from 0 to 100.")
-                }
-                progress = percent
+            let (target, report) = try statusTarget(params, state: state, kind: kind)
+            return .status(target, report: report)
+        case "ask":
+            guard try string("state") ?? "blocked" == "blocked", try string("kind") ?? "permission" == "permission" else {
+                throw Failure(.badRequest, "`ask` is a permission request: `state` blocked and `kind` permission, or neither.")
             }
-            // A name goes in the report as it is, so it holds none of the
-            // report's own marks, and no control or format character (BEL,
-            // CAN, SUB or a C1 would end the OSC early). The zero-width
-            // non-joiner stays, as in `ProgramText.cleaned`: a Persian name needs it.
-            for key in ["id", "app"] {
-                if let name = try string(key), !Self.isStatusName(name) {
-                    throw Failure(.badRequest, "`\(key)` holds no `:`, `=`, `;`, line break, control or format character.")
-                }
+            let timeout = params["timeout_ms"].map(\.int) ?? defaultAsk
+            guard let timeout, (0...longestWait).contains(timeout) else {
+                throw Failure(.badRequest, "`timeout_ms` is an integer from 0 to \(longestWait).")
             }
-            let report = statusReport(
-                state: state, kind: kind, progress: progress, id: try string("id"), app: try string("app"),
-                title: try string("title"), message: try string("msg"))
-            if let pane = try string("pane") {
-                guard pane.hasPrefix("%"), Int(pane.dropFirst()) != nil else {
-                    throw Failure(.badRequest, "`pane` is a tmux pane such as %3.")
-                }
-                return .status(.pane(pane), report: report)
-            }
-            return .status(.tab(try tab()), report: report)
+            let (target, report) = try statusTarget(params, state: "blocked", kind: "permission")
+            return .ask(target, report: report, id: try string("id") ?? "", timeoutMilliseconds: timeout)
         case "color":
             let text = try string("color") ?? ""
             guard text.isEmpty || TabColors.Color(text) != nil else {
@@ -365,6 +359,42 @@ public enum Control {
         default:
             throw Failure(.badRequest, "The methods are \(methods.joined(separator: ", ")).")
         }
+    }
+
+    /// The tab or pane of `status` and `ask`, and the report of their keys.
+    private static func statusTarget(_ params: JSON, state: String, kind: String?) throws(Failure) -> (StatusTarget, String) {
+        func string(_ key: String) throws(Failure) -> String? {
+            guard let value = params[key], value != .null else { return nil }
+            guard let text = value.string else { throw Failure(.badRequest, "`\(key)` is a string.") }
+            return text
+        }
+        var progress: Int?
+        if let value = params["progress"], value != .null {
+            guard let percent = value.int, (0...100).contains(percent) else {
+                throw Failure(.badRequest, "`progress` is an integer from 0 to 100.")
+            }
+            progress = percent
+        }
+        // A name goes in the report as it is, so it holds none of the
+        // report's own marks, and no control or format character (BEL,
+        // CAN, SUB or a C1 would end the OSC early). The zero-width
+        // non-joiner stays, as in `ProgramText.cleaned`: a Persian name needs it.
+        for key in ["id", "app"] {
+            if let name = try string(key), !isStatusName(name) {
+                throw Failure(.badRequest, "`\(key)` holds no `:`, `=`, `;`, line break, control or format character.")
+            }
+        }
+        let report = statusReport(
+            state: state, kind: kind, progress: progress, id: try string("id"), app: try string("app"),
+            title: try string("title"), message: try string("msg"))
+        if let pane = try string("pane") {
+            guard pane.hasPrefix("%"), Int(pane.dropFirst()) != nil else {
+                throw Failure(.badRequest, "`pane` is a tmux pane such as %3.")
+            }
+            return (.pane(pane), report)
+        }
+        guard let tab = params["tab"]?.int else { throw Failure(.badRequest, "`tab` is an integer.") }
+        return (.tab(tab), report)
     }
 
     /// Whether `name` may go in an OSC 7501 report as it is (`status`'s
@@ -382,7 +412,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands", "palette", "session", "status", "agents", "color",
+        "commands", "palette", "session", "status", "ask", "agents", "color",
     ]
 
     static var keyNames: String {

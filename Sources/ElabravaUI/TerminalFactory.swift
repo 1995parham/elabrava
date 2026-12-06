@@ -38,12 +38,14 @@ struct TerminalFactory {
         view.onNotification = { [notifier, live] title, body in
             if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
         }
-        // A click on a program status notice shows the tab and its pane.
-        view.onAgentNotification = { [notifier, live] title, body, pane in
-            if live.settings.desktopNotifications {
-                notifier.show(title: title, body: body, place: Agents.Place(tab: tab, pane: pane))
-            }
+        // A click on a program status notice shows the tab and its pane;
+        // a permission request's notice has Allow and Deny.
+        view.onAgentNotification = { [notifier, live] title, body, pane, ask in
+            guard live.settings.desktopNotifications, notifier.canShow else { return false }
+            notifier.show(title: title, body: body, place: Agents.Place(tab: tab, pane: pane, ask: ask))
+            return true
         }
+        view.onAskEnded = { [notifier] ask in notifier.remove(ask: ask) }
         view.onDenial = { [weak view, folderGuard] in folderGuard.check(from: view?.window) }
         view.status.onChange = { [weak app] in
             app?.dock.refresh()

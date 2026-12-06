@@ -16,6 +16,10 @@ struct TabStatus {
     /// The group of the program that reported working or blocked
     /// (`checkForeground`).
     var foreground: ForegroundWatch?
+    /// The permission requests that wait for a click on their notice
+    /// (`ctl ask`), and the timers that end them.
+    let asks = PermissionAsks()
+    var askTimers: [String: DispatchWorkItem] = [:]
     /// The tmux pane of the `status` report being written (`receiveStatus`).
     var reportingPane: String?
     /// The tmux pane an OSC 7502 named for the next OSC 7501 report.
