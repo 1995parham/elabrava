@@ -14,7 +14,7 @@ public enum ControlCommand {
         else as text; text, regex, command and directory are text unless
         quoted. `keys` also takes names with commas (keys=ctrl+c,enter).
         `tab` is $ELABRAVA_TAB when it is not given, so a shell in Elabrava
-        can name its own tab; `status` in a tmux pane names $TMUX_PANE
+        can name its own tab; `status` and `ask` in a tmux pane name $TMUX_PANE
         instead, and the app finds the tab that shows its session.
 
           Elabrava ctl list
@@ -37,6 +37,7 @@ public enum ControlCommand {
           Elabrava ctl session host=death-star.home.1995parham.me
           Elabrava ctl status state=blocked kind=permission app=claude-code msg="Run the tests?"
           Elabrava ctl status state=clear
+          Elabrava ctl ask app=claude-code msg="Allow Bash: npm test?" timeout_ms=25000
           Elabrava ctl agents
           Elabrava ctl color tab=1 color=#e5484d
           Elabrava ctl color tab=1 color=
@@ -72,7 +73,7 @@ public enum ControlCommand {
         // In a tmux pane `$ELABRAVA_TAB` is the tab that was there when the
         // pane started, which a restart of the app changes: `status` names
         // the pane, and the app finds its tab.
-        if method == "status", params["tab"] == nil, params["pane"] == nil,
+        if method == "status" || method == "ask", params["tab"] == nil, params["pane"] == nil,
             let pane = environment["TMUX_PANE"], !pane.isEmpty
         {
             params["pane"] = .string(pane)

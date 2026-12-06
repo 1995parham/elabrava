@@ -333,6 +333,17 @@ public struct AgentStatusWatch: Sendable, Equatable {
         return notice
     }
 
+    /// The record `id` of `pane` (nil or "": the tab's own), with its app.
+    public func record(pane: String?, id: String) -> AgentReport? { report(Key(pane: pane ?? "", id: id)) }
+
+    /// Whether a notice for the record `id` of `pane` may still come: it
+    /// waits for tmux (`sighted`), or the interval held a notice back and
+    /// the record is the one `releaseHeld` would tell now.
+    public func noticeWaits(pane: String?, id: String) -> Bool {
+        let key = Key(pane: pane ?? "", id: id)
+        return awaiting[key] != nil || (held && currentKey == key)
+    }
+
     /// The pane of the record `releaseHeld` would tell; nil for the tab's
     /// own or none.
     public var currentPane: String? { currentKey.flatMap { $0.pane.isEmpty ? nil : $0.pane } }

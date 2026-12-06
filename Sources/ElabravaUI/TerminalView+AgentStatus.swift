@@ -43,6 +43,7 @@ extension TerminalView {
         if change.changed { agentStatusChanged() }
         if let pane, status.agent.awaitedPanes.contains(pane) { lookAtPane(pane) }
         scheduleHeldNotice()
+        settleAsks()
     }
 
     /// Whether the person sees the place of a record of `pane` (nil: the
@@ -68,6 +69,7 @@ extension TerminalView {
                 show(notice)
             }
             scheduleHeldNotice()
+            settleAsks()
         }
     }
 
@@ -84,10 +86,66 @@ extension TerminalView {
         let text = notice.text(tab: Tabs.title(terminal.title))
         Self.agentLog.info("a program is \(notice.report.state.rawValue, privacy: .public) behind")
         if let onAgentNotification {
-            onAgentNotification(text.title, text.body, notice.pane)
+            // A permission request's notice gets Allow and Deny.
+            let ask =
+                notice.report.state == .blocked && notice.report.kind == .permission
+                ? status.asks.token(pane: notice.pane, id: notice.report.id) : nil
+            if onAgentNotification(text.title, text.body, notice.pane, ask), let ask { status.asks.notified(ask) }
         } else {
             onNotification?(text.title, text.body)
         }
+    }
+
+    /// The control socket's `ask`: the report goes in as `status` writes
+    /// it, and `reply` gets the person's click on Allow or Deny of its
+    /// notice, or `none` when no notice went, the record changed, a newer
+    /// ask came for it, the tab closed or `timeout` (milliseconds) passed.
+    func ask(
+        _ report: String, pane: String?, id: String, timeout: Int,
+        reply: @escaping (PermissionAsks.Decision) -> Void
+    ) {
+        let token = UUID().uuidString
+        let earlier = status.asks.open(token: token, pane: pane, id: id) { [weak self] decision in
+            self?.status.askTimers.removeValue(forKey: token)?.cancel()
+            reply(decision)
+        }
+        asksEnded(earlier)
+        let expiry = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.askTimedOut(token) } }
+        status.askTimers[token] = expiry
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(timeout), execute: expiry)
+        receiveStatus(report, pane: pane)
+        // A report that changes nothing (the same blocked report again)
+        // does not settle the asks itself.
+        settleAsks()
+    }
+
+    /// The time of the ask `token` is over: `none`, and its notice goes.
+    func askTimedOut(_ token: String) {
+        if status.asks.answer(token, .none) { asksEnded([token]) }
+    }
+
+    /// A click on the notice of the ask `token`: Allow, Deny, or `none` for
+    /// the notice itself or its dismissal. False when the ask has answered.
+    @discardableResult
+    func decide(_ token: String, _ decision: PermissionAsks.Decision) -> Bool {
+        status.asks.answer(token, decision)
+    }
+
+    /// Ends with `none` the asks whose record is no longer blocked for
+    /// permission, or whose notice did not go and will not come.
+    private func settleAsks() {
+        guard !status.asks.tokens.isEmpty else { return }
+        let agent = status.agent
+        asksEnded(
+            status.asks.settle(
+                record: { agent.record(pane: $0, id: $1) }, noticeWaits: { agent.noticeWaits(pane: $0, id: $1) }))
+    }
+
+    /// The tab closes: every ask answers `none`.
+    func endAsks() { asksEnded(status.asks.endAll()) }
+
+    private func asksEnded(_ tokens: [String]) {
+        for token in tokens { onAskEnded?(token) }
     }
 
     /// The control socket's `status`: the report goes in as the program
@@ -127,6 +185,7 @@ extension TerminalView {
             show(notice)
         }
         scheduleHeldNotice()
+        settleAsks()
     }
 
     /// A new shell prompt: the program that reported has ended.
@@ -177,6 +236,7 @@ extension TerminalView {
     }
 
     private func agentStatusChanged() {
+        settleAsks()
         showTitle()
         waitForAgentShown()
         status.onChange?()

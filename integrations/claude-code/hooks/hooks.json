@@ -39,7 +39,7 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/scripts/elabrava-status.sh",
-            "timeout": 5
+            "timeout": 40
           }
         ]
       }

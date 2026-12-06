@@ -8,8 +8,12 @@ public final class TerminalView: NSView {
     var onTitle: ((String) -> Void)?
     var onNotification: ((String, String) -> Void)?
     /// A program status notice (OSC 7501) with the tmux pane its record
-    /// came for, so a click shows it; nil gives it to `onNotification`.
-    var onAgentNotification: ((_ title: String, _ body: String, _ pane: String?) -> Void)?
+    /// came for, so a click shows it, and the token of the permission
+    /// request (`ask`) its Allow and Deny answer; true when the notice
+    /// goes. Nil gives it to `onNotification`.
+    var onAgentNotification: ((_ title: String, _ body: String, _ pane: String?, _ ask: String?) -> Bool)?
+    /// A permission request ended without a click: its notification goes.
+    var onAskEnded: ((_ ask: String) -> Void)?
     var onExit: (() -> Void)?
     /// After the program's output reached the screen, or its status
     /// (OSC 7501) changed.
@@ -418,6 +422,7 @@ public final class TerminalView: NSView {
 
     /// Hangs up on the program, as when the window closes.
     func hangUp() {
+        endAsks()
         reconnect.stop()
         pty?.terminate()
         leaveWindow()

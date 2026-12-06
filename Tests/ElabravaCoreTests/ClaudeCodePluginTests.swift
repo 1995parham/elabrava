@@ -47,12 +47,15 @@ import Testing
             #expect(entries.first?["matcher"] as? String == (event == "Notification" ? "elicitation_dialog" : nil))
             let commands = try #require(entries.first?["hooks"] as? [[String: Any]])
             #expect(commands.map { $0["command"] as? String } == ["\"${CLAUDE_PLUGIN_ROOT}\"/scripts/elabrava-status.sh"])
-            #expect(commands.map { $0["timeout"] as? Int } == [5])
+            // A permission request waits up to 25 seconds for a click on Elabrava's notice.
+            #expect(commands.map { $0["timeout"] as? Int } == [event == "PermissionRequest" ? 40 : 5], "\(event)")
         }
         #expect(FileManager.default.isExecutableFile(atPath: Self.script.path))
     }
 
-    /// A folder with a fake `ctl` that writes its arguments, one report a line.
+    /// A folder with a fake `ctl` that writes its arguments, one report a
+    /// line; `ask` prints `$ELABRAVA_FAKE_ANSWER` and exits with
+    /// `$ELABRAVA_FAKE_EXIT`.
     final class Run {
         let folder: URL
         var environment: [String: String]
@@ -61,8 +64,17 @@ import Testing
             folder = FileManager.default.temporaryDirectory.appending(path: "elabrava-plugin-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: folder.appending(path: "tmp"), withIntermediateDirectories: true)
             let ctl = folder.appending(path: "ctl")
-            try "#!/bin/sh\nprintf '%s|' \"$@\" >>'\(folder.path)/ctl.log'\necho >>'\(folder.path)/ctl.log'\n"
-                .write(to: ctl, atomically: true, encoding: .utf8)
+            try """
+            #!/bin/sh
+            printf '%s|' "$@" >>'\(folder.path)/ctl.log'
+            echo >>'\(folder.path)/ctl.log'
+            if [ "$2" = ask ]; then
+                [ -n "$ELABRAVA_FAKE_ANSWER" ] && printf '%s\\n' "$ELABRAVA_FAKE_ANSWER"
+                exit "${ELABRAVA_FAKE_EXIT:-0}"
+            fi
+
+            """
+            .write(to: ctl, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ctl.path)
             environment = [
                 "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "ELABRAVA_CTL": ctl.path,
@@ -72,9 +84,12 @@ import Testing
 
         deinit { try? FileManager.default.removeItem(at: folder) }
 
+        /// The exit status of the last event.
+        var status: Int32 = -1
+
         /// Runs the script with one event; gives what it printed.
         @discardableResult
-        func event(_ fields: [String: String]) throws -> String {
+        func event(_ fields: [String: Any]) throws -> String {
             let process = Process()
             process.executableURL = URL(filePath: "/bin/bash")
             process.arguments = [ClaudeCodePluginTests.script.path]
@@ -85,12 +100,13 @@ import Testing
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
             try process.run()
-            var event = ["session_id": "s1", "cwd": "/work/my proj"]
+            var event: [String: Any] = ["session_id": "s1", "cwd": "/work/my proj"]
             event.merge(fields) { $1 }
             input.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: event))
             try input.fileHandleForWriting.close()
             let printed = output.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
+            status = process.terminationStatus
             return String(decoding: printed, as: UTF8.self)
         }
 
@@ -130,7 +146,7 @@ import Testing
                 == [
                     "status|state=idle|\(main)",
                     "status|state=working|\(main)",
-                    "status|state=blocked|kind=permission|\(main)msg=Allow Bash?|",
+                    "ask|state=blocked|kind=permission|\(main)msg=Allow Bash?|timeout_ms=25000|",
                     "status|state=working|\(main)",
                     "status|state=blocked|kind=question|\(main)msg=Which one? A or B|",
                     "status|state=working|id=sub/Explore-12345678|app=claude-code|title=Explore|",
@@ -142,6 +158,67 @@ import Testing
                     "status|state=working|\(main)",
                     "status|state=clear|",
                 ].map { "ctl|" + $0 })
+    }
+
+    @Test(.enabled(if: jq != nil)) func aPermissionRequestPrintsOnlyAClickedDecision() throws {
+        let request: [String: Any] = [
+            "hook_event_name": "PermissionRequest", "tool_name": "Bash",
+            "tool_input": ["command": "npm test", "description": "Run the tests"],
+        ]
+        let main = "app=claude-code|title=my proj|"
+        let asked = "ctl|ask|state=blocked|kind=permission|\(main)msg=Allow Bash: npm test?|timeout_ms=25000|"
+        func ask(_ answer: String?, exit: Int = 0) throws -> (printed: String, reports: [String], status: Int32) {
+            let run = try Run()
+            if let answer { run.environment["ELABRAVA_FAKE_ANSWER"] = answer }
+            run.environment["ELABRAVA_FAKE_EXIT"] = String(exit)
+            let printed = try run.event(request)
+            return (printed, run.reports, run.status)
+        }
+        // The documented PermissionRequest output, then working again.
+        let allow = try ask(#"{"id":1,"result":{"decision":"allow","tab":null}}"#)
+        #expect(
+            allow.printed
+                == #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"# + "\n")
+        #expect(allow.reports == [asked, "ctl|status|state=working|\(main)"])
+        #expect(allow.status == 0)
+        let deny = try ask(#"{"id":1,"result":{"decision":"deny","tab":null}}"#)
+        let denied =
+            #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","#
+            + #""message":"The person denied this in an Elabrava notification."}}}"#
+        #expect(deny.printed == denied + "\n")
+        #expect(deny.reports == [asked, "ctl|status|state=working|\(main)"])
+        // No decision, an error, a failure or nonsense: nothing, and Claude Code asks.
+        let others: [(String?, Int)] = [
+            (#"{"id":1,"result":{"decision":"none","tab":null}}"#, 0),
+            (#"{"id":1,"error":{"code":"no_such_tab","message":"No tab."}}"#, 1), (nil, 2), ("allow", 0),
+            (#"{"id":1,"result":{"decision":"maybe"}}"#, 0),
+        ]
+        for (answer, exit) in others {
+            let none = try ask(answer, exit: exit)
+            #expect(none.printed == "", "\(answer ?? "nothing")")
+            #expect(none.reports == [asked], "\(answer ?? "nothing")")
+            #expect(none.status == 0)
+        }
+        // With no Elabrava on this machine there is no ctl to ask.
+        let run = try Run()
+        run.environment["ELABRAVA_CTL"] = run.folder.appending(path: "missing").path
+        #expect(try run.event(request) == "")
+        #expect(run.reports.isEmpty)
+        #expect(run.status == 0)
+        // Another tool's detail is its file.
+        let edit = try Run()
+        try edit.event(["hook_event_name": "PermissionRequest", "tool_name": "Edit", "tool_input": ["file_path": "/w/a.swift"]])
+        #expect(edit.reports.first?.contains("msg=Allow Edit: /w/a.swift?|") == true)
+    }
+
+    @Test(.enabled(if: jq != nil)) func theDoneReportCarriesTheStartOfTheLastAnswer() throws {
+        let run = try Run()
+        try run.event(["hook_event_name": "Stop", "last_assistant_message": "Done.\nAll tests pass."])
+        let long = String(repeating: "ب", count: 300)
+        try run.event(["hook_event_name": "Stop", "last_assistant_message": long])
+        try run.event(["hook_event_name": "Stop"])
+        let main = "ctl|status|state=done|app=claude-code|title=my proj|"
+        #expect(run.reports == [main + "msg=Done. All tests pass.|", main + "msg=\(long.prefix(200))|", main])
     }
 
     @Test(.enabled(if: jq != nil && tmux != nil)) func theMainRecordIsKeptOnThePane() throws {
