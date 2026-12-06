@@ -31,8 +31,10 @@ extension ElabravaApp {
     func openTmuxSessions() -> NSWindow? {
         guard let context = tmuxTabs else { return nil }
         let answer = TmuxTabs.sessions(tmux: context.tmux, environment: context.environment)
+        let quick = live?.settings.quickTerminal
         let running = TmuxTabs.tabSessions(
-            answer ?? [], quick: live?.settings.quickTerminal.tmuxSession ?? "", main: context.options.session)
+            answer ?? [], quick: quick?.tmuxSession ?? "", main: context.options.session, perProject: quick?.perProject ?? false
+        )
         var tabs = running.map { (command: TmuxTabs.command(tmux: context.tmux, session: $0), title: $0) }
         var problem: String?
         if running.isEmpty {
@@ -309,13 +311,39 @@ struct TmuxOpener {
 /// terminal's tmux session.
 extension ElabravaApp {
     /// The command of the quick terminal's shell: a tmux client of
-    /// `[quick_terminal] tmux_session`; nil for a plain shell, also when
-    /// tmux is not there.
-    static func quickCommand(_ settings: Settings) -> String? {
-        let session = settings.quickTerminal.tmuxSession
-        guard !session.isEmpty, let tmux = TmuxTabs.program(environment: ProcessInfo.processInfo.environment)
+    /// `[quick_terminal] tmux_session`, or of the project's `session` with
+    /// `per_project`; nil for a plain shell, also when tmux is not there.
+    static func quickCommand(_ settings: Settings, session project: String? = nil) -> String? {
+        let base = settings.quickTerminal.tmuxSession
+        guard !base.isEmpty, let tmux = TmuxTabs.program(environment: ProcessInfo.processInfo.environment)
         else { return nil }
+        let session = settings.quickTerminal.perProject ? project ?? base : base
         return TmuxTabs.command(tmux: tmux, session: session)
+    }
+
+    /// `[quick_terminal] per_project`, before the panel shows: readies the
+    /// session of the project of the tab in front and moves the panel's
+    /// client (`panel`, its program's pid) there, off the main thread
+    /// (`ScratchPad.prepare`), then calls `show`. Shows at once when the
+    /// setting is off, `tmux_session` is empty or there is no tmux.
+    func followProject(panel: Int32?, then show: @escaping @MainActor () -> Void) {
+        let environment = ProcessInfo.processInfo.environment
+        guard let options = live?.settings.quickTerminal, options.perProject, !options.tmuxSession.isEmpty,
+            let tmux = TmuxTabs.program(environment: environment)
+        else {
+            scratchSession = nil
+            return show()
+        }
+        let front = terminals.frontWindow
+        let pid = front.flatMap { terminals.view(of: $0)?.pid }
+        let folder = terminals.folder(of: front)
+        let base = options.tmuxSession
+        TmuxTabs.ask({
+            ScratchPad.prepare(base: base, front: pid, folder: folder, panel: panel, tmux: tmux, environment: environment)
+        }) { [weak self] session in
+            self?.scratchSession = session
+            show()
+        }
     }
 
     /// A look at tmux every two seconds, while `[tmux] tabs` and one of
@@ -376,8 +404,11 @@ extension ElabravaApp {
         let changes = tmuxWatch.look(windows)
         guard let options = live?.settings.tmuxTabs, !changes.sessions.isEmpty || !changes.alerts.isEmpty else { return }
         if options.follow, let front = terminals.frontWindow {
-            let quick = live?.settings.quickTerminal.tmuxSession ?? ""
-            for session in TmuxTabs.tabSessions(changes.sessions, quick: quick, main: options.session) {
+            let quick = live?.settings.quickTerminal
+            let sessions = TmuxTabs.tabSessions(
+                changes.sessions, quick: quick?.tmuxSession ?? "", main: options.session,
+                perProject: quick?.perProject ?? false)
+            for session in sessions {
                 // Behind the tab in front: the person goes on where they were.
                 guard let (_, _, view) = terminals.open(command: TmuxTabs.command(tmux: tmux, session: session), beside: front)
                 else { continue }

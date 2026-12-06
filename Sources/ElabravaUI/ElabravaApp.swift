@@ -55,6 +55,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     var tmuxLooking = false
     /// A look at the tabs' tmux sessions runs (`lookAtTabSessions`).
     var tabSessionsLooking = false
+    /// The session the scratch pad's panel shows with `[quick_terminal]
+    /// per_project`, for a panel made after it (`ScratchPad`); nil for
+    /// `tmux_session` itself.
+    var scratchSession: String?
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -121,7 +125,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         // `[quick_terminal] tmux_session`: the panel's terminal is a tmux client.
         startQuickTerminal(
             settings,
-            makeView: { [live] in factory.view(tab: $0, command: Self.quickCommand(live.settings), directory: nil) })
+            makeView: { [live, weak self] in
+                factory.view(tab: $0, command: Self.quickCommand(live.settings, session: self?.scratchSession), directory: nil)
+            })
         let session = startSession(environment: environment, terminals: terminals)
         self.session = session
         terminals.onSession = { [weak self] target, then in
@@ -208,6 +214,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let quick = QuickTerminalController(
             options: settings.quickTerminal, terminals: terminals, background: NSColor(settings.background),
             appearance: QuickTerminalController.appearance(settings), makeView: makeView)
+        quick.beforeShow = { [weak self] panel, show in
+            guard let self else { return show() }
+            followProject(panel: panel, then: show)
+        }
         quick.start()
         terminals.onQuick = { [weak quick] in quick?.handle($0) ?? .failure(Control.Failure(.badRequest, "No quick terminal.")) }
         self.quick = quick
@@ -258,9 +268,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// Window › Scratch Pad (⌥⌘S): shows or hides the quick terminal's
     /// panel, also with its global hotkey off (`[quick_terminal] enabled`
     /// registers only the hotkey). With `tmux_session` the panel is a client
-    /// of that tmux session.
+    /// of that tmux session, or of the project's with `per_project`.
     @objc func toggleScratchPad(_ sender: Any?) {
-        quick?.toggle()
+        quick?.toggleFollowing()
     }
 
     /// The menu's: installs the Claude Code plugin `elabrava-status`.

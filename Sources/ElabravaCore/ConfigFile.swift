@@ -410,6 +410,11 @@ public struct ConfigFile: Sendable, Equatable {
         # to attach to, or make when it does not run; empty for a plain
         # shell. With tmux the panel's work goes on after Elabrava quits.
         tmux_session = ""
+        # With tmux_session, a session for each project: the scratch pad
+        # shows "<tmux_session>-<session>" for the tmux session of the tab
+        # in front (or "-<folder name>" for a tab with no tmux), made in
+        # that tab's folder, and these sessions get no tab of their own.
+        per_project = false
 
         [session]
         # Save the windows and their tabs when Elabrava quits, and open them

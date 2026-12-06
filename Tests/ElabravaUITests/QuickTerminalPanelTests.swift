@@ -54,6 +54,22 @@ import Testing
         #expect(!controller.shown)
     }
 
+    /// `per_project`: the hotkey and the menu ask `beforeShow` first, with
+    /// no panel yet, and a press while it runs does nothing. `show` is never
+    /// called, so no panel is made.
+    @Test func aShowAsksBeforeShowOnceAtATime() {
+        let controller = QuickTerminalController(
+            options: Settings.standard.quickTerminal, terminals: Terminals(), background: .black, appearance: nil,
+            makeView: { _ in TerminalView(settings: .standard, environment: [:]) })
+        var asked: [Int32?] = []
+        controller.beforeShow = { panel, _ in asked.append(panel) }
+        controller.toggleFollowing()
+        controller.toggleFollowing()
+        #expect(asked == [nil])
+        #expect(controller.panel == nil)
+        #expect(!controller.shown)
+    }
+
     @Test func aChangeOfTheConfigReachesTheQuickTerminal() throws {
         let controller = QuickTerminalController(
             options: Settings.standard.quickTerminal, terminals: Terminals(), background: .black, appearance: nil,

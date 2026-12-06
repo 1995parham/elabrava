@@ -21,13 +21,19 @@ public enum QuickTerminal {
         /// A session of tmux's default server that the panel's terminal
         /// attaches to, or makes; empty for a plain shell.
         public var tmuxSession: String
+        /// A session of its own for each project: the scratch pad shows
+        /// `<tmuxSession>-<project>` for the tab in front (`ScratchPad`).
+        public var perProject: Bool
 
-        public init(enabled: Bool, hotkey: Hotkey, height: Double, hideOnBlur: Bool, tmuxSession: String = "") {
+        public init(
+            enabled: Bool, hotkey: Hotkey, height: Double, hideOnBlur: Bool, tmuxSession: String = "", perProject: Bool = false
+        ) {
             self.enabled = enabled
             self.hotkey = hotkey
             self.height = height
             self.hideOnBlur = hideOnBlur
             self.tmuxSession = tmuxSession
+            self.perProject = perProject
         }
     }
 

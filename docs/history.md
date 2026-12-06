@@ -29,6 +29,7 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 - On 2026-12-04 a test copy started from a shell inside tmux attached to the person's own `Main` session: `TMUX_TMPDIR` alone does not move a command off the pane's server. A check from inside tmux now runs tmux with `env -u TMUX`.
 - On 2026-12-05 a real run found that a replay of a tmux tab's images before tmux's `smcup` lands on the primary screen, where nothing shows.
 - On 2026-12-05 an ssh tab that lost its connection began to stay open (`[tmux] reconnect`), since tmux on the host keeps the session. A first try wrote `CSI ? 1049 l` before every attempt; on the primary screen it put the cursor back to the top left, and the next line wrote over the history. It is now written only from the alternate screen.
+- On 2026-12-06 the scratch pad got a tmux session for each project (`[quick_terminal] per_project`), because one `scratch` session mixed the notes and commands of every project. The panel's client moves with `switch-client` rather than a new terminal for each project, so the panel never starts again and a hidden project's work stays in its own session; the control socket's `quick` does not follow the tab in front, so its answer stays synchronous.
 
 ## tmux control mode
 

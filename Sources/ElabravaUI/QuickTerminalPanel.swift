@@ -59,6 +59,13 @@ final class QuickTerminalController {
     /// The frame the panel last slid down to; it slides back up from there.
     private var place = NSRect.zero
     private var observers: [NSObjectProtocol] = []
+    /// Runs before the hotkey or Window › Scratch Pad shows the panel, with
+    /// the pid of the panel's program (nil before the panel is made), and
+    /// calls its second argument to show it: `[quick_terminal] per_project`
+    /// moves the panel's tmux client to the project of the tab in front.
+    var beforeShow: ((Int32?, @escaping @MainActor () -> Void) -> Void)?
+    /// `beforeShow` runs; another press waits for it.
+    private var preparing = false
 
     /// `makeView` makes the terminal for a tab id, its callbacks set.
     init(
@@ -75,7 +82,7 @@ final class QuickTerminalController {
     /// Registers the hotkey when the quick terminal is on.
     func start() {
         guard options.enabled, hotkey == nil else { return }
-        hotkey = GlobalHotkey(options.hotkey) { [weak self] in self?.toggle() }
+        hotkey = GlobalHotkey(options.hotkey) { [weak self] in self?.toggleFollowing() }
         if hotkey == nil { NSLog("Elabrava: macOS did not give the quick terminal the hotkey %@", options.hotkey.description) }
     }
 
@@ -128,6 +135,18 @@ final class QuickTerminalController {
     }
 
     func toggle() { if shown { hide() } else { show() } }
+
+    /// The hotkey's and Window › Scratch Pad's toggle: as `toggle`, but a
+    /// show runs `beforeShow` first. A press while it runs does nothing.
+    func toggleFollowing() {
+        guard !preparing else { return }
+        guard !shown, let beforeShow else { return toggle() }
+        preparing = true
+        beforeShow(tab.flatMap { id in terminals.tabs.first { $0.id == id }?.view.pid }) { [weak self] in
+            self?.preparing = false
+            self?.show()
+        }
+    }
 
     /// Slides the panel down on the screen with the pointer and gives it the keys.
     func show() {

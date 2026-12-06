@@ -193,7 +193,8 @@ public struct Settings: Sendable, Equatable {
             height: take("quick_terminal.height", config.double, { QuickTerminal.heights.contains($0) }, else: quick.height),
             hideOnBlur: take("quick_terminal.hide_on_blur", config.bool, else: quick.hideOnBlur),
             tmuxSession: take("quick_terminal.tmux_session", config.string, else: quick.tmuxSession)
-                .trimmingCharacters(in: .whitespaces))
+                .trimmingCharacters(in: .whitespaces),
+            perProject: take("quick_terminal.per_project", config.bool, else: quick.perProject))
         let bell = fallback.bell
         self.bell = BellOptions(
             visual: take("bell.visual", config.bool, else: bell.visual),
