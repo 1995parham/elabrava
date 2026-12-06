@@ -38,7 +38,7 @@ public enum ControlCommand {
           Elabrava ctl session host=death-star.home.1995parham.me
           Elabrava ctl status state=blocked kind=permission app=claude-code msg="Run the tests?"
           Elabrava ctl status state=clear
-          Elabrava ctl ask app=claude-code msg="Allow Bash: npm test?" timeout_ms=25000
+          Elabrava ctl ask app=claude-code msg="Allow Bash: npm test?" always="Bash(npm test:*)" timeout_ms=25000
           Elabrava ctl agents
           Elabrava ctl reply pane=%3 text=yes
           Elabrava ctl reply pane=%3 host=death-star text="go on"
@@ -89,7 +89,7 @@ public enum ControlCommand {
     }
 
     private static let textKeys: Set = [
-        "text", "regex", "command", "directory", "title", "msg", "app", "id", "pane", "color", "host",
+        "text", "regex", "command", "directory", "title", "msg", "app", "id", "pane", "color", "host", "always",
     ]
 
     public struct Usage: Error, Equatable {

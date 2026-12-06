@@ -39,10 +39,12 @@ struct TerminalFactory {
             if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
         }
         // A click on a program status notice shows the tab and its pane;
-        // a permission request's notice has Allow and Deny.
-        view.onAgentNotification = { [notifier, live] title, body, pane, ask in
+        // a permission request's notice has Allow and Deny, and Always Allow
+        // when the ask offers it.
+        view.onAgentNotification = { [notifier, live] title, body, pane, ask, offersAlways in
             guard live.settings.desktopNotifications, notifier.canShow else { return false }
-            notifier.show(title: title, body: body, place: Agents.Place(tab: tab, pane: pane, ask: ask))
+            notifier.show(
+                title: title, body: body, place: Agents.Place(tab: tab, pane: pane, ask: ask), offersAlways: offersAlways)
             return true
         }
         view.onAskEnded = { [notifier] ask in notifier.remove(ask: ask) }
