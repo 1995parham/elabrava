@@ -287,7 +287,7 @@ import Testing
         let lines = [
             "%1\u{1F}Main\u{1F}2\u{1F}claude", "%2\u{1F}کار\u{1F}1\u{1F}vim", "3\u{1F}a\u{1F}1\u{1F}b", "%4\u{1F}a\u{1F}x\u{1F}b",
             "%5",
-        ].map { $0 + String(repeating: "\u{1F}", count: 6) }
+        ].map { $0 + String(repeating: "\u{1F}", count: 7) }
         let panes = TmuxPaneSearch.panes(lines)
         #expect(panes.map(\.pane) == ["%1", "%2"])
         #expect(panes.first?.window == main2)

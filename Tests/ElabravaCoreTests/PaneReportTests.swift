@@ -82,8 +82,9 @@ import Testing
         try bin.write("shell", "#!/bin/sh\n[ \"$1\" = -lc ] || exit 9\nexec /bin/sh -c \"$2\"\n", executable: true)
         let separator = TmuxBindings.separator
         // %3's agent keeps its record in the pane's options; %9 has none.
-        let options = ["", "working", "", "claude-code", "elabrava", "tests", "1700000000"].joined(separator: separator)
-        let none = String(repeating: separator, count: 6)
+        let options = ["", "working", "", "claude-code", "elabrava", "tests", "1700000000", "node"].joined(
+            separator: separator)
+        let none = String(repeating: separator, count: 7)
         try bin.write(
             "tmux",
             "#!/bin/sh\n[ \"$1 $2 $3\" = '-u list-panes -a' ] || exit 7\n"
