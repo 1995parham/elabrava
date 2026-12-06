@@ -10,6 +10,10 @@ final class TerminalWindow: NSWindow {
     /// The tabbing identifier that every terminal window shares.
     static let tabbing = "me.parham1995.elabrava.terminal"
 
+    /// The room between the title bar's new window button and the window's
+    /// right edge.
+    static let newWindowInset: CGFloat = 12
+
     /// The windows of this window's tab group, from left to right.
     var tabs: [NSWindow] { tabGroup?.windows ?? [self] }
 
@@ -42,16 +46,21 @@ final class TerminalWindow: NSWindow {
 
     /// The title bar's button that opens a new window, as ⌘N does. It sends
     /// `newWindow(_:)` up the responder chain, so the app opens the window.
-    /// It sits at the trailing end of the title bar and takes no room from
-    /// the terminal (`contentLayoutRect` stays the same).
+    /// It sits at the trailing end of the title bar, `newWindowInset` from
+    /// the window's edge, and takes no room from the terminal
+    /// (`contentLayoutRect` stays the same).
     func addNewWindowButton() {
         let image = NSImage(systemSymbolName: "macwindow.badge.plus", accessibilityDescription: "New Window")
         let button = NSButton(image: image ?? NSImage(), target: nil, action: #selector(ElabravaApp.newWindow(_:)))
         button.isBordered = false
         button.toolTip = "New Window (⌘N)"
         button.frame = NSRect(x: 0, y: 0, width: 34, height: 28)
+        // The holder is wider than the button, so the room on its right
+        // keeps the button off the window's edge.
+        let holder = NSView(frame: NSRect(x: 0, y: 0, width: button.frame.width + Self.newWindowInset, height: 28))
+        holder.addSubview(button)
         let accessory = NSTitlebarAccessoryViewController()
-        accessory.view = button
+        accessory.view = holder
         accessory.layoutAttribute = .trailing
         addTitlebarAccessoryViewController(accessory)
     }

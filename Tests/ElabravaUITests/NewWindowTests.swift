@@ -56,7 +56,9 @@ import Testing
         let accessory = try #require(window.titlebarAccessoryViewControllers.first)
         #expect(window.titlebarAccessoryViewControllers.count == 1)
         #expect(accessory.layoutAttribute == .trailing)
-        let button = try #require(accessory.view as? NSButton)
+        let button = try #require(accessory.view.subviews.first as? NSButton)
+        // Off the window's right edge.
+        #expect(accessory.view.frame.width - button.frame.maxX == TerminalWindow.newWindowInset)
         // Up the responder chain to the app, which ⌘N's menu item also reaches.
         #expect(button.target == nil)
         #expect(button.action == #selector(ElabravaApp.newWindow(_:)))
