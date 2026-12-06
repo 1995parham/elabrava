@@ -356,6 +356,32 @@ final class AgentsController: NSObject, NSMenuDelegate {
         named { [weak self] agents in reply(Agents.json(agents, now: self?.now() ?? 0)) }
     }
 
+    /// `ctl reply`: once tmux has given the records, `text` (cleaned by
+    /// `Control.parse`) goes
+    /// to the agent of `pane` on `host` (nil here) as the view sends it,
+    /// and its line says "answered" or "not sent" as for a reply from the
+    /// view. Only a pane that has a record is answered.
+    func reply(
+        pane: String, host: String?, text: String, then: @escaping (Result<JSON, Control.Failure>) -> Void
+    ) {
+        named { [weak self] list in
+            guard let self else { return then(.failure(Control.Failure(.notSent, "Elabrava is closing."))) }
+            let place = host.map { "tmux pane \(pane) on \($0)" } ?? "tmux pane \(pane)"
+            guard let agent = list.first(where: { $0.pane == pane && $0.host == host }),
+                let target = AgentPreview.Target(agent), let key = AgentReply.key(agent)
+            else { return then(.failure(Control.Failure(.noSuchAgent, "No agent reports a status from \(place)."))) }
+            let done: @MainActor (Bool) -> Void = { [weak self] sent in
+                self?.replies[key] = sent
+                then(
+                    sent
+                        ? .success(["agent": Agents.json([agent], now: self?.now() ?? 0)["agents"]?.array?.first ?? .null])
+                        : .failure(Control.Failure(.notSent, "tmux did not take the reply to \(place).")))
+            }
+            guard let work = send(target, text) else { return done(false) }
+            TmuxTabs.ask(work) { sent in done(sent) }
+        }
+    }
+
     // MARK: The menu bar
 
     /// `[agent_status]` changed: the menu bar's item follows `menu_bar`.

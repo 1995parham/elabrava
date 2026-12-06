@@ -15,7 +15,8 @@ public enum ControlCommand {
         quoted. `keys` also takes names with commas (keys=ctrl+c,enter).
         `tab` is $ELABRAVA_TAB when it is not given, so a shell in Elabrava
         can name its own tab; `status` and `ask` in a tmux pane name $TMUX_PANE
-        instead, and the app finds the tab that shows its session.
+        instead, and the app finds the tab that shows its session. `reply`
+        always names its pane: it never takes $TMUX_PANE.
 
           Elabrava ctl list
           Elabrava ctl open directory=/tmp
@@ -39,6 +40,8 @@ public enum ControlCommand {
           Elabrava ctl status state=clear
           Elabrava ctl ask app=claude-code msg="Allow Bash: npm test?" timeout_ms=25000
           Elabrava ctl agents
+          Elabrava ctl reply pane=%3 text=yes
+          Elabrava ctl reply pane=%3 host=death-star text="go on"
           Elabrava ctl color tab=1 color=#e5484d
           Elabrava ctl color tab=1 color=
         """
@@ -69,7 +72,7 @@ public enum ControlCommand {
                 params[key] = value
             }
         }
-        let tabless: Set = ["list", "open", "reload", "quick", "session", "agents"]
+        let tabless: Set = ["list", "open", "reload", "quick", "session", "agents", "reply"]
         // In a tmux pane `$ELABRAVA_TAB` is the tab that was there when the
         // pane started, which a restart of the app changes: `status` names
         // the pane, and the app finds its tab.
@@ -86,7 +89,7 @@ public enum ControlCommand {
     }
 
     private static let textKeys: Set = [
-        "text", "regex", "command", "directory", "title", "msg", "app", "id", "pane", "color",
+        "text", "regex", "command", "directory", "title", "msg", "app", "id", "pane", "color", "host",
     ]
 
     public struct Usage: Error, Equatable {

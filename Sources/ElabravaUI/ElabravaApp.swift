@@ -107,6 +107,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             guard let self else { return reply([:]) }
             agents.handle(reply: reply)
         }
+        terminals.onReply = { [weak self] pane, host, text, done in
+            guard let self else { return done(.failure(Control.Failure(.notSent, "Elabrava is closing."))) }
+            agents.reply(pane: pane, host: host, text: text, then: done)
+        }
         notifier.onOpen = { [weak self] place in self?.agents.show(tab: place.tab, pane: place.pane) }
         // Allow and Deny on a permission request's notice, or `none` for
         // the notice itself, its dismissal or a notice the system refused.

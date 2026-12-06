@@ -63,6 +63,10 @@ public enum Control {
         /// Every program status record of every tab, the most urgent first
         /// (`Agents`), with the window of each tmux pane.
         case agents
+        /// A reply to the agent of a tmux pane that has a record: the text,
+        /// cleaned (`AgentReply.cleaned`), and Enter, sent to the pane as the
+        /// agents view sends it; `host` names a pane of a host's tab.
+        case reply(pane: String, host: String?, text: String)
         /// The tab's colour, over the rules of `[tab_colors]`; nil gives
         /// the tab back to the rules.
         case color(tab: Int, color: TabColors.Color?)
@@ -70,7 +74,7 @@ public enum Control {
         public var tab: Int? {
             switch self {
             case .status(.tab(let tab), _), .ask(.tab(let tab), _, _, _): tab
-            case .list, .open, .reload, .quick, .session, .status, .ask, .agents: nil
+            case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
                 .palette(let tab, _, _), .color(let tab, _):
@@ -185,6 +189,10 @@ public enum Control {
         /// `output` cannot read the output while a full-screen program
         /// shows the alternate screen.
         case alternateScreen = "alternate_screen"
+        /// `reply` named a pane that has no agent's record.
+        case noSuchAgent = "no_such_agent"
+        /// `reply`'s tmux failed, did not answer or cannot be asked.
+        case notSent = "not_sent"
     }
 
     public struct Failure: Error, Sendable, Equatable {
@@ -285,6 +293,18 @@ public enum Control {
             return .links(tab: try tab())
         case "agents":
             return .agents
+        case "reply":
+            guard let pane = try string("pane"), AgentReply.arguments(pane: pane, text: "") != nil else {
+                throw Failure(.badRequest, "`reply` needs `pane`, a tmux pane such as %3.")
+            }
+            let host = try string("host")
+            if let host, host.trimmingCharacters(in: .whitespaces).isEmpty {
+                throw Failure(.badRequest, "`host` is not empty.")
+            }
+            guard let text = try string("text").flatMap(AgentReply.cleaned) else {
+                throw Failure(.badRequest, "`reply` needs `text` with more than spaces and control characters.")
+            }
+            return .reply(pane: pane, host: host, text: text)
         case "reload":
             return .reload
         case "zoom":
@@ -412,7 +432,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands", "palette", "session", "status", "ask", "agents", "color",
+        "commands", "palette", "session", "status", "ask", "agents", "reply", "color",
     ]
 
     static var keyNames: String {

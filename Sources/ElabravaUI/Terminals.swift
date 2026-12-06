@@ -51,6 +51,9 @@ final class Terminals {
     /// The control socket's `agents`, answered when tmux has named the
     /// panes' windows; the app delegate sets it (`AgentsController`).
     var onAgents: ((@escaping (JSON) -> Void) -> Void)?
+    /// The control socket's `reply`, answered when tmux has taken the text
+    /// or failed; the app delegate sets it (`AgentsController`).
+    var onReply: ((String, String?, String, @escaping (Result<JSON, Control.Failure>) -> Void) -> Void)?
 
     /// Shows a window of its own that the control socket opened, behind
     /// the window in front; a test swaps it for a recorder, so that no
@@ -228,6 +231,14 @@ final class Terminals {
         case .agents:
             guard let onAgents else { return fail(.badRequest, "Elabrava cannot list the agents now.") }
             onAgents(answer)
+        case .reply(let pane, let host, let text):
+            guard let onReply else { return fail(.badRequest, "Elabrava cannot reply to an agent now.") }
+            onReply(pane, host, text) { result in
+                switch result {
+                case .success(let result): answer(result)
+                case .failure(let failure): reply(Control.Response(id: id, error: failure))
+                }
+            }
         case .session(let target):
             guard let onSession else { return fail(.badRequest, "[tmux] tabs is off, or tmux was not found.") }
             onSession(target) { [weak self] shown in

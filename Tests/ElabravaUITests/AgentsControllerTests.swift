@@ -125,6 +125,37 @@ import Testing
         #expect(shown == [main.window])
     }
 
+    @Test func ctlReplyAnswersAPanesAgentAndMarksItsLine() async throws {
+        let sends = Sends()
+        agents.send = sends.work
+        terminals.onReply = { [agents] in agents.reply(pane: $0, host: $1, text: $2, then: $3) }
+        let main = paneTab([("%3", "state=blocked:kind=permission:app=claude-code")])
+        let answer = try #require(await handle(#"{"id":1,"method":"reply","params":{"pane":"%3","text":"yes"}}"#))
+        #expect(answer["result"]?["agent"]?["pane"] == .string("%3"))
+        #expect(answer["result"]?["agent"]?["place"] == .string("Main %3"))
+        #expect(sends.sent.map(\.text) == ["yes"])
+        #expect(sends.sent.map(\.target) == [AgentPreview.Target(pane: "%3")])
+        // The view says it was answered, as for a reply from the view.
+        agents.show(over: main.view)
+        #expect(try #require(main.view.commandPalette).rows.first?.item.shortcut == "answered")
+        // Only a pane that has a record: not another pane, a host's pane of the same id, or the tab.
+        for params in [#"{"pane":"%4","text":"yes"}"#, #"{"pane":"%3","host":"death-star","text":"yes"}"#] {
+            let refused = try #require(await handle(#"{"id":2,"method":"reply","params":\#(params)}"#))
+            #expect(refused["error"]?["code"] == .string("no_such_agent"))
+        }
+        #expect(sends.sent.count == 1)
+        // tmux failing, or no tmux to ask, is not sent.
+        sends.answer = false
+        let failed = try #require(await handle(#"{"id":3,"method":"reply","params":{"pane":"%3","text":"go on"}}"#))
+        #expect(failed["error"]?["code"] == .string("not_sent"))
+        sends.reachable = false
+        let none = try #require(await handle(#"{"id":4,"method":"reply","params":{"pane":"%3","text":"go on"}}"#))
+        #expect(none["error"]?["code"] == .string("not_sent"))
+        #expect(sends.sent.map(\.text) == ["yes", "go on", "go on"])
+        agents.show(over: main.view)
+        #expect(try #require(main.view.commandPalette).rows.first?.item.shortcut == "not sent")
+    }
+
     @Test func aHostsPaneIsNamedAndShownOverItsSharedConnection() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("elabrava-agents-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

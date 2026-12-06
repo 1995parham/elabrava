@@ -116,4 +116,29 @@ import Testing
             !AgentReply.remote(
                 pane: "%3", text: "yes", host: "death-star", controlPath: "/s/%C", ssh: "/nonexistent/ssh", environment: [:]))
     }
+
+    private func call(_ params: String) -> Control.Call? {
+        try? Control.parse(#"{"id":1,"method":"reply","params":\#(params)}"#).get().call
+    }
+
+    @Test func ctlReplyNamesAPaneAndTakesTheCleanedText() throws {
+        #expect(call(#"{"pane":"%3","text":"yes\n"}"#) == .reply(pane: "%3", host: nil, text: "yes"))
+        #expect(
+            call(#"{"pane":"%12","host":"death-star","text":"go \u001b[Aon"}"#)
+                == .reply(pane: "%12", host: "death-star", text: "go [Aon"))
+        #expect(call(#"{"pane":"%3","text":"yes"}"#)?.tab == nil)
+        #expect(call(#"{"text":"yes"}"#) == nil)
+        #expect(call(#"{"pane":"3","text":"yes"}"#) == nil)
+        #expect(call(#"{"pane":"%3a","text":"yes"}"#) == nil)
+        #expect(call(#"{"pane":"%3"}"#) == nil)
+        #expect(call(#"{"pane":"%3","text":"  \n\t"}"#) == nil)
+        #expect(call(#"{"pane":"%3","host":" ","text":"yes"}"#) == nil)
+        #expect(call(#"{"pane":"%3","text":7}"#) == nil)
+        // The command never takes $TMUX_PANE or $ELABRAVA_TAB for it, and keeps `42` as text.
+        let line = try ControlCommand.request(
+            ["reply", "pane=%4", "text=42"], environment: ["ELABRAVA_TAB": "3", "TMUX_PANE": "%7"]
+        ).get()
+        #expect(line.contains(#""pane":"%4""#) && line.contains(#""text":"42""#))
+        #expect(!line.contains("%7") && !line.contains(#""tab""#))
+    }
 }
