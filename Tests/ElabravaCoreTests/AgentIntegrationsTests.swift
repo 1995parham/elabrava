@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// The status hooks for other coding agents in `integrations/` (Codex,
-/// Gemini CLI, GitHub Copilot CLI, Grok Build)
+/// Gemini CLI, GitHub Copilot CLI, Grok Build, and the Amp plugin's script)
 /// and their shared reporter `integrations/lib/elabrava-report.sh`: the
 /// sample configs, and each script run with its agent's events against a
 /// fake `ctl` and, where tmux is installed, a private tmux server.
@@ -322,6 +322,50 @@ import Testing
                     "status|state=error|\(main)",
                     "status|state=clear|",
                     "status|state=done|app=grok-build|title=repo|",
+                ].map { "ctl|" + $0 })
+    }
+
+    // MARK: Amp
+
+    @Test func ampPluginListensOnlyToTheEventsItMaps() throws {
+        let plugin = try String(
+            contentsOf: Self.integrations.appending(path: "amp/elabrava.ts"), encoding: .utf8)
+        let events = try Regex(#"amp\.on\('([a-z.]+)'"#)
+        #expect(
+            Set(plugin.matches(of: events).map { String($0.output[1].substring ?? "") }) == [
+                "session.start", "agent.start", "agent.end",
+            ])
+        // tool.call must return a decision: the plugin never takes one, so no tool waits on it.
+        #expect(!plugin.contains("on('tool.call'"))
+        #expect(plugin.contains("export default function (amp: PluginAPI)"))
+        #expect(plugin.contains("amp.onDispose("))
+        // The report goes as arguments, never through Amp's shell template.
+        #expect(plugin.contains("Bun.spawn([script, state, thread, folder]"))
+        #expect(!plugin.contains(".$`"))
+        #expect(plugin.contains("/.local/share/elabrava/integrations/amp/elabrava-status.sh"))
+        #expect(FileManager.default.isExecutableFile(atPath: Self.script("amp").path))
+    }
+
+    @Test(.enabled(if: jq != nil)) func ampScriptReportsTheStateItIsGiven() throws {
+        let run = try Run("amp")
+        for state in ["idle", "working", "blocked", "done", "error", "sleeping", "clear"] {
+            #expect(try run.event([:], arguments: [state, "T-1", "/work/my proj"]) == "")
+        }
+        // No folder, no title; a folder's control characters become spaces.
+        try run.event([:], arguments: ["done", "T-1"])
+        try run.event([:], arguments: ["done", "T-1", "/work/a\u{1B}[31mb"])
+        try run.event([:])
+        let main = "app=amp|title=my proj|"
+        #expect(
+            run.reports
+                == [
+                    "status|state=idle|\(main)",
+                    "status|state=working|\(main)",
+                    "status|state=done|\(main)",
+                    "status|state=error|\(main)",
+                    "status|state=clear|",
+                    "status|state=done|app=amp|",
+                    "status|state=done|app=amp|title=a [31mb|",
                 ].map { "ctl|" + $0 })
     }
 
