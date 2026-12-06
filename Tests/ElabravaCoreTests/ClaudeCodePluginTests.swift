@@ -211,6 +211,57 @@ import Testing
         #expect(edit.reports.first?.contains("msg=Allow Edit: /w/a.swift?|") == true)
     }
 
+    @Test(.enabled(if: jq != nil)) func alwaysAllowKeepsOnlyTheSuggestedAllowRules() throws {
+        let allowRule: [String: Any] = [
+            "type": "addRules", "behavior": "allow", "destination": "localSettings",
+            "rules": [["toolName": "Bash", "ruleContent": "npm test:*"], ["toolName": "Read"]],
+        ]
+        let suggestions: [[String: Any]] = [
+            allowRule, ["type": "setMode", "mode": "acceptEdits", "destination": "session"],
+            ["type": "addDirectories", "directories": ["/elsewhere"], "destination": "session"],
+            [
+                "type": "addRules", "behavior": "deny", "destination": "session",
+                "rules": [["toolName": "Bash", "ruleContent": "rm -rf /"]],
+            ],
+        ]
+        let main = "app=claude-code|title=my proj|"
+        let asked = "ctl|ask|state=blocked|kind=permission|\(main)msg=Allow Bash: npm test?|"
+        func ask(_ suggestions: [[String: Any]]?) throws -> (printed: String, reports: [String]) {
+            let run = try Run()
+            run.environment["ELABRAVA_FAKE_ANSWER"] = #"{"id":1,"result":{"decision":"always","tab":null}}"#
+            var request: [String: Any] = [
+                "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": ["command": "npm test"],
+            ]
+            if let suggestions { request["permission_suggestions"] = suggestions }
+            let printed = try run.event(request)
+            #expect(run.status == 0)
+            return (printed, run.reports)
+        }
+        // The notice names the allow rules; the decision keeps the one
+        // allow entry, as Claude Code gave it, and nothing else.
+        let always = try ask(suggestions)
+        #expect(
+            always.reports == [
+                asked + "always=Bash(npm test:*), Read|timeout_ms=25000|", "ctl|status|state=working|\(main)",
+            ])
+        let output = try #require(
+            JSONSerialization.jsonObject(with: Data(always.printed.utf8)) as? [String: Any])
+        let specific = try #require(output["hookSpecificOutput"] as? [String: Any])
+        #expect(specific["hookEventName"] as? String == "PermissionRequest")
+        let decision = try #require(specific["decision"] as? [String: Any])
+        #expect(decision["behavior"] as? String == "allow")
+        let kept = try #require(decision["updatedPermissions"] as? [Any])
+        #expect(kept.count == 1)
+        #expect((kept.first as? NSDictionary) == (allowRule as NSDictionary))
+        #expect(always.printed.hasSuffix("}\n") && !always.printed.dropLast().contains("\n"))
+        // No allow rule suggested: no Always Allow, and `always` prints nothing.
+        for none in [nil, [suggestions[1]], [suggestions[3]]] as [[[String: Any]]?] {
+            let plain = try ask(none)
+            #expect(plain.printed == "")
+            #expect(plain.reports == [asked + "timeout_ms=25000|"])
+        }
+    }
+
     @Test(.enabled(if: jq != nil)) func theDoneReportCarriesTheStartOfTheLastAnswer() throws {
         let run = try Run()
         try run.event(["hook_event_name": "Stop", "last_assistant_message": "Done.\nAll tests pass."])

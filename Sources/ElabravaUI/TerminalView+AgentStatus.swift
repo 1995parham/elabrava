@@ -87,27 +87,33 @@ extension TerminalView {
         let text = notice.text(tab: Tabs.title(terminal.title))
         Self.agentLog.info("a program is \(notice.report.state.rawValue, privacy: .public) behind")
         if let onAgentNotification {
-            // A permission request's notice gets Allow and Deny; its
+            // A permission request's notice gets Allow and Deny, and Always
+            // Allow with the rule it keeps when the ask offers one; its
             // reminder never does, as it waits while the ask does.
             let ask =
                 !notice.reminder && notice.report.state == .blocked && notice.report.kind == .permission
                 ? status.asks.token(pane: notice.pane, id: notice.report.id) : nil
-            if onAgentNotification(text.title, text.body, notice.pane, ask), let ask { status.asks.notified(ask) }
+            let always = ask.flatMap(status.asks.always)
+            let body = always.map { PermissionAsks.body(text.body, always: $0) } ?? text.body
+            if onAgentNotification(text.title, body, notice.pane, ask, always != nil), let ask {
+                status.asks.notified(ask)
+            }
         } else {
             onNotification?(text.title, text.body)
         }
     }
 
     /// The control socket's `ask`: the report goes in as `status` writes
-    /// it, and `reply` gets the person's click on Allow or Deny of its
-    /// notice, or `none` when no notice went, the record changed, a newer
-    /// ask came for it, the tab closed or `timeout` (milliseconds) passed.
+    /// it, and `reply` gets the person's click on Allow, Always Allow (with
+    /// `always`, the rule it keeps) or Deny of its notice, or `none` when no
+    /// notice went, the record changed, a newer ask came for it, the tab
+    /// closed or `timeout` (milliseconds) passed.
     func ask(
-        _ report: String, pane: String?, id: String, timeout: Int,
+        _ report: String, pane: String?, id: String, always: String? = nil, timeout: Int,
         reply: @escaping (PermissionAsks.Decision) -> Void
     ) {
         let token = UUID().uuidString
-        let earlier = status.asks.open(token: token, pane: pane, id: id) { [weak self] decision in
+        let earlier = status.asks.open(token: token, pane: pane, id: id, always: always) { [weak self] decision in
             self?.status.askTimers.removeValue(forKey: token)?.cancel()
             reply(decision)
         }
@@ -126,7 +132,7 @@ extension TerminalView {
         if status.asks.answer(token, .none) { asksEnded([token]) }
     }
 
-    /// A click on the notice of the ask `token`: Allow, Deny, or `none` for
+    /// A click on the notice of the ask `token`: Allow, Always Allow, Deny, or `none` for
     /// the notice itself or its dismissal. False when the ask has answered.
     @discardableResult
     func decide(_ token: String, _ decision: PermissionAsks.Decision) -> Bool {

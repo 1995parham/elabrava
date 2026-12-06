@@ -218,15 +218,15 @@ final class Terminals {
                 }
                 answer(status(tab, report, pane: pane))
             }
-        case .ask(.tab(let tab), let report, let askID, let milliseconds):
-            ask(tab, report, pane: nil, id: askID, milliseconds: milliseconds, reply: answer)
-        case .ask(.pane(let pane), let report, let askID, let milliseconds):
+        case .ask(.tab(let tab), let report, let askID, let always, let milliseconds):
+            ask(tab, report, pane: nil, id: askID, always: always, milliseconds: milliseconds, reply: answer)
+        case .ask(.pane(let pane), let report, let askID, let always, let milliseconds):
             guard let tabOfPane else { return fail(.noSuchTab, "No tab shows the session of tmux pane \(pane).") }
             tabOfPane(pane) { [weak self] tab in
                 guard let self, let tab, entries[tab] != nil else {
                     return fail(.noSuchTab, "No tab shows the session of tmux pane \(pane).")
                 }
-                ask(tab, report, pane: pane, id: askID, milliseconds: milliseconds, reply: answer)
+                ask(tab, report, pane: pane, id: askID, always: always, milliseconds: milliseconds, reply: answer)
             }
         case .agents:
             guard let onAgents else { return fail(.badRequest, "Elabrava cannot list the agents now.") }
@@ -276,9 +276,10 @@ final class Terminals {
     /// `ask`: the report goes to `tab` as `status` gives it, and the answer
     /// waits for the person's click on its notice (`TerminalView.ask`).
     private func ask(
-        _ tab: Int, _ report: String, pane: String?, id: String, milliseconds: Int, reply: @escaping (JSON) -> Void
+        _ tab: Int, _ report: String, pane: String?, id: String, always: String?, milliseconds: Int,
+        reply: @escaping (JSON) -> Void
     ) {
-        entries[tab]!.view.ask(report, pane: pane, id: id, timeout: milliseconds) { [weak self] decision in
+        entries[tab]!.view.ask(report, pane: pane, id: id, always: always, timeout: milliseconds) { [weak self] decision in
             let info = self?.entries[tab] != nil ? self?.info(tab) : nil
             reply(["decision": .string(decision.rawValue), "tab": info ?? .null])
         }

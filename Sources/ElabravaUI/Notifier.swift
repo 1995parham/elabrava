@@ -17,17 +17,22 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        // A permission request's notice (`ctl ask`): Allow needs the Mac
-        // unlocked; the dismissal comes to `didReceive` too.
+        // A permission request's notice (`ctl ask`), with Always Allow when
+        // the ask offers it: Allow and Always Allow need the Mac unlocked;
+        // the dismissal comes to `didReceive` too. The rule Always Allow
+        // keeps is in the body, as an action's title must stay short.
+        let allow = UNNotificationAction(
+            identifier: PermissionAsks.allowAction, title: "Allow", options: [.authenticationRequired])
+        let always = UNNotificationAction(
+            identifier: PermissionAsks.alwaysAction, title: "Always Allow", options: [.authenticationRequired])
+        let deny = UNNotificationAction(identifier: PermissionAsks.denyAction, title: "Deny", options: [])
         center.setNotificationCategories([
             UNNotificationCategory(
-                identifier: PermissionAsks.category,
-                actions: [
-                    UNNotificationAction(
-                        identifier: PermissionAsks.allowAction, title: "Allow", options: [.authenticationRequired]),
-                    UNNotificationAction(identifier: PermissionAsks.denyAction, title: "Deny", options: []),
-                ],
-                intentIdentifiers: [], options: [.customDismissAction])
+                identifier: PermissionAsks.category, actions: [allow, deny], intentIdentifiers: [],
+                options: [.customDismissAction]),
+            UNNotificationCategory(
+                identifier: PermissionAsks.alwaysCategory, actions: [allow, always, deny], intentIdentifiers: [],
+                options: [.customDismissAction]),
         ])
         self.center = center
     }
@@ -55,21 +60,24 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// the pane it came from; the app delegate shows them.
     var onOpen: ((Agents.Place) -> Void)?
     /// The answer to a permission request's notice (`Agents.Place.ask`):
-    /// Allow, Deny, or `none` for a click on the notice, its dismissal, or
+    /// Allow, Always Allow, Deny, or `none` for a click on the notice, its dismissal, or
     /// a notice the system refused.
     var onDecide: ((Agents.Place, String, PermissionAsks.Decision) -> Void)?
 
     /// `place` is the tab and pane of a program status notice, kept in the
     /// notification for a click (`onOpen`); with an `ask` the notice has
-    /// Allow and Deny (`onDecide`), and the ask's token is its identifier.
-    func show(title: String, body: String, place: Agents.Place? = nil) {
+    /// Allow and Deny (`onDecide`), and Always Allow with `offersAlways`,
+    /// and the ask's token is its identifier.
+    func show(title: String, body: String, place: Agents.Place? = nil, offersAlways: Bool = false) {
         guard let center else { return }
         let content = UNMutableNotificationContent()
         content.title = title.isEmpty ? "Elabrava" : title
         content.body = body
         content.sound = .default
         if let place { content.userInfo = place.userInfo }
-        if place?.ask != nil { content.categoryIdentifier = PermissionAsks.category }
+        if place?.ask != nil {
+            content.categoryIdentifier = offersAlways ? PermissionAsks.alwaysCategory : PermissionAsks.category
+        }
         let request = UNNotificationRequest(identifier: place?.ask ?? UUID().uuidString, content: content, trigger: nil)
         let log = log
         log.info("a program asks for a notification: \(content.title, privacy: .private)")
@@ -114,7 +122,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// A click on a notification: a program status notice shows its tab
     /// and pane; any other only brings the app forward, as macOS does. On a
-    /// permission request's notice Allow and Deny answer it, and the notice
+    /// permission request's notice Allow, Always Allow and Deny answer it, and the notice
     /// itself and its dismissal answer `none`. Only this click answers an
     /// ask: nothing a program writes reaches it.
     nonisolated func userNotificationCenter(

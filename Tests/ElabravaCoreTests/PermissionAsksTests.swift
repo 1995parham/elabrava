@@ -15,14 +15,33 @@ import Testing
             call(#"{"tab":2,"app":"claude-code","msg":"Allow Bash?"}"#)
                 == .ask(
                     .tab(2), report: "state=blocked:kind=permission:app=claude-code:msg=QWxsb3cgQmFzaD8=", id: "",
-                    timeoutMilliseconds: 25000))
+                    always: nil, timeoutMilliseconds: 25000))
         #expect(
             call(#"{"pane":"%3","state":"blocked","kind":"permission","id":"a","timeout_ms":5000}"#)
-                == .ask(.pane("%3"), report: "state=blocked:kind=permission:id=a", id: "a", timeoutMilliseconds: 5000))
+                == .ask(
+                    .pane("%3"), report: "state=blocked:kind=permission:id=a", id: "a", always: nil,
+                    timeoutMilliseconds: 5000))
         #expect(call(#"{"tab":2}"#)?.tab == 2)
         #expect(call(#"{"pane":"%3"}"#)?.tab == nil)
         #expect(call(#"{"tab":1,"timeout_ms":0}"#) != nil)
         #expect(Control.methods.contains("ask"))
+    }
+
+    @Test func anAskMayNameTheRuleAlwaysAllowKeeps() {
+        func always(_ value: String) -> String?? {
+            guard case .ask(_, let report, _, let always, _) = call(#"{"tab":1,"always":\#(value)}"#) else { return nil }
+            #expect(report == "state=blocked:kind=permission")
+            return .some(always)
+        }
+        #expect(always(#""Bash(npm test:*)""#) == "Bash(npm test:*)")
+        #expect(always(#"" a\tb\u202e ""#) == "a b")
+        #expect(always(#""   ""#) == .some(nil))
+        #expect(always("\"" + String(repeating: "x", count: 300) + "\"") == String(repeating: "x", count: 199) + "…")
+        #expect(always("42") == nil)
+        let request = try? ControlCommand.request(
+            ["ask", "always=Bash(npm test:*), Read"], environment: ["ELABRAVA_TAB": "3"]
+        ).get()
+        #expect(request?.contains(#""always":"Bash(npm test:*), Read""#) == true)
     }
 
     @Test func anAskForAnythingElseIsRefused() {
@@ -110,8 +129,29 @@ import Testing
         #expect(settle() == ["q"])
     }
 
+    @Test func alwaysAnswersOnlyAnAskThatOffersIt() {
+        let asks = PermissionAsks()
+        let answers = Answers()
+        _ = asks.open(token: "a", pane: "%1", id: "", always: "Bash(npm test:*)", reply: answers.reply("a"))
+        _ = asks.open(token: "b", pane: "%2", id: "", reply: answers.reply("b"))
+        #expect(asks.always("a") == "Bash(npm test:*)")
+        #expect(asks.always("b") == nil)
+        #expect(asks.always("unknown") == nil)
+        #expect(asks.answer("a", .always))
+        #expect(asks.answer("b", .always))
+        #expect(answers.given == ["a": [.always], "b": [.none]])
+        #expect(asks.always("a") == nil)
+    }
+
+    @Test func theAlwaysNoticeNamesItsRule() {
+        #expect(
+            PermissionAsks.body("Allow Bash: npm test?\nIn an Elabrava tab.", always: "Bash(npm test:*)")
+                == "Allow Bash: npm test?\nIn an Elabrava tab.\nAlways Allow keeps the rule \u{2068}Bash(npm test:*)\u{2069}.")
+    }
+
     @Test func theNoticesActionsDecide() {
         #expect(PermissionAsks.decision(forAction: PermissionAsks.allowAction) == .allow)
+        #expect(PermissionAsks.decision(forAction: PermissionAsks.alwaysAction) == .always)
         #expect(PermissionAsks.decision(forAction: PermissionAsks.denyAction) == .deny)
         #expect(PermissionAsks.decision(forAction: "com.apple.UNNotificationDefaultActionIdentifier") == .none)
         #expect(PermissionAsks.decision(forAction: "com.apple.UNNotificationDismissActionIdentifier") == .none)

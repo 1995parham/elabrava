@@ -58,8 +58,8 @@ public enum Control {
         /// A permission request (`state=blocked:kind=permission`, the record
         /// `id`) written as `status` writes it; the answer waits for a click
         /// on Allow or Deny of its notification (`PermissionAsks`), at most
-        /// the time given.
-        case ask(StatusTarget, report: String, id: String, timeoutMilliseconds: Int)
+        /// the time given. With `always`, the rule its Always Allow keeps.
+        case ask(StatusTarget, report: String, id: String, always: String?, timeoutMilliseconds: Int)
         /// Every program status record of every tab, the most urgent first
         /// (`Agents`), with the window of each tmux pane.
         case agents
@@ -73,7 +73,7 @@ public enum Control {
 
         public var tab: Int? {
             switch self {
-            case .status(.tab(let tab), _), .ask(.tab(let tab), _, _, _): tab
+            case .status(.tab(let tab), _), .ask(.tab(let tab), _, _, _, _): tab
             case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
@@ -369,7 +369,9 @@ public enum Control {
                 throw Failure(.badRequest, "`timeout_ms` is an integer from 0 to \(longestWait).")
             }
             let (target, report) = try statusTarget(params, state: "blocked", kind: "permission")
-            return .ask(target, report: report, id: try string("id") ?? "", timeoutMilliseconds: timeout)
+            return .ask(
+                target, report: report, id: try string("id") ?? "", always: try string("always").flatMap(askRule),
+                timeoutMilliseconds: timeout)
         case "color":
             let text = try string("color") ?? ""
             guard text.isEmpty || TabColors.Color(text) != nil else {
@@ -415,6 +417,14 @@ public enum Control {
         }
         guard let tab = params["tab"]?.int else { throw Failure(.badRequest, "`tab` is an integer.") }
         return (.tab(tab), report)
+    }
+
+    /// `ask`'s `always` as the notice shows it: cleaned, at most 200
+    /// characters; nil when nothing is left.
+    static func askRule(_ text: String) -> String? {
+        let rule = ProgramText.cleaned(text)
+        guard !rule.isEmpty else { return nil }
+        return rule.count > 200 ? rule.prefix(199) + "…" : rule
     }
 
     /// Whether `name` may go in an OSC 7501 report as it is (`status`'s
