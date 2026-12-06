@@ -128,22 +128,22 @@ import Testing
     /// A view whose permission notices and ended asks are recorded; the
     /// notices go unless `shows` is false (desktop notices off).
     @MainActor private final class AskRecorder {
-        var notices: [(title: String, pane: String?, ask: String?)] = []
+        var notices: [(title: String, body: String, pane: String?, ask: String?, offersAlways: Bool)] = []
         var ended: [String] = []
         var answers: [PermissionAsks.Decision] = []
         var shows = true
 
         func watch(_ view: TerminalView) {
-            view.onAgentNotification = { [unowned self] title, _, pane, ask in
-                notices.append((title, pane, ask))
+            view.onAgentNotification = { [unowned self] title, body, pane, ask, offersAlways in
+                notices.append((title, body, pane, ask, offersAlways))
                 return shows
             }
             view.onAskEnded = { [unowned self] in ended.append($0) }
         }
 
-        func ask(_ view: TerminalView, pane: String? = nil, timeout: Int = 25000) {
+        func ask(_ view: TerminalView, pane: String? = nil, always: String? = nil, timeout: Int = 25000) {
             view.ask(
-                "state=blocked:kind=permission:app=claude-code", pane: pane, id: "", timeout: timeout
+                "state=blocked:kind=permission:app=claude-code", pane: pane, id: "", always: always, timeout: timeout
             ) { [unowned self] in answers.append($0) }
         }
     }
@@ -158,6 +158,8 @@ import Testing
         let ask = try #require(recorder.notices.first?.ask)
         #expect(recorder.notices.first?.pane == "%2")
         #expect(recorder.notices.first?.title == "\u{2068}claude-code\u{2069} asks for permission")
+        #expect(recorder.notices.first?.offersAlways == false)
+        #expect(recorder.notices.first?.body.contains("Always Allow") == false)
         #expect(recorder.answers.isEmpty)
         // Nothing a program writes answers it, the same report again included.
         view.terminal.write(osc("state=blocked:kind=permission:app=claude-code"))
@@ -174,6 +176,30 @@ import Testing
         other.terminal.write(osc("state=blocked:kind=permission:app=claude-code"))
         #expect(screen.notices.count == 1)
         #expect(screen.notices.first?.ask == nil)
+    }
+
+    @Test func anAskWithARuleOffersAlwaysAllow() throws {
+        let (view, _, _) = view()
+        let recorder = AskRecorder()
+        recorder.watch(view)
+        recorder.ask(view, pane: "%2", always: "Bash(npm test:*)")
+        let notice = try #require(recorder.notices.first)
+        let ask = try #require(notice.ask)
+        #expect(notice.offersAlways)
+        #expect(notice.body.hasSuffix("\nAlways Allow keeps the rule \u{2068}Bash(npm test:*)\u{2069}."))
+        #expect(view.decide(ask, .always))
+        #expect(!view.decide(ask, .allow))
+        #expect(recorder.answers == [.always])
+        // An ask without a rule (in another tab, past the 3-second limit):
+        // an `always` is no answer.
+        let (other, _, _) = self.view()
+        let plain = AskRecorder()
+        plain.watch(other)
+        plain.ask(other, pane: "%3")
+        let token = try #require(plain.notices.first?.ask)
+        #expect(plain.notices.first?.offersAlways == false)
+        #expect(other.decide(token, .always))
+        #expect(plain.answers == [.none])
     }
 
     @Test func noNoticeMeansNoWait() {
@@ -223,7 +249,12 @@ import Testing
         #expect(view.status.askTimers.isEmpty)
     }
 
-    @Test func theSocketsAskAnswersWithTheClick() throws {
+    /// Deny on a plain ask; Always Allow on an ask that names its rule.
+    @Test(arguments: [
+        (#""app":"claude-code""#, PermissionAsks.Decision.deny, false),
+        (#""app":"claude-code","always":"Bash(npm test:*)""#, .always, true),
+    ])
+    func theSocketsAskAnswersWithTheClick(params: String, click: PermissionAsks.Decision, offersAlways: Bool) throws {
         _ = NSApplication.shared
         let terminals = Terminals()
         terminals.makeWindow = { _, _, _ in
@@ -242,14 +273,15 @@ import Testing
         // the tab's shell, which has no program in front here.
         terminals.tabOfPane = { _, then in then(tab) }
         var replies: [String] = []
-        let request = try Control.parse(#"{"id":7,"method":"ask","params":{"pane":"%4","app":"claude-code"}}"#).get()
+        let request = try Control.parse(#"{"id":7,"method":"ask","params":{"pane":"%4",\#(params)}}"#).get()
         terminals.handle(request) { replies.append($0.line) }
         #expect(replies.isEmpty)
         #expect(recorder.notices.first?.pane == "%4")
+        #expect(recorder.notices.first?.offersAlways == offersAlways)
         let ask = try #require(recorder.notices.first?.ask)
-        #expect(terminals.view(ofTab: tab)?.decide(ask, .deny) == true)
+        #expect(terminals.view(ofTab: tab)?.decide(ask, click) == true)
         #expect(replies.count == 1)
-        #expect(replies.first?.contains(#""decision":"deny""#) == true)
+        #expect(replies.first?.contains(#""decision":"\#(click.rawValue)""#) == true)
         #expect(replies.first?.contains(#""id":7"#) == true)
     }
 }
