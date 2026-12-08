@@ -23,6 +23,9 @@ extension TerminalView {
     /// Pastes `text`, after asking when `[clipboard] paste_protection`
     /// finds it unsafe for the program that reads it.
     func pasteChecked(_ text: String) {
+        // In a broadcast every tab gets the paste (`TerminalView+Broadcast`).
+        let receivers = broadcastReceivers()
+        guard receivers.isEmpty else { return broadcastPaste(text, receivers: receivers.count) }
         guard settings.clipboard.pasteProtection else { return sendPaste(text) }
         guard !pasteGuard.asking else { return }
         let bracketed = terminal.bracketedPaste
@@ -43,11 +46,16 @@ extension TerminalView {
 
     private func decidePaste(_ text: String, bracketed: Bool) {
         guard case .ask(let reasons) = PasteProtection.check(text, bracketed: bracketed) else { return sendPaste(text) }
-        let question = PasteProtection.question(for: text, reasons: reasons)
-        let answer = { [weak self] (paste: Bool) in
+        askToPaste(PasteProtection.question(for: text, reasons: reasons)) { [weak self] in self?.sendPaste(text) }
+    }
+
+    /// Shows `question` and calls `paste` when the person pastes; one
+    /// question at a time.
+    func askToPaste(_ question: PasteProtection.Question, then paste: @escaping () -> Void) {
+        let answer = { [weak self] (allowed: Bool) in
             guard let self else { return }
             pasteGuard.asking = false
-            if paste { sendPaste(text) }
+            if allowed { paste() }
         }
         if let ask = pasteGuard.ask {
             pasteGuard.asking = true

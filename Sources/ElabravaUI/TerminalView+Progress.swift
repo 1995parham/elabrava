@@ -96,15 +96,17 @@ extension TerminalView {
     }
 
     /// The tab's title: the program's (or the one the app gave), after the
-    /// bell's mark, the progress and the program status, the square of the
-    /// tab's colour, and the lock while the tab wants secure input. An ssh
-    /// tab's has the connection's mark first while it waits
-    /// (`TerminalView+Reconnect`).
+    /// bell's mark, the progress and the program status, the broadcast's
+    /// mark (`TerminalView+Broadcast`), the square of the tab's colour, and
+    /// the lock while the tab wants secure input. An ssh tab's has the
+    /// connection's mark first while it waits (`TerminalView+Reconnect`).
     func showTitle() {
         let title = Tabs.title(
             baseTitle, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current,
             connection: connectionMark)
-        onTitle?(SecureInput.title(TabColors.title(title, mark: tabColor.mark), secure: wantsSecureInput))
+        broadcastShown = inBroadcast
+        let marked = TabColors.title(Broadcast.title(title, on: broadcastShown), mark: tabColor.mark)
+        onTitle?(SecureInput.title(marked, secure: wantsSecureInput))
     }
 
     /// Gives the tab a title of the app's (a tmux session's name), which

@@ -114,6 +114,13 @@ public final class TerminalView: NSView {
     /// The title the app gave the tab (a tmux session's name), shown until
     /// its program sets one.
     var givenTitle: String?
+    /// The windows that broadcast input (`TerminalView+Broadcast`); nil
+    /// for a tab in none, as in the tests.
+    weak var broadcaster: Broadcaster?
+    /// Whether the title shows the broadcast's mark now.
+    var broadcastShown = false
+    /// Where typed bytes go instead of the pty; a test reads them.
+    var typedOutput: ((Data) -> Void)?
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -405,7 +412,7 @@ public final class TerminalView: NSView {
             terminal.scrollToBottom()
             needsDisplay = true
         }
-        pty?.write(input)
+        if let typedOutput { typedOutput(input) } else { pty?.write(input) }
         inputSent(input)
     }
 

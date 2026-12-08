@@ -17,6 +17,9 @@ final class TerminalWindow: NSWindow {
     /// The windows of this window's tab group, from left to right.
     var tabs: [NSWindow] { tabGroup?.windows ?? [self] }
 
+    /// The windows that broadcast input; `TerminalFactory` sets it.
+    weak var broadcaster: Broadcaster?
+
     override func selectNextTab(_ sender: Any?) {
         select(tabs.firstIndex(of: self).flatMap { Tabs.next(after: $0, count: tabs.count) })
     }
@@ -35,11 +38,22 @@ final class TerminalWindow: NSWindow {
         for window in tabs { window.close() }
     }
 
+    /// ⌥⌘I: what is typed in this window's tab with the keys goes to every
+    /// tab of the window, or no longer does.
+    @objc func toggleBroadcast(_ sender: Any?) {
+        broadcaster?.toggle(self)
+    }
+
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        switch item.action {
+        // A check mark while this window broadcasts.
+        if item.action == #selector(toggleBroadcast(_:)) {
+            item.state = broadcaster?.broadcasts(in: self) == true ? .on : .off
+        }
+        return switch item.action {
         case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)): tabs.count > 1
         case #selector(selectTabByNumber(_:)): Tabs.numbered(item.tag, count: tabs.count) != nil
         case #selector(closeWindow(_:)): true
+        case #selector(toggleBroadcast(_:)): broadcaster != nil
         default: super.validateMenuItem(item)
         }
     }

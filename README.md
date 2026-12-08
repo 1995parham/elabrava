@@ -37,6 +37,12 @@ Each terminal is a native macOS tab, and the tab shows the title that the progra
 
 When the last tab of the last window closes, Elabrava quits, unless the quick terminal is on.
 
+### Broadcast input
+
+**Window › Broadcast Input** (⌥⌘I) sends what you type in a window's tab to every tab of that window, for example the same command to several ssh hosts. Each tab gets the keys as its own program asked for them, so an arrow works in a shell and in vim at the same time. A paste or a drop goes to every tab too; when paste protection would ask, it asks once, as for a program without bracketed paste, and your answer goes for all tabs. Every tab of the broadcast shows 📡 in its title, and `Elabrava ctl list` gives `broadcast: true` for it. A new tab in the window joins the broadcast, a tab you move to another window leaves it, and it ends when you choose the menu item again or close the window. The mouse, the wheel and the control socket's `send` and `keys` go to one tab only, and the quick terminal is never part of a broadcast.
+
+A tab that asks for a password (sudo, ssh, `read -s`: the terminal's echo is off) gets no broadcast keys, and while the tab you type in asks for one, nothing goes to the other tabs. So a password you type for one host never reaches another.
+
 ## Tab colours
 
 Give tabs a colour by rules, so you tell them apart at a glance: production hosts red, your `Main` tmux session orange, a work folder blue.

@@ -507,13 +507,15 @@ public enum Control {
         public var connection: String?
         /// The tab's colour (`[tab_colors]`, `color`); nil for none.
         public var color: RGB?
+        /// The tab is in a broadcast (Window › Broadcast Input).
+        public var broadcast = false
 
         public init(
             id: Int, title: String, columns: Int, rows: Int, pid: Int32?, folder: String? = nil,
             host: String? = nil, progress: ProgressReport? = nil, bell: Bool = false,
             status: AgentStatusWatch = AgentStatusWatch(),
             secureInput: Bool = false, connection: String? = nil,
-            color: RGB? = nil
+            color: RGB? = nil, broadcast: Bool = false
         ) {
             self.id = id
             self.title = title
@@ -528,6 +530,7 @@ public enum Control {
             self.secureInput = secureInput
             self.connection = connection
             self.color = color
+            self.broadcast = broadcast
         }
 
         public var json: JSON {
@@ -537,7 +540,7 @@ public enum Control {
                 "host": host.map(JSON.string) ?? .null,
                 "progress": progress?.json ?? .null, "bell": .bool(bell), "status": status.json,
                 "secure_input": .bool(secureInput), "connection": connection.map(JSON.string) ?? .null,
-                "color": color.map { .string($0.hex) } ?? .null,
+                "color": color.map { .string($0.hex) } ?? .null, "broadcast": .bool(broadcast),
             ]
         }
     }

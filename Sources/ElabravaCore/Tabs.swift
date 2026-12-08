@@ -23,14 +23,15 @@ public enum Tabs {
     }
 
     /// The title of a tab and of its window: the program's title (OSC 0 or
-    /// OSC 2), cleaned (`ProgramText.cleaned`) and without a lock in front,
-    /// so only `SecureInput.title` puts the lock there; or the app's name
-    /// while the program has set none.
+    /// OSC 2), cleaned (`ProgramText.cleaned`) and without a lock or a
+    /// broadcast's mark in front, so only `SecureInput.title` and
+    /// `Broadcast.title` put them there; or the app's name while the
+    /// program has set none.
     public static func title(_ programTitle: String) -> String {
-        let lock = SecureInput.lock.unicodeScalars
+        let marks = [SecureInput.lock.unicodeScalars, Broadcast.mark.unicodeScalars]
         var title = Substring(ProgramText.cleaned(programTitle)).unicodeScalars
-        while title.starts(with: lock) {
-            title = title.dropFirst(lock.count).drop { $0.properties.isWhitespace || $0.properties.isVariationSelector }
+        while let mark = marks.first(where: { title.starts(with: $0) }) {
+            title = title.dropFirst(mark.count).drop { $0.properties.isWhitespace || $0.properties.isVariationSelector }
         }
         return title.isEmpty ? "Elabrava" : String(title)
     }
