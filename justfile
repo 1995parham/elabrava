@@ -45,7 +45,7 @@ app: vt
     # The bundle keeps them in `Contents/Resources/Fonts` with the command line tools and in `Fonts` with Xcode's SwiftPM.
     test -n "$(find {{ APP }}/Contents/Resources/Elabrava_ElabravaUI.bundle -path '*/Fonts/JetBrainsMono-Regular.ttf')"
     cp Support/AppIcon.icns {{ APP }}/Contents/Resources/
-    # The shell integration: a zsh the app starts reads shell-integration/zsh as its ZDOTDIR.
+    # The shell integration: zsh reads shell-integration/zsh as its ZDOTDIR, bash shell-integration/bash, fish shell-integration/fish through XDG_DATA_DIRS.
     cp -R Support/shell-integration {{ APP }}/Contents/Resources/
     # The terminfo entry, which a tab's TERMINFO names. macOS's own tic, so that macOS's ncurses (6.0) reads it too.
     /usr/bin/tic -x -o {{ APP }}/Contents/Resources/terminfo Support/xterm-elabrava.terminfo

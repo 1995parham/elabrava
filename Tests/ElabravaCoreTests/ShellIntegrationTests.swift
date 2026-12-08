@@ -47,7 +47,7 @@ import Testing
         let ssh = ShellIntegration.environment([:], shell: "/bin/zsh", folder: Self.folder, sshTerminfo: true)
         #expect(ssh[ShellIntegration.sshTerminfoVariable] == "1")
         // Another shell, or no integration in the app, is left alone.
-        #expect(ShellIntegration.environment(["A": "1"], shell: "/bin/bash", folder: Self.folder) == ["A": "1"])
+        #expect(ShellIntegration.environment(["A": "1"], shell: "/bin/sh", folder: Self.folder) == ["A": "1"])
         #expect(ShellIntegration.environment(["A": "1"], shell: "/bin/zsh", folder: nil) == ["A": "1"])
         #expect(
             ShellIntegration.environment(["A": "1"], shell: "/bin/zsh", folder: URL(filePath: "/nowhere")) == ["A": "1"])

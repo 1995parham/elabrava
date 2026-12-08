@@ -357,16 +357,17 @@ public struct ConfigFile: Sendable, Equatable {
         hide_while_typing = true
 
         [shell_integration]
-        # Start zsh with Elabrava's hooks, with no change to your own files:
-        # zsh then tells the terminal its folder (a new tab opens there, and
-        # `Elabrava ctl list` shows it) and where each prompt and command
-        # starts and ends (Command-Up and Command-Down go to the prompts).
+        # Start zsh, bash and fish with Elabrava's hooks, with no change to
+        # your own files: the shell then tells the terminal its folder (a new
+        # tab opens there, and `Elabrava ctl list` shows it) and where each
+        # prompt and command starts and ends (Command-Up and Command-Down go
+        # to the prompts).
         enabled = true
         # A command that runs longer than this, in seconds, and ends while
         # its tab is not in front gives a notification. 0 turns it off.
         notify_after = 10
         # A host you reach with ssh does not know Elabrava's terminfo entry
-        # (xterm-elabrava), so zsh's ssh gives it TERM=xterm-256color. true
+        # (xterm-elabrava), so the shell's ssh gives it TERM=xterm-256color. true
         # installs the entry in the host's ~/.terminfo with tic on the first
         # connection, and then gives it xterm-elabrava.
         ssh_terminfo = false
