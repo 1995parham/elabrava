@@ -27,6 +27,7 @@ extension TerminalView: NSMenuItemValidation {
     // MARK: Scrolling
 
     public override func scrollWheel(with event: NSEvent) {
+        leaveHints()
         if event.phase == .began || event.momentumPhase == .began { pointer.scroll.reset() }
         let rows = pointer.scroll.rows(
             delta: Double(event.scrollingDeltaY), precise: event.hasPreciseScrollingDeltas, rowHeight: Double(cell.height))
@@ -59,6 +60,7 @@ extension TerminalView: NSMenuItemValidation {
 
     public override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
+        leaveHints()
         let location = location(of: event)
         links.clicked = openLink(event, at: location)
         if links.clicked { return }

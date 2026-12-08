@@ -23,12 +23,16 @@ public struct Link: Sendable, Equatable {
     public var spans: [Span]
     /// An OSC 8 hyperlink, whose text can differ from its target.
     public var isHyperlink: Bool
+    /// A file with a line (`path:12:5`, `path(12,5)`), as compilers and
+    /// tracebacks print it; its `url` is then the text. Nil for a URL.
+    public var location: FileLocation?
 
-    public init(url: String, text: String, spans: [Span], isHyperlink: Bool) {
+    public init(url: String, text: String, spans: [Span], isHyperlink: Bool, location: FileLocation? = nil) {
         self.url = url
         self.text = text
         self.spans = spans
         self.isHyperlink = isHyperlink
+        self.location = location
     }
 
     public func contains(column: Int, row: Int) -> Bool {
@@ -98,7 +102,9 @@ public enum Links {
                 let spans = link.spans.filter { visible.contains($0.row) }
                     .map { Link.Span(row: $0.row - visible.lowerBound, columns: $0.columns) }
                 guard !spans.isEmpty else { continue }
-                links.append(Link(url: link.url, text: link.text, spans: spans, isHyperlink: link.isHyperlink))
+                links.append(
+                    Link(
+                        url: link.url, text: link.text, spans: spans, isHyperlink: link.isHyperlink, location: link.location))
             }
             row = last + 1
         }
@@ -156,7 +162,7 @@ public enum Links {
     // MARK: Finding
 
     /// A character of a logical line and the cells it fills.
-    private struct Glyph {
+    struct Glyph {
         var text: Character
         var row: Int
         var columns: ClosedRange<Int>
@@ -166,7 +172,7 @@ public enum Links {
     /// The characters of rows `first` through `last`, one logical line. The
     /// second half of a wide character adds no character; its cell goes
     /// with the first half.
-    private static func characters(_ rows: [[LinkCell]], from first: Int, through last: Int) -> [Glyph] {
+    static func characters(_ rows: [[LinkCell]], from first: Int, through last: Int) -> [Glyph] {
         var line: [Glyph] = []
         for row in first...last {
             let cells = rows[row]
@@ -181,18 +187,34 @@ public enum Links {
         return line
     }
 
-    private static func find(in line: [Glyph]) -> [Link] {
-        var links: [Link] = []
+    /// The URLs and OSC 8 links of a logical line, then the files with a
+    /// line in the rest of it (`FileLocations`), in reading order.
+    static func find(in line: [Glyph]) -> [Link] {
+        let urls = urls(in: line)
+        var taken = line.map { $0.hyperlink != nil }
+        for found in urls { for index in found.glyphs { taken[index] = true } }
+        let text = LineText(line)
+        let files = FileLocations.find(in: text, taken: taken, plain: false).map { found in
+            link(line[found.glyphs], url: found.text, isHyperlink: false, location: found.location)
+        }
+        return (urls.map(\.link) + files).sorted { first, second in
+            (first.spans[0].row, first.spans[0].columns.lowerBound) < (second.spans[0].row, second.spans[0].columns.lowerBound)
+        }
+    }
+
+    /// The OSC 8 links and the URLs of a line, with their characters.
+    static func urls(in line: [Glyph]) -> [(glyphs: ClosedRange<Int>, link: Link)] {
+        var links: [(glyphs: ClosedRange<Int>, link: Link)] = []
         var index = 0
         while index < line.count {
             if let uri = line[index].hyperlink {
                 var end = index
                 while end + 1 < line.count, line[end + 1].hyperlink == uri { end += 1 }
-                links.append(link(line[index...end], url: uri, isHyperlink: true))
+                links.append((index...end, link(line[index...end], url: uri, isHyperlink: true)))
                 index = end + 1
             } else if let end = urlEnd(in: line, at: index) {
                 let found = line[index...end]
-                links.append(link(found, url: String(found.map(\.text)), isHyperlink: false))
+                links.append((index...end, link(found, url: String(found.map(\.text)), isHyperlink: false)))
                 index = end + 1
             } else {
                 index += 1
@@ -247,7 +269,9 @@ public enum Links {
         character.isLetter || character.isNumber
     }
 
-    private static func link(_ characters: ArraySlice<Glyph>, url: String, isHyperlink: Bool) -> Link {
+    static func link(
+        _ characters: ArraySlice<Glyph>, url: String, isHyperlink: Bool, location: FileLocation? = nil
+    ) -> Link {
         var spans: [Link.Span] = []
         for character in characters {
             if let last = spans.last, last.row == character.row, last.columns.upperBound + 1 >= character.columns.lowerBound {
@@ -257,6 +281,7 @@ public enum Links {
                 spans.append(Link.Span(row: character.row, columns: character.columns))
             }
         }
-        return Link(url: url, text: String(characters.map(\.text)), spans: spans, isHyperlink: isHyperlink)
+        return Link(
+            url: url, text: String(characters.map(\.text)), spans: spans, isHyperlink: isHyperlink, location: location)
     }
 }

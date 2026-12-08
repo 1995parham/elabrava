@@ -431,6 +431,26 @@ public struct ConfigFile: Sendable, Equatable {
         # text. Only http, https and mailto open; a file on this Mac shows in
         # the Finder. false turns off the underline and the click.
         enabled = true
+        # The editor that ⌘-click on a file with a line (src/a.rs:12:5, as
+        # compilers print it) and Shift on its hint open it in, such as
+        # "nvim +{line} {file}" or "code --goto {file}:{line}:{column}". The
+        # line is split into words as a shell does ('…', "…" and \\ quote),
+        # with nothing expanded; then {file}, {line} and {column} are filled
+        # in each word. It runs in a new tab beside, or in a new tmux window
+        # of a tmux tab's session. Empty shows the file in the Finder.
+        editor = ""
+
+        [hints]
+        # Edit > Hints (⇧⌘H) puts a label over each URL, file, git hash and
+        # IP address on the screen. Type a label to copy its text, or type
+        # it with Shift to open it (a file with a line in the editor above)
+        # or to paste it. The labels' keys, two letters or more, each once:
+        alphabet = "asdfghjkl"
+        # More regular expressions whose matches get a label; one with a
+        # group gives the group's text. The list stays on one line, and a
+        # backslash is written twice, for example:
+        # patterns = ["[A-Z]+-\\\\d+", "sha256:([0-9a-f]{64})"]
+        patterns = []
 
         [mouse]
         # Hide the pointer while you type in a terminal; it shows again when

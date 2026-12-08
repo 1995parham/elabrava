@@ -70,6 +70,9 @@ public enum Control {
         /// The tab's colour, over the rules of `[tab_colors]`; nil gives
         /// the tab back to the rules.
         case color(tab: Int, color: TabColors.Color?)
+        /// The hints of the tab's viewport, with their labels, as Edit ›
+        /// Hints would show them; nothing shows.
+        case hints(tab: Int)
 
         public var tab: Int? {
             switch self {
@@ -77,7 +80,7 @@ public enum Control {
             case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
-                .palette(let tab, _, _), .color(let tab, _):
+                .palette(let tab, _, _), .color(let tab, _), .hints(let tab):
                 tab
             }
         }
@@ -291,6 +294,8 @@ public enum Control {
             return .search(tab: try tab(), text: text, show: try flag("show") ?? false)
         case "links":
             return .links(tab: try tab())
+        case "hints":
+            return .hints(tab: try tab())
         case "agents":
             return .agents
         case "reply":
@@ -442,7 +447,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands", "palette", "session", "status", "ask", "agents", "reply", "color",
+        "commands", "palette", "session", "status", "ask", "agents", "reply", "color", "hints",
     ]
 
     static var keyNames: String {
@@ -582,6 +587,33 @@ public enum Control {
                                 ["row": .int($0.row), "columns": [.int($0.columns.lowerBound), .int($0.columns.upperBound)]]
                             }),
                     ]
+                })
+        ]
+    }
+
+    /// What `hints` gives: each match of the viewport with its label, its
+    /// kind (`url`, `file`, `hash`, `ip` or `pattern`), its text, the value
+    /// a pick copies, and its cells by row, as `links` gives them; a file
+    /// has its `path`, `line` and `column`, a URL its `url`.
+    public static func hints(_ hints: [Hint]) -> JSON {
+        [
+            "hints": .array(
+                hints.map { hint in
+                    var item: [String: JSON] = [
+                        "label": .string(hint.label), "kind": .string(hint.kind.rawValue), "text": .string(hint.text),
+                        "value": .string(hint.value),
+                        "spans": .array(
+                            hint.spans.map {
+                                ["row": .int($0.row), "columns": [.int($0.columns.lowerBound), .int($0.columns.upperBound)]]
+                            }),
+                    ]
+                    if let url = hint.url { item["url"] = .string(url) }
+                    if let location = hint.location {
+                        item["path"] = .string(location.path)
+                        if let line = location.line { item["line"] = .int(line) }
+                        if let column = location.column { item["column"] = .int(column) }
+                    }
+                    return .object(item)
                 })
         ]
     }

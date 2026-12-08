@@ -167,4 +167,16 @@ import Testing
         )
         #expect(ControlCommand.request(["links", "tab=3"]).map { $0.contains(#""method":"links""#) } == .success(true))
     }
+
+    @Test func aFileWithALineIsALinkButAPathAloneIsNot() {
+        let links = Links.find(
+            rows: ["see https://example.com/a.rs:3 and src/a.rs:12:5 or /etc/hosts".map { LinkCell(String($0)) }],
+            wraps: [false])
+        #expect(links.map(\.url) == ["https://example.com/a.rs:3", "src/a.rs:12:5"])
+        #expect(links.map(\.location) == [nil, FileLocation(path: "src/a.rs", line: 12, column: 5)])
+        #expect(links.last?.spans == [Link.Span(row: 0, columns: 35...47)])
+        // Inside an OSC 8 link, the link's target wins.
+        let osc8 = "a.c:1".map { LinkCell(String($0), hyperlink: "https://example.com/x") }
+        #expect(Links.find(rows: [osc8], wraps: [false]).map(\.url) == ["https://example.com/x"])
+    }
 }

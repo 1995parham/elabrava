@@ -144,6 +144,11 @@ public struct Settings: Sendable, Equatable {
     public var noticeCommand = NoticeCommand.Options()
     /// The person's own keys (`[keybindings]`).
     public var keyBindings = KeyBindings()
+    /// The editor that a file with a line opens in (`[links] editor`); nil
+    /// shows the file in the Finder.
+    public var editor: EditorCommand?
+    /// The labels and the extra patterns of hints (`[hints]`).
+    public var hints = Hints.Options()
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -324,6 +329,20 @@ public struct Settings: Sendable, Equatable {
         let (keys, problems) = KeyBindings.read(bindings)
         keyBindings = keys
         refused += problems.map { "keybindings \($0.message)" }
+        if let text = config.string("links.editor") {
+            do throws(EditorCommand.Problem) {
+                editor = try EditorCommand(text)
+            } catch {
+                refused.append("links.editor (\(error.message))")
+            }
+        } else if config["links.editor"] != nil {
+            refused.append("links.editor")
+        }
+        hints = Hints.Options(
+            alphabet: take("hints.alphabet", config.string, Hints.validAlphabet, else: fallback.hints.alphabet),
+            patterns: take(
+                "hints.patterns", config.strings, { $0.allSatisfy { Hints.pattern($0) != nil } },
+                else: fallback.hints.patterns))
         self.refused = refused
     }
 

@@ -306,7 +306,16 @@ The rules are in [`docs/specs/links.md`](docs/specs/links.md) and [`docs/specs/p
 
 - **`Links` (core) finds the links** in rows of `LinkCell`s: an OSC 8 URI (`ghostty_grid_ref_hyperlink_uri`, only on rows with `GHOSTTY_ROW_DATA_HYPERLINK`), else a URL in the text; rows joined by `GHOSTTY_ROW_DATA_WRAP` are one line. `Links.target` is the only gate for a click; a file is shown in the Finder (`activateFileViewerSelecting`), never opened.
 - **`TerminalView+Links.swift`** keeps `LinkState`; `LinkOpening` is swapped for a recorder in tests, so no browser opens. `Terminal.links()` reads the viewport and `activeLinks()` the bottom of the screen (the socket's `links`), both past the edges up to `Links.contextRows`.
+- **A file with a line is a link too** (`FileLocations`, `Link.location`): ⌘-click opens it in `[links] editor` or shows it in the Finder, only for a file of this Mac that is there (`FileLocation.action`, `TerminalView.filesAreLocal`). `EditorCommand` splits the line into words first and fills the placeholders after, so a file name is one word; the resolved path is absolute, so it never starts with `-`. A plain tab gets a new tab whose shell runs only `"$ELABRAVA_EDIT_n"` variables (`EditorCommand.launch`, through `blocks.openAgent`); a tmux tab gets `new-window -t <session id>: -c <folder with ##> -- <words>` from the client's own server (`TmuxEditor`, off the main thread). Tests use a fake tmux and record `blocks.openAgent`.
 - **`PointerShape`** (core) maps OSC 22's shape (`GHOSTTY_TERMINAL_DATA_MOUSE_SHAPE`); `NSCursor.shaped` turns it into an `NSCursor`. `TerminalView+PointerShape.swift` shows it only while the window is in front (`BellWatch.inFront`) and the pointer is over the view and none of its subviews, because every native tab gets output and has the same frame. Tests swap `show` and `hide`, so a test never moves or hides the person's pointer. `NSCursor.iBeam` is nil before `NSApplication.shared` exists.
+
+## Hints
+
+The rules are in [`docs/specs/hints.md`](docs/specs/hints.md).
+
+- **`Hints` (core) finds, labels and decides:** `Hints.find` reads the rows as `Links.find` does (it reuses `Links.urls` and `FileLocations`), `labelled` gives prefix-free labels by the distance to the cursor's row, `Session.type` takes a key as a US-layout letter by its key code (`Hints.letter`), and `Hints.action` says what a pick does. `Terminal.hints` reads the viewport.
+- **`TerminalView+Hints.swift` only shows and does:** `keyDown` gives every key to `hintKey` first while `hints.session` is set; the matches are filled in the row loop of `draw(_:)` and the labels drawn after it, so the snapshot shows them. Output keeps hints only while every labelled match is still the same text in the same cells (`hintsOutput`); a scroll, a click and `resignFirstResponder` leave. A copy goes through `put`, a paste through `sendPaste`, an open through `links.opener`.
+- **⇧⌘H is Edit › Hints;** no other item has it (`TerminalViewHintsTests`).
 
 ## Secure keyboard entry
 

@@ -366,6 +366,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: "Find…", action: #selector(TerminalView.showFindBar(_:)), keyEquivalent: "f")
         edit.addItem(withTitle: "Find Next", action: #selector(TerminalView.findNext(_:)), keyEquivalent: "g")
         edit.addItem(withTitle: "Find Previous", action: #selector(TerminalView.findPrevious(_:)), keyEquivalent: "G")
+        edit.addItem(withTitle: "Hints", action: #selector(TerminalView.showHints(_:)), keyEquivalent: "H")
         let view = NSMenu(title: "View")
         view.addItem(withTitle: "Bigger", action: #selector(TerminalView.increaseFontSize(_:)), keyEquivalent: "+")
         // ⌘= is ⌘+ without Shift, as in Safari and Terminal.
