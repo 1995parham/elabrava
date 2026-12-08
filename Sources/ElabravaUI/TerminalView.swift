@@ -189,11 +189,12 @@ public final class TerminalView: NSView {
     func startProgram() {
         let (columns, rows) = grid()
         terminal.resize(columns: columns, rows: rows, cellWidth: pixelCell.width, cellHeight: pixelCell.height)
+        let launch = ShellIntegration.launch(command: command, environment: environment)
         do {
             pty = try Pty(
-                command: settings.shell, arguments: command.map { ["-c", $0] } ?? [], environment: environment,
+                command: settings.shell, arguments: launch.arguments, environment: environment,
                 directory: directory ?? FileManager.default.homeDirectoryForCurrentUser.path, columns: columns, rows: rows,
-                width: columns * terminal.cellWidth, height: rows * terminal.cellHeight,
+                width: columns * terminal.cellWidth, height: rows * terminal.cellHeight, login: launch.login,
                 onOutput: { [weak self] data in self?.output(data) }, onExit: { [weak self] in self?.programEnded() })
         } catch {
             terminal.write("Elabrava could not start \(settings.shell): \(error)\r\n")

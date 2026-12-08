@@ -75,7 +75,7 @@ public struct Settings: Sendable, Equatable {
     public var searchMatch: RGBA
     /// The match that Return moves from (`[search] current`).
     public var searchCurrent: RGBA
-    /// Start zsh with the shell integration (`[shell_integration] enabled`).
+    /// Start zsh, bash and fish with the shell integration (`[shell_integration] enabled`).
     public var shellIntegration = true
     /// A command that ran longer than this, in seconds, gives a notification
     /// when it ends behind (`[shell_integration] notify_after`); 0 never.

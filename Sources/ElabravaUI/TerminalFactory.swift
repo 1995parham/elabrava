@@ -32,7 +32,8 @@ struct TerminalFactory {
         }
         if settings.shellIntegration {
             environment = ShellIntegration.environment(
-                environment, shell: settings.shell, folder: ElabravaApp.shellIntegration, sshTerminfo: settings.sshTerminfo)
+                environment, shell: settings.shell, folder: ElabravaApp.shellIntegration, sshTerminfo: settings.sshTerminfo,
+                command: command)
         }
         let view = TerminalView(settings: settings, environment: environment, command: command, directory: directory)
         view.onNotification = { [notices] title, body in

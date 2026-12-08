@@ -25,7 +25,7 @@ The folder **as shown** is the path on this computer, and `host:path` (scp's for
 
 ## The script for a server
 
-`remote/elabrava.sh`, sourced from `~/.bashrc` or `~/.zshrc` on the server. It needs only the shell: no program runs at a prompt. It does nothing in a shell that is not interactive, in a shell other than bash or zsh, the second time it is sourced, and in a zsh that the app started with its own integration.
+`remote/elabrava.sh`, sourced from `~/.bashrc` or `~/.zshrc` on the server. It needs only the shell: no program runs at a prompt. It does nothing in a shell that is not interactive, in a shell other than bash or zsh, the second time it is sourced, in a zsh that the app started with its own integration, and in a bash that the app started while it reads the person's files. The app's own bash integration reads the same file in its local mode (`_elabrava_remote_local=1`): the host is bash's `HOSTNAME`, never replaced, and it writes no title (see [shell integration](shell-integration.md)).
 
 At each prompt it writes, to standard output:
 

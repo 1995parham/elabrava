@@ -44,8 +44,13 @@ _elabrava_remote_loaded=1
 # server that calls itself localhost reports the address ssh reached, or,
 # with no ssh in the environment (after `sudo -i`, in a container), a name
 # that is never the Mac's.
+#
+# Elabrava's own bash integration on the Mac (bash/elabrava.bash) sources
+# this file with _elabrava_remote_local=1: the name is then bash's own
+# HOSTNAME, which is the Mac's, and no title is written.
 _elabrava_remote_host=${ELABRAVA_HOST:-${HOST:-${HOSTNAME:-$(uname -n 2>/dev/null)}}}
-case $_elabrava_remote_host in
+if [ -n "${_elabrava_remote_local-}" ]; then _elabrava_remote_host=${HOSTNAME:-$(uname -n 2>/dev/null)}; fi
+case ${_elabrava_remote_local:+local}$_elabrava_remote_host in
     '' | localhost | localhost.*)
         # SSH_CONNECTION is "client port server port".
         _elabrava_remote_address=${SSH_CONNECTION-}
@@ -91,7 +96,7 @@ _elabrava_remote_report() {
     local host=$_elabrava_remote_encoded
     _elabrava_remote_encode "$PWD"
     printf '\033]7;file://%s%s\007' "$host" "$_elabrava_remote_encoded"
-    if [ "${ELABRAVA_TITLE-1}" != 0 ]; then
+    if [ "${ELABRAVA_TITLE-1}" != 0 ] && [ -z "${_elabrava_remote_local-}" ]; then
         local folder=$PWD
         case $folder in "$HOME" | "$HOME"/*) folder="~${folder#"$HOME"}" ;; esac
         _elabrava_remote_title "$_elabrava_remote_host:$folder"
@@ -100,7 +105,7 @@ _elabrava_remote_report() {
 
 # OSC 2 with no control characters, which would end it early.
 _elabrava_remote_title() {
-    if [ "${ELABRAVA_TITLE-1}" = 0 ]; then return 0; fi
+    if [ "${ELABRAVA_TITLE-1}" = 0 ] || [ -n "${_elabrava_remote_local-}" ]; then return 0; fi
     printf '\033]2;%s\007' "${1//[[:cntrl:]]/}"
 }
 

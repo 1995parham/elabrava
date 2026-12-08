@@ -95,4 +95,4 @@ A block is a finished command as rows of the screen: from its prompt row to the 
 
 ## Where it stands
 
-macOS has it, with the tests above in `Tests/ElabravaCoreTests/CommandLogTests.swift` and `CommandBlockTests.swift`, a zsh run in `ShellIntegrationTests.swift`, and the view's in `Tests/ElabravaUITests/TerminalViewCommandOutputTests.swift` and `TerminalViewCommandBlocksTests.swift`. Linux: not started.
+macOS has it, with the tests above in `Tests/ElabravaCoreTests/CommandLogTests.swift` and `CommandBlockTests.swift`, a zsh run in `ShellIntegrationTests.swift`, bash 3.2, bash 5 and fish runs in `BashFishIntegrationTests.swift` (see [shell integration](shell-integration.md)), and the view's in `Tests/ElabravaUITests/TerminalViewCommandOutputTests.swift` and `TerminalViewCommandBlocksTests.swift`. Linux: not started.
