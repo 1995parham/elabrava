@@ -100,9 +100,10 @@ public struct Screen: Sendable, Equatable {
     /// it (OSC 112), else the theme's. Nil when the library has none.
     public var cursorColor: RGB?
 
-    /// Where the cursor shows: its row, and its column mirrored inside a
-    /// right-to-left run (`Bidi.visualColumn`), so the block, the text being
-    /// composed and the input method's window all go on the cursor's letter.
+    /// Where the cursor shows, to the cell: its row, and its column mirrored
+    /// inside a right-to-left run (`Bidi.visualColumn`). The view puts the
+    /// block, the text being composed and the input method's window on the
+    /// cursor's letter as the run's line draws it (`Bidi.span`).
     public var cursorPlace: (column: Int, row: Int)? {
         guard let cursor else { return nil }
         let row = rows.indices.contains(cursor.row) ? rows[cursor.row] : []
@@ -150,6 +151,11 @@ public final class Terminal {
     public internal(set) var tabColor: RGB?
     /// `tabColor` changed.
     public var onTabColor: ((RGB?) -> Void)?
+    /// The layouts of a viewport row's right-to-left runs as the view drew
+    /// them (`Bidi.Layout`), given the row and the text of its cells; none
+    /// for a row it did not draw with that text, which is then mirrored.
+    /// The pointer goes through them (`logical`).
+    public var runLayouts: ((_ row: Int, _ texts: [String]) -> [Bidi.Layout])?
     /// A program began (true) or ended (false) a render hold with
     /// synchronized output, mode 2026 (`Terminal+Hold`).
     public var onRenderHold: ((Bool) -> Void)?

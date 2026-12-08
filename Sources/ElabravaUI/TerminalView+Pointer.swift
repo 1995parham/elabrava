@@ -193,12 +193,13 @@ extension TerminalView: NSMenuItemValidation {
     // MARK: Drawing
 
     /// The selection's colour over the selected cells of a row, under the
-    /// text, on the screen's `background` at full alpha.
-    func fillSelection(_ columns: ClosedRange<Int>, top: CGFloat, left: CGFloat, on background: RGB) {
+    /// text, on the screen's `background` at full alpha. `span` is where
+    /// the cells show, in cells (`Bidi.visualSpans`).
+    func fillSelection(_ span: Range<Double>, top: CGFloat, left: CGFloat, on background: RGB) {
         NSColor(settings.selection.color).withAlphaComponent(CGFloat(settings.selection.alpha) / 255).setFill()
         let place = CGRect(
-            x: left + CGFloat(columns.lowerBound) * cell.width, y: top, width: CGFloat(columns.count) * cell.width,
-            height: cell.height)
+            x: left + CGFloat(span.lowerBound) * cell.width, y: top,
+            width: CGFloat(span.upperBound - span.lowerBound) * cell.width, height: cell.height)
         place.fill(using: .sourceOver)
         coverBackground(place, with: background)
     }

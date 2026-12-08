@@ -3,7 +3,7 @@ import ElabravaCore
 
 /// Find in the terminal: the find bar over the top right of the view, and
 /// the matches drawn under their text. A match in a right-to-left run is
-/// mirrored to where its letters show (`Bidi.visualColumns`), as the
+/// drawn where its letters show (`Bidi.visualSpans`), as the
 /// selection is.
 extension TerminalView {
     /// The open find bar; nil when it is closed.
@@ -72,14 +72,14 @@ extension TerminalView {
 
     /// The highlights of a row of the viewport, in the search colours: the
     /// current match in its own colour.
-    func fillMatches(_ highlights: [SearchHighlight], runs: [Bidi.Run], top: CGFloat, left: CGFloat) {
+    func fillMatches(_ highlights: [SearchHighlight], runs: [Bidi.Run], layouts: [Bidi.Layout], top: CGFloat, left: CGFloat) {
         for highlight in highlights {
             let color = highlight.current ? settings.searchCurrent : settings.searchMatch
             NSColor(color.color).withAlphaComponent(CGFloat(color.alpha) / 255).setFill()
-            for part in Bidi.visualColumns(highlight.columns, in: runs) {
+            for part in Bidi.visualSpans(highlight.columns, in: runs, layouts: layouts) {
                 CGRect(
-                    x: left + CGFloat(part.lowerBound) * cell.width, y: top, width: CGFloat(part.count) * cell.width,
-                    height: cell.height
+                    x: left + CGFloat(part.lowerBound) * cell.width, y: top,
+                    width: CGFloat(part.upperBound - part.lowerBound) * cell.width, height: cell.height
                 ).fill(using: .sourceOver)
             }
         }

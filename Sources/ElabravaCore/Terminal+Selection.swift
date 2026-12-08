@@ -221,14 +221,18 @@ extension Terminal {
     }
 
     /// A place on the screen as a place in the program's columns: the
-    /// view draws a right-to-left run mirrored (`Bidi`), so a place inside
-    /// one is mirrored back.
+    /// view draws a right-to-left run in another order (`Bidi`), so a place
+    /// inside one goes back through the run's layout as the view drew it
+    /// (`runLayouts`), or through a mirror when there is none.
     func logical(_ location: GridLocation) -> GridLocation {
         let row = location.cell(columns: columns, rows: rowCount).row
         let texts = (0..<columns).map { column in
             ref(GHOSTTY_POINT_TAG_VIEWPORT, column: column, row: row).map(graphemes) ?? ""
         }
-        return GridLocation(x: Bidi.logicalX(location.x, in: Bidi.runs(texts)), y: location.y)
+        let runs = Bidi.runs(texts)
+        guard runs.contains(where: \.rightToLeft) else { return location }
+        let layouts = runLayouts?(row, texts) ?? []
+        return GridLocation(x: Bidi.logicalX(location.x, in: runs, layouts: layouts), y: location.y)
     }
 
     func graphemes(_ ref: GhosttyGridRef) -> String {

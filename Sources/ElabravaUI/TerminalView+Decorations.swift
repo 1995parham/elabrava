@@ -54,7 +54,7 @@ extension TerminalView {
     /// overflows its cell keeps the rest in its own colour. In a
     /// right-to-left run the whole run's line is drawn again, clipped to the
     /// cursor, so the letter keeps its joined shape; `rect` is then the
-    /// cell's place on screen (`Bidi.visualColumn`), not its column, and
+    /// cell's place on screen (`cursorSpan`), not its column, and
     /// `left` is the grid's left edge.
     func drawUnderCursor(
         _ row: [ElabravaCore.Cell], column: Int, in rect: CGRect, left: CGFloat, on screen: RGB, cursor: RGB

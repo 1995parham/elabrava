@@ -17,23 +17,25 @@ extension TerminalView {
     /// view with no window, as in most tests).
     var cursorFocused: Bool? { drawsCursor ?? window.map(\.isKeyWindow) }
 
-    /// Draws the cursor of `screen` at its place (`Screen.cursorPlace`,
-    /// mirrored in a right-to-left run), in the colour a program set (OSC
-    /// 12) or the theme's. A block shows the letter under it in the cell's
-    /// background colour (`Cell.cursorText`); a bar, an underline and the
-    /// hollow block leave the letter as it is.
+    /// Draws the cursor of `screen` at its place (`cursorSpan`: on its
+    /// letter in a right-to-left run, as wide as the letter shows), in the
+    /// colour a program set (OSC 12) or the theme's. A block shows the
+    /// letter under it in the cell's background colour (`Cell.cursorText`);
+    /// a bar, an underline and the hollow block leave the letter as it is.
     func drawCursor(_ screen: Screen, origin: CGPoint) {
-        guard let cursor = screen.cursor, let shown = screen.cursorPlace,
+        guard let cursor = screen.cursor, let shown = cursorSpan(screen),
             let focused = cursorFocused, let shape = screen.cursorShape.shown(focused: focused, blinkOn: cursorBlink.on)
         else { return }
         let place = CGRect(
-            x: origin.x + CGFloat(shown.column) * cell.width, y: origin.y + CGFloat(shown.row) * cell.height,
-            width: cell.width, height: cell.height)
+            x: origin.x + CGFloat(shown.span.lowerBound) * cell.width, y: origin.y + CGFloat(shown.row) * cell.height,
+            width: CGFloat(shown.span.upperBound - shown.span.lowerBound) * cell.width, height: cell.height)
         let color = screen.cursorColor ?? settings.cursor
         guard shape == .block else {
             NSColor(color).setFill()
             let scale = window?.backingScaleFactor ?? 2
-            for piece in shape.pieces(lineMetrics, rightToLeft: screen.cursorRightToLeft) {
+            var metrics = lineMetrics
+            metrics.width = Double(place.width * scale)
+            for piece in shape.pieces(metrics, rightToLeft: screen.cursorRightToLeft) {
                 CGRect(
                     x: place.minX + piece.x / scale, y: place.minY + piece.y / scale, width: piece.width / scale,
                     height: piece.height / scale

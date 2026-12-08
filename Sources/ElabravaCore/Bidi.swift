@@ -10,20 +10,20 @@ public enum Bidi {
         public var rightToLeft: Bool
     }
 
-    /// The runs of a row, given the text of each cell (empty for a blank cell
-    /// or the second half of a wide character). A right-to-left run starts
-    /// and ends with a right-to-left letter; the spaces and the neutral
-    /// characters between two such letters belong to it, as in "سلام دنیا".
     /// The horizontal scale that makes a right-to-left line of `width`
     /// fill exactly `columns` cells. Vazir Code is fitted to the cell by a
     /// matrix in the font cascade, but a line can still be narrower than
-    /// its cells: a ligature such as لا, or a space of the main family
-    /// (8.4 points in a cell of 9), so the view scales such a run to them.
+    /// its cells: a space or a Latin digit of the main family (8.4 points
+    /// in a cell of 9), so the view scales such a run to them (`placement`).
     public static func fit(width: Double, columns: Int, cellWidth: Double) -> Double {
         guard width > 0, columns > 0, cellWidth > 0 else { return 1 }
         return Double(columns) * cellWidth / width
     }
 
+    /// The runs of a row, given the text of each cell (empty for a blank cell
+    /// or the second half of a wide character). A right-to-left run starts
+    /// and ends with a right-to-left letter; the spaces and the neutral
+    /// characters between two such letters belong to it, as in "سلام دنیا".
     public static func runs(_ cells: [String]) -> [Run] {
         let strong = cells.map(direction)
         var runs: [Run] = []
@@ -60,25 +60,6 @@ public enum Bidi {
     public static func visualColumn(_ column: Int, in runs: [Run]) -> Int {
         guard let run = rightToLeftRun(containing: column, in: runs) else { return column }
         return run.columns.lowerBound + run.columns.upperBound - 1 - column
-    }
-
-    /// The leftmost column that a cell `width` columns wide (two for a
-    /// wide character) shows at. Inside a right-to-left run its last
-    /// column is mirrored to the left; outside one it is the cell's own.
-    /// The view draws an icon in a right-to-left run there, on its own, so
-    /// that it is fitted to its cells as it is outside a run.
-    public static func visualStart(_ column: Int, width: Int, in runs: [Run]) -> Int {
-        guard runs.contains(where: { $0.rightToLeft && $0.columns.contains(column) }) else { return column }
-        return visualColumn(column + max(width, 1) - 1, in: runs)
-    }
-
-    /// A place on the screen in cells, with the fraction, as a place in the
-    /// program's columns: mirrored inside a right-to-left run, so a click
-    /// on a Persian word reaches the cells of that word.
-    public static func logicalX(_ x: Double, in runs: [Run]) -> Double {
-        guard let run = rightToLeftRun(containing: Int(x.rounded(.down)), in: runs) else { return x }
-        let mirrored = Double(run.columns.lowerBound + run.columns.upperBound) - x
-        return min(mirrored, Double(run.columns.upperBound).nextDown)
     }
 
     /// Where selected columns show on the screen, in order, the ranges

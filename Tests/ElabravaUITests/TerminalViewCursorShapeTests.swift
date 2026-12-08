@@ -34,10 +34,15 @@ import Testing
     /// The pixels of one cell of row 0 as (x, y, colour) with x and y from
     /// 0 to 1 inside the cell, so a test asks where in the cell a colour is.
     private func pixels(_ bitmap: NSBitmapImageRep, _ view: TerminalView, column: Int) -> [(Double, Double, NSColor)] {
+        pixels(bitmap, view, from: Double(column))
+    }
+
+    /// As `pixels(_:_:column:)`, for one cell's width from `x`, in cells.
+    private func pixels(_ bitmap: NSBitmapImageRep, _ view: TerminalView, from x: Double) -> [(Double, Double, NSColor)] {
         let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
         let padding = CGFloat(Settings.standard.padding)
-        let left = Int(((padding + CGFloat(column) * view.cell.width) * scale).rounded(.up))
-        let right = Int(((padding + CGFloat(column + 1) * view.cell.width) * scale).rounded(.down))
+        let left = Int(((padding + CGFloat(x) * view.cell.width) * scale).rounded(.up))
+        let right = Int(((padding + CGFloat(x + 1) * view.cell.width) * scale).rounded(.down))
         let top = Int((padding * scale).rounded(.up))
         let bottom = Int(((padding + view.cell.height) * scale).rounded(.down))
         return (top..<bottom).flatMap { y in
@@ -62,7 +67,13 @@ import Testing
     private func cursorShare(
         _ bitmap: NSBitmapImageRep, _ view: TerminalView, column: Int, _ inside: (Double, Double) -> Bool
     ) -> Double {
-        let part = pixels(bitmap, view, column: column).filter { inside($0.0, $0.1) }
+        cursorShare(bitmap, view, from: Double(column), inside)
+    }
+
+    private func cursorShare(
+        _ bitmap: NSBitmapImageRep, _ view: TerminalView, from x: Double, _ inside: (Double, Double) -> Bool
+    ) -> Double {
+        let part = pixels(bitmap, view, from: x).filter { inside($0.0, $0.1) }
         return Double(part.filter { isCursor($0.2) }.count) / Double(max(1, part.count))
     }
 
@@ -117,12 +128,15 @@ import Testing
         }
     }
 
-    @Test func inPersianTextTheBarIsOnTheRightOfTheLetterItShowsOn() {
-        // The cursor is on "ن" (column 6), which shows at column 2.
+    @Test func inPersianTextTheBarIsOnTheRightOfTheLetterItShowsOn() throws {
+        // The cursor is on "ن" (column 6), which shows at column 2, a
+        // fraction of a cell to the right: the space is narrower than a cell.
         let view = view("سلام دنیا\u{1b}[3D\u{1b}[6 q")
         let shot = picture(view, name: "shape-bar-rtl")
-        #expect(cursorShare(shot, view, column: 2) { x, _ in x > 0.95 } > 0.9)
-        #expect(cursorShare(shot, view, column: 2) { x, _ in x < 0.7 } == 0)
+        let shown = try #require(view.cursorSpan(view.terminal.screen())).span
+        #expect(abs(shown.lowerBound - 2) < 0.1)
+        #expect(cursorShare(shot, view, from: shown.lowerBound) { x, _ in x > 0.95 } > 0.9)
+        #expect(cursorShare(shot, view, from: shown.lowerBound) { x, _ in x < 0.7 } == 0)
         #expect(cursorShare(shot, view, column: 6) { _, _ in true } == 0)
     }
 

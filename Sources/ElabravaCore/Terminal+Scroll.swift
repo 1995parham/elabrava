@@ -188,6 +188,8 @@ extension Terminal {
         ghostty_mouse_event_set_mods(mouseEvent, modifiers.rawValue)
         // The encoder takes pixels; a location is in cells, so a cell is
         // `cellWidth` by `cellHeight` here, the size the terminal was given.
+        // A place in a right-to-left run goes to the program's column.
+        let location = logical(location)
         ghostty_mouse_event_set_position(
             mouseEvent,
             GhosttyMousePosition(x: Float(location.x * Double(cellWidth)), y: Float(location.y * Double(cellHeight))))

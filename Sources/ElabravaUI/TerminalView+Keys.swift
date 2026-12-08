@@ -158,8 +158,9 @@ extension TerminalView {
     // MARK: Marked text
 
     /// The text being composed, at the cursor, underlined on the theme's
-    /// background, over the cell it will go to.
-    func drawMarkedText(at origin: CGPoint, column: Int, row: Int) {
+    /// background, over the cell it will go to: `span` is where that cell
+    /// shows, in cells (`cursorSpan`).
+    func drawMarkedText(at origin: CGPoint, span: Range<Double>, row: Int) {
         guard markedText.length > 0 else { return }
         let text = NSAttributedString(
             string: markedText.string,
@@ -167,9 +168,10 @@ extension TerminalView {
                 .font: fonts.font(bold: false, italic: false), .foregroundColor: NSColor(settings.foreground),
                 .underlineStyle: NSUnderlineStyle.single.rawValue,
             ])
-        let point = CGPoint(x: origin.x + CGFloat(column) * cell.width, y: origin.y + CGFloat(row) * cell.height)
+        let point = CGPoint(x: origin.x + CGFloat(span.lowerBound) * cell.width, y: origin.y + CGFloat(row) * cell.height)
+        let width = CGFloat(span.upperBound - span.lowerBound) * cell.width
         NSColor(settings.background).setFill()
-        CGRect(x: point.x, y: point.y, width: max(text.size().width, cell.width), height: cell.height).fill()
+        CGRect(x: point.x, y: point.y, width: max(text.size().width, width), height: cell.height).fill()
         text.draw(at: CGPoint(x: point.x, y: point.y + fonts.inset))
     }
 }
@@ -215,13 +217,13 @@ extension TerminalView: @preconcurrency NSTextInputClient {
     public func characterIndex(for point: NSPoint) -> Int { NSNotFound }
 
     /// The cursor's cell on the screen, where an input method puts its
-    /// window: mirrored inside a right-to-left run, as the block is.
+    /// window: on its letter inside a right-to-left run, as the block is.
     public func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        let cursor = terminal.screen().cursorPlace ?? (0, 0)
+        let cursor = cursorSpan(terminal.screen()) ?? (0..<1, 0)
         let origin = gridOrigin
         let cellRect = NSRect(
-            x: origin.x + CGFloat(cursor.column) * cell.width, y: origin.y + CGFloat(cursor.row) * cell.height,
-            width: cell.width, height: cell.height)
+            x: origin.x + CGFloat(cursor.span.lowerBound) * cell.width, y: origin.y + CGFloat(cursor.row) * cell.height,
+            width: CGFloat(cursor.span.upperBound - cursor.span.lowerBound) * cell.width, height: cell.height)
         guard let window else { return cellRect }
         return window.convertToScreen(convert(cellRect, to: nil))
     }

@@ -11,6 +11,7 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 ## Drawing the cells
 
 - 0.4.7: a font's Powerline half circle is as tall as its em, so with `font.line_height` above 1 the cell's background showed above and below it. The app now draws half an ellipse as tall as the cell.
+- On 2026-12-08 Core Text's carets for Vazir Code at 14 points showed that لا and its hamza and madda forms keep a caret in the middle (two cells of 9 points), so the mirror was not off there. It was off for the main family's space and Latin digits (8.4 points each), which shift or scale the line, and for Latin digits, which show left to right inside a run while the mirror put them right to left. The pointer, the highlights and the cursor now follow the line's carets (`Bidi.Layout`). Mouse reports in a run were not mapped at all before; they now go to the program's column of the letter under the pointer. The edges are read once per shaped line, so a full frame stayed the same: 10.4 to 10.9 ms before and 10.3 to 10.4 ms after, run in turns on the same loaded machine.
 
 ## Find bar and command palette
 
