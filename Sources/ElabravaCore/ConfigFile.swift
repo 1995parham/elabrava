@@ -514,11 +514,20 @@ public struct ConfigFile: Sendable, Equatable {
         mode = "system"
         # background, foreground, cursor, selection and palette set here,
         # as files from before the light theme have them, change the dark
-        # theme only.
+        # theme only. So do name and file here.
 
+        # A theme file in Ghostty's format over each theme: name = "Nord"
+        # looks in ~/.config/elabrava/themes, then ~/.config/ghostty/themes,
+        # then the themes of /Applications/Ghostty.app; file = "~/x.theme"
+        # is a path (relative to this folder). A colour the file does not
+        # set keeps the theme's own. The colour keys below come after the
+        # file: remove those the file should set. The app reads the file
+        # again when it changes. Empty is no theme file.
+        #
         # The colours of each theme. Each is "#rrggbb"; a key that is missing
         # keeps the theme's own colour.
         [theme.dark]
+        name = ""
         background = "#0b1a24"
         foreground = "#e8e1d3"
         cursor = "#f2a65a"
@@ -531,6 +540,7 @@ public struct ConfigFile: Sendable, Equatable {
         palette = ["#132835", "#e0605a", "#7cc28a", "#f2c46d", "#4fa3d9", "#c983c9", "#5cc8c0", "#d9d2c5", "#2e4a5c", "#ff7b6e", "#9be0a6", "#ffd98a", "#7cc0f0", "#e6a3e6", "#86e3da", "#fbf7ee"]
 
         [theme.light]
+        name = ""
         background = "#f4ead5"
         foreground = "#0b3a53"
         cursor = "#b4532f"

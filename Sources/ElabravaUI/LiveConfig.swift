@@ -2,7 +2,7 @@ import AppKit
 import ElabravaCore
 
 /// The settings while the app runs: the config file, read again when it
-/// changes (`ConfigWatch`) or when asked (the menu, the control socket's
+/// or a theme file it names changes (`ConfigWatch`) or when asked (the menu, the control socket's
 /// `reload`), with the theme of the macOS appearance, which it follows too.
 @MainActor
 final class LiveConfig {
@@ -30,6 +30,7 @@ final class LiveConfig {
     /// Starts to watch the file and the macOS appearance.
     func start() {
         watch = ConfigWatch(url: url) { [weak self] in self?.reload() }
+        followThemes()
         appearance = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             MainActor.assumeIsolated { self?.update() }
         }
@@ -41,12 +42,18 @@ final class LiveConfig {
     @discardableResult
     func reload(again: Bool = false) -> ConfigState.Change {
         let change = state.reload(ConfigText.read(url), again: again)
+        followThemes()
         switch change {
         case .applied: update()
         case .refused(let problem, let show): if show { onProblem?(problem) }
         case .unchanged: break
         }
         return change
+    }
+
+    /// Watches the theme files the file names now, also when it was refused.
+    private func followThemes() {
+        watch?.follow(state.themePaths.map { URL(filePath: $0) })
     }
 
     private func update() {
