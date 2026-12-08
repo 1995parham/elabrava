@@ -229,6 +229,7 @@ extension ElabravaApp {
         if case .host(let host) = target {
             tmuxHostTabs[id] = host
             view.tabColor.host = host
+            view.keyBindings.host = (host, context.options.session)
         }
         view.give(title: title)
         window.makeKeyAndOrderFront(nil)

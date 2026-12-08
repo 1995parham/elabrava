@@ -40,7 +40,9 @@ public struct Hotkey: Sendable, Equatable, CustomStringConvertible {
         }
     }
 
-    public init(_ text: String) throws(Problem) {
+    /// `anyKey` lets any key stand alone, as a key binding of a terminal
+    /// may (`KeyBindings`): it takes the key from that terminal only.
+    public init(_ text: String, anyKey: Bool = false) throws(Problem) {
         let name = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard !name.isEmpty else { throw .empty }
         var parts = name.split(separator: "+", omittingEmptySubsequences: false).map {
@@ -73,7 +75,7 @@ public struct Hotkey: Sendable, Equatable, CustomStringConvertible {
         } else {
             throw .unknownKey(last)
         }
-        guard Self.standAlone.contains(last) || !mods.isDisjoint(with: [.control, .option, .command]) else {
+        guard anyKey || Self.standAlone.contains(last) || !mods.isDisjoint(with: [.control, .option, .command]) else {
             throw .needsModifier(last)
         }
         self.mods = mods

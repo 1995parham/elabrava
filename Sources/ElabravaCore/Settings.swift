@@ -134,6 +134,8 @@ public struct Settings: Sendable, Equatable {
     public var security = Settings.securityDefaults
     /// A colour for each tab, by rules (`[tab_colors]`).
     public var tabColors = TabColors.Options()
+    /// The person's own keys (`[keybindings]`).
+    public var keyBindings = KeyBindings()
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -260,6 +262,21 @@ public struct Settings: Sendable, Equatable {
                 "tab_colors.style", { config.string($0).flatMap(TabColors.Style.init(rawValue:)) },
                 else: fallback.tabColors.style),
             fromPrograms: take("tab_colors.from_programs", config.bool, else: fallback.tabColors.fromPrograms))
+        // Each line of `[keybindings]` is a binding; one that cannot be read
+        // is named with what is wrong with it, and the others still bind.
+        var bindings: [(chord: String, action: String)] = []
+        var seen = Set<String>()
+        for path in config.keys where path.hasPrefix("keybindings.") && seen.insert(path).inserted {
+            let chord = String(path.dropFirst("keybindings.".count))
+            if let action = config.string(path) {
+                bindings.append((chord, action))
+            } else if config[path] != nil {
+                refused.append("keybindings \"\(chord)\": the action is a quoted string")
+            }
+        }
+        let (keys, problems) = KeyBindings.read(bindings)
+        keyBindings = keys
+        refused += problems.map { "keybindings \($0.message)" }
         self.refused = refused
     }
 

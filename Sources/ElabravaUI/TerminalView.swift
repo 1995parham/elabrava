@@ -114,6 +114,8 @@ public final class TerminalView: NSView {
     /// The title the app gave the tab (a tmux session's name), shown until
     /// its program sets one.
     var givenTitle: String?
+    /// What the person's own keys do (`TerminalView+KeyBindings`).
+    var keyBindings = KeyBindingState()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).

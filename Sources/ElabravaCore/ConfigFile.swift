@@ -153,7 +153,17 @@ public struct ConfigFile: Sendable, Equatable {
         return rest.isEmpty || rest.first == "#"
     }
 
+    /// A key and its raw value. A key in double quotes, as TOML writes one
+    /// (`"cmd+=" = "…"` in `[keybindings]`), may hold `=`, `#`, `[` and
+    /// the string escapes; a bare key runs to the first `=`.
     private static func assignment(_ line: String) -> (String, String)? {
+        let scalars = Substring(line).unicodeScalars
+        if scalars.first == "\"" {
+            guard let key = string(scalars.dropFirst()), !key.text.isEmpty else { return nil }
+            let rest = key.rest.drop { $0 == " " || $0 == "\t" }
+            guard rest.first == "=" else { return nil }
+            return (key.text, String(String.UnicodeScalarView(rest.dropFirst())).trimmingCharacters(in: .whitespaces))
+        }
         guard let equals = line.firstIndex(of: "=") else { return nil }
         let key = line[..<equals].trimmingCharacters(in: .whitespaces)
         let raw = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
@@ -195,24 +205,65 @@ public struct ConfigFile: Sendable, Equatable {
     }
 
     /// The text of a quoted string whose opening quote is gone, and what
-    /// follows its closing quote; nil when it is not closed.
+    /// follows its closing quote; nil when it is not closed or an escape
+    /// names no character. The escapes are TOML's, with `\u{…}` too: `\n`,
+    /// `\t`, `\r`, `\e` (ESC), `\b`, `\f`, `\"`, `\\`, `\xHH`, `\uHHHH`,
+    /// `\UHHHHHHHH` and `\u{H…}` (one to six digits). A backslash before
+    /// another character keeps that character, as the reader always did.
     private static func string(_ raw: Substring.UnicodeScalarView) -> (text: String, rest: Substring.UnicodeScalarView)? {
         var out = String.UnicodeScalarView()
-        var escaped = false
-        for index in raw.indices {
+        var index = raw.startIndex
+        while index < raw.endIndex {
             let scalar = raw[index]
-            if escaped {
-                out.append(scalar == "n" ? "\n" : scalar == "t" ? "\t" : scalar)
-                escaped = false
-            } else if scalar == "\\" {
-                escaped = true
-            } else if scalar == "\"" {
-                return (String(out), raw[raw.index(after: index)...])
-            } else {
+            index = raw.index(after: index)
+            if scalar == "\"" { return (String(out), raw[index...]) }
+            guard scalar == "\\" else {
                 out.append(scalar)
+                continue
+            }
+            guard index < raw.endIndex else { return nil }
+            let escape = raw[index]
+            index = raw.index(after: index)
+            switch escape {
+            case "n": out.append("\n")
+            case "t": out.append("\t")
+            case "r": out.append("\r")
+            case "e": out.append("\u{1B}")
+            case "b": out.append("\u{08}")
+            case "f": out.append("\u{0C}")
+            case "x", "u", "U":
+                guard let (character, end) = codePoint(escape, raw[index...]) else { return nil }
+                out.append(character)
+                index = end
+            default: out.append(escape)
             }
         }
         return nil
+    }
+
+    /// The character of a `\x`, `\u` or `\U` escape whose digits start
+    /// `raw`, and where the escape ends.
+    private static func codePoint(_ escape: Unicode.Scalar, _ raw: Substring.UnicodeScalarView) -> (
+        Unicode.Scalar, Substring.UnicodeScalarView.Index
+    )? {
+        let digits: Substring.UnicodeScalarView
+        let end: Substring.UnicodeScalarView.Index
+        if escape == "u", raw.first == "{" {
+            guard let close = raw.firstIndex(of: "}") else { return nil }
+            digits = raw[raw.index(after: raw.startIndex)..<close]
+            guard (1...6).contains(digits.count) else { return nil }
+            end = raw.index(after: close)
+        } else {
+            let count = escape == "x" ? 2 : escape == "u" ? 4 : 8
+            guard raw.count >= count else { return nil }
+            end = raw.index(raw.startIndex, offsetBy: count)
+            digits = raw[..<end]
+        }
+        guard digits.allSatisfy(\.properties.isASCIIHexDigit),
+            let value = UInt32(String(String.UnicodeScalarView(digits)), radix: 16),
+            let character = Unicode.Scalar(value)
+        else { return nil }
+        return (character, end)
     }
 
     /// The file a new install starts from: every setting, at its default,
@@ -343,6 +394,24 @@ public struct ConfigFile: Sendable, Equatable {
         # Option key keeps macOS's own characters, such as the Persian
         # layout's.
         option_as_alt = "left"
+
+        [keybindings]
+        # Your own keys, one per line: "chord" = "action". A chord is
+        # modifiers (cmd, ctrl, alt or opt, shift), then a key name (enter,
+        # tab, escape, space, up, pageup, f1 ...) or one character of a US
+        # keyboard, which stays the same key with a Persian input source:
+        # "cmd+shift+]". A binding comes before the menus and the program.
+        # The actions:
+        #   "text:..."  types the text; \\e (ESC), \\n, \\r, \\t, \\x1b, \\u{...}
+        #   "keys:ctrl+a c"  presses these keys, as the keyboard would
+        #   "menu:Window > Move Tab to New Window"  runs a menu item (or a
+        #     selector, such as "menu:selectNextTab:")
+        #   "tmux:split-window -h"  runs a tmux command in the tab's tmux
+        #     client, at its active pane; nothing in a tab without tmux
+        #   "none"  takes the key from the menus, so the program gets it
+        # Any key may be bound, also ⌘Q and ⌘W. For example:
+        # "cmd+d" = "tmux:split-window -h"
+        # "cmd+k" = "none"
 
         [links]
         # Hold ⌘ over a link to underline it, and ⌘-click to open it: an OSC 8

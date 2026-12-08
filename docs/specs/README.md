@@ -32,3 +32,4 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | [Grapheme clusters and synchronized output](graphemes-and-sync.md) (mode 2027 on by default, mode 2026 and its 1-second limit) | written; macOS has it, Linux not started |
 | [tmux tabs](tmux-tabs.md) (`[tmux] tabs`: a plain tmux client for each session, which tmux and which server, the tab's command, tmuxp's layouts, ssh's hosts, launch and `[tmux] layout`, ⌘T's list, `ctl session`, a closed tab, an ssh tab that connects again) | written; macOS has it, Linux not started |
 | tmux control mode (`tmux -CC`) | removed on 2026-12-05: nobody used it, and [tmux tabs](tmux-tabs.md) replace it |
+| [Key bindings](keybindings.md) (`[keybindings]`: chords by key code, quoted keys and the escapes, `text:`, `keys:`, `menu:`, `tmux:` and `none`, the refusals, before the menus, `source-file` at the tab's tmux client) | written; macOS has it, Linux not started |
