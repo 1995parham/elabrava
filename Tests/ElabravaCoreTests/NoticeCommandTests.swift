@@ -150,6 +150,38 @@ import Testing
         #expect(outcomes.map(\.1) == [.timedOut])
     }
 
+    @Test func theTimeLimitAlsoEndsWhatTheCommandStarted() async throws {
+        let run = try Run()
+        let runner = NoticeRunner(timeout: 0.3) { run.record($0, $1) }
+        // The shell waits for a child; the child, not the shell, must also go.
+        let environment = ["CHILD": run.file("child").path, "PATH": "/usr/bin:/bin"]
+        runner.run(#"sleep 30 & echo $! > "$CHILD"; wait"#, kind: .bell, environment: environment)
+        let outcomes = await run.wait(for: 1)
+        #expect(outcomes.map(\.1) == [.timedOut])
+        let text = try String(contentsOf: run.file("child"), encoding: .utf8)
+        let child = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let deadline = Date.now.addingTimeInterval(30)
+        while kill(child, 0) == 0, Date.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(kill(child, 0) != 0)
+    }
+
+    @Test func aCommandStartsWithTheDefaultActionForTerminate() async throws {
+        // The app ignores SIGTERM; its command must not inherit that.
+        let previous = signal(SIGTERM, SIG_IGN)
+        defer { signal(SIGTERM, previous) }
+        let run = try Run()
+        let runner = NoticeRunner(timeout: 0.3) { run.record($0, $1) }
+        // A shell cannot trap a signal that was ignored when it started, so
+        // the file comes only when SIGTERM has its default action.
+        let environment = ["OUT": run.file("term").path, "PATH": "/usr/bin:/bin"]
+        runner.run(
+            #"trap 'echo term > "$OUT"; exit 0' TERM; while :; do sleep 0.05; done"#, kind: .bell,
+            environment: environment)
+        let outcomes = await run.wait(for: 1)
+        #expect(outcomes.map(\.1) == [.timedOut])
+        #expect(FileManager.default.fileExists(atPath: run.file("term").path))
+    }
+
     @Test func oneRunsForAKindAndOnlyTheNewestWaits() async throws {
         let run = try Run()
         let runner = NoticeRunner { run.record($0, $1) }

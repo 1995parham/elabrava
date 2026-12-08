@@ -125,44 +125,108 @@ public final class NoticeRunner: @unchecked Sendable {
     }
 
     private func start(_ job: Job, kind: DesktopNotice.Kind) {
-        let process = Process()
-        process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = ["-c", job.command]
-        process.environment = job.environment
-        if let directory = job.directory { process.currentDirectoryURL = directory }
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        let timedOut = Flag()
-        process.terminationHandler = { [self] process in
-            let status = process.terminationStatus
-            queue.async { [self] in
-                running.remove(kind)
-                outcome(kind, timedOut.value ? .timedOut : .exited(status))
-                if let next = waiting.removeValue(forKey: kind) { start(next, kind: kind) }
-            }
-        }
-        do {
-            try process.run()
-        } catch {
-            outcome(kind, .failed(error.localizedDescription))
+        let pid: pid_t
+        switch Self.spawn(job) {
+        case .success(let spawned): pid = spawned
+        case .failure(let error):
+            outcome(kind, .failed(error.message))
             if let next = waiting.removeValue(forKey: kind) { start(next, kind: kind) }
             return
         }
         running.insert(kind)
-        let pid = process.processIdentifier
-        queue.asyncAfter(deadline: .now() + timeout) {
-            guard process.isRunning else { return }
-            timedOut.value = true
-            process.terminate()
-            self.queue.asyncAfter(deadline: .now() + 1) {
-                if process.isRunning { kill(pid, SIGKILL) }
+        let run = Run()
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
+        source.setEventHandler { [self] in collect(pid, kind: kind, run: run) }
+        run.source = source
+        source.activate()
+        // The command is the leader of its own process group, so a signal to
+        // the group also reaches what it started (a pipeline, a child).
+        queue.asyncAfter(deadline: .now() + timeout) { [self] in
+            guard !run.ended else { return }
+            run.timedOut = true
+            kill(-pid, SIGTERM)
+            queue.asyncAfter(deadline: .now() + 1) {
+                if !run.ended { kill(-pid, SIGKILL) }
             }
         }
     }
 
-    /// Set and read on the runner's queue only.
-    private final class Flag: @unchecked Sendable {
-        var value = false
+    /// Reaps the command after its exit event. The event can come before
+    /// `waitpid` can collect the process (`Pty.whenEnded`), so it looks
+    /// again every 5 ms until it can.
+    private func collect(_ pid: pid_t, kind: DesktopNotice.Kind, run: Run) {
+        guard !run.ended else { return }
+        var status: Int32 = 0
+        guard waitpid(pid, &status, WNOHANG) == pid else {
+            return queue.asyncAfter(deadline: .now() + 0.005) { [self] in collect(pid, kind: kind, run: run) }
+        }
+        run.ended = true
+        run.source?.cancel()
+        run.source = nil
+        running.remove(kind)
+        outcome(kind, run.timedOut ? .timedOut : .exited(Self.exitCode(status)))
+        if let next = waiting.removeValue(forKey: kind) { start(next, kind: kind) }
+    }
+
+    /// One run's state; set and read on the runner's queue only.
+    private final class Run: @unchecked Sendable {
+        var ended = false
+        var timedOut = false
+        var source: DispatchSourceProcess?
+    }
+
+    private struct SpawnError: Error {
+        let message: String
+    }
+
+    /// Starts `/bin/sh -c` in a process group of its own, with SIGTERM and
+    /// SIGUSR1 back at their default (the app ignores both, and an ignored
+    /// signal survives `execve`), no signal blocked (a GCD thread blocks
+    /// most, and the mask survives `execve` too), /dev/null on 0, 1 and 2,
+    /// and no other descriptor of the app.
+    private static func spawn(_ job: Job) -> Result<pid_t, SpawnError> {
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(
+            &attributes,
+            Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT))
+        posix_spawnattr_setpgroup(&attributes, 0)
+        var defaults = sigset_t()
+        sigemptyset(&defaults)
+        sigaddset(&defaults, SIGTERM)
+        sigaddset(&defaults, SIGUSR1)
+        posix_spawnattr_setsigdefault(&attributes, &defaults)
+        var none = sigset_t()
+        sigemptyset(&none)
+        posix_spawnattr_setsigmask(&attributes, &none)
+
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0)
+        posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0)
+        if let directory = job.directory {
+            posix_spawn_file_actions_addchdir_np(&actions, directory.path(percentEncoded: false))
+        }
+
+        let arguments = ["/bin/sh", "-c", job.command].map { strdup($0) } + [nil]
+        let environment = job.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer {
+            arguments.forEach { free($0) }
+            environment.forEach { free($0) }
+        }
+        var pid: pid_t = 0
+        let failure = posix_spawn(&pid, "/bin/sh", &actions, &attributes, arguments, environment)
+        guard failure == 0 else { return .failure(SpawnError(message: String(cString: strerror(failure)))) }
+        return .success(pid)
+    }
+
+    /// The exit code of a `waitpid` status, or 128 plus the signal that
+    /// ended the process, as a shell gives it.
+    private static func exitCode(_ status: Int32) -> Int32 {
+        let signal = status & 0x7f
+        return signal == 0 ? (status >> 8) & 0xff : 128 + signal
     }
 }
