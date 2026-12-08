@@ -54,6 +54,9 @@ final class Terminals {
     /// The control socket's `reply`, answered when tmux has taken the text
     /// or failed; the app delegate sets it (`AgentsController`).
     var onReply: ((String, String?, String, @escaping (Result<JSON, Control.Failure>) -> Void) -> Void)?
+    /// What macOS lets the notifications do, for `list` (`NotificationPermission.report`);
+    /// the app delegate sets it.
+    var notifications: (() -> String)?
 
     /// Shows a window of its own that the control socket opened, behind
     /// the window in front; a test swaps it for a recorder, so that no
@@ -142,7 +145,9 @@ final class Terminals {
         if let tab = request.call.tab, entries[tab] == nil { return fail(.noSuchTab, "There is no tab \(tab).") }
         switch request.call {
         case .list:
-            answer(["tabs": .array(entries.keys.sorted().map(info))])
+            var list: [String: JSON] = ["tabs": .array(entries.keys.sorted().map(info))]
+            if let notifications { list["notifications"] = .string(notifications()) }
+            answer(.object(list))
         case .open(let command, let directory, let newWindow):
             let folder = directory.map { ($0 as NSString).expandingTildeInPath }
             if let folder, !folder.hasPrefix("/") || !FileManager.default.isFolder(atPath: folder) {

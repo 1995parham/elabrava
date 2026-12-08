@@ -5,16 +5,26 @@ import os
 
 /// Shows what a program asks for with OSC 9 or OSC 777 as a macOS
 /// notification. macOS asks the person once; a request waits for that
-/// answer, and a refusal is logged, never dropped without a word.
+/// answer, and a refusal is logged and given to `onRefused`, never
+/// dropped without a word.
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let log = Logger(subsystem: "me.parham1995.elabrava", category: "notifications")
     private var center: UNUserNotificationCenter?
+    /// What macOS lets the notifications do, as last read
+    /// (`readPermission`); unavailable outside an app bundle.
+    private(set) var permission = NotificationPermission.unavailable
+    /// Each read of the permission, also when it did not change.
+    var onPermission: ((NotificationPermission) -> Void)?
+    /// A notice of this kind that macOS refused or that failed.
+    var onRefused: ((DesktopNotice.Kind) -> Void)?
 
-    override init() {
+    /// `system` false makes a notifier with no notification center, as
+    /// outside an app bundle: a test's.
+    init(system: Bool = true) {
         super.init()
         // UNUserNotificationCenter aborts the process outside an app bundle (`swift run`).
-        guard Bundle.main.bundleIdentifier != nil else { return }
+        guard system, Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         // A permission request's notice (`ctl ask`), with Always Allow when
@@ -35,6 +45,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 options: [.customDismissAction]),
         ])
         self.center = center
+        permission = .notDetermined
     }
 
     /// Whether notifications can go at all (not outside an app bundle).
@@ -53,6 +64,27 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             } catch {
                 log.error("asking for notifications failed: \(error.localizedDescription, privacy: .public)")
             }
+            readPermission()
+        }
+    }
+
+    /// Reads what macOS lets the notifications do and gives it to
+    /// `onPermission`: at launch, when the app becomes active (the person
+    /// may come back from System Settings) and after a refusal.
+    func readPermission() {
+        guard let center else { return }
+        Task {
+            let settings = await center.notificationSettings()
+            let permission: NotificationPermission =
+                switch settings.authorizationStatus {
+                case .authorized: .allowed
+                case .provisional: .provisional
+                case .denied: .denied
+                case .notDetermined: .notDetermined
+                @unknown default: .denied
+                }
+            self.permission = permission
+            onPermission?(permission)
         }
     }
 
@@ -67,8 +99,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// `place` is the tab and pane of a program status notice, kept in the
     /// notification for a click (`onOpen`); with an `ask` the notice has
     /// Allow and Deny (`onDecide`), and Always Allow with `offersAlways`,
-    /// and the ask's token is its identifier.
-    func show(title: String, body: String, place: Agents.Place? = nil, offersAlways: Bool = false) {
+    /// and the ask's token is its identifier. `kind` goes to `onRefused`.
+    func show(
+        title: String, body: String, kind: DesktopNotice.Kind = .program, place: Agents.Place? = nil,
+        offersAlways: Bool = false
+    ) {
         guard let center else { return }
         let content = UNMutableNotificationContent()
         content.title = title.isEmpty ? "Elabrava" : title
@@ -86,21 +121,24 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 // Asks the first time and answers at once after that.
                 guard try await center.requestAuthorization(options: [.alert, .sound]) else {
                     log.error("notifications are turned off for Elabrava in System Settings")
-                    refused(place)
+                    refused(place, kind: kind)
                     return
                 }
                 try await center.add(request)
                 log.info("notification shown: \(content.title, privacy: .private)")
             } catch {
                 log.error("notification failed: \(error.localizedDescription, privacy: .public)")
-                refused(place)
+                refused(place, kind: kind)
             }
         }
     }
 
-    /// A permission request whose notice the system refused gives the
+    /// A notice the system refused: `onRefused` hears of it, the
+    /// permission is read again, and a permission request gives the
     /// question back to the agent.
-    private func refused(_ place: Agents.Place?) {
+    private func refused(_ place: Agents.Place?, kind: DesktopNotice.Kind) {
+        onRefused?(kind)
+        readPermission()
         guard let place, let ask = place.ask else { return }
         onDecide?(place, ask, .none)
     }

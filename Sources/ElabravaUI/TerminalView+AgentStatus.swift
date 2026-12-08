@@ -95,7 +95,7 @@ extension TerminalView {
                 ? status.asks.token(pane: notice.pane, id: notice.report.id) : nil
             let always = ask.flatMap(status.asks.always)
             let body = always.map { PermissionAsks.body(text.body, always: $0) } ?? text.body
-            if onAgentNotification(text.title, body, notice.pane, ask, always != nil), let ask {
+            if onAgentNotification(text.title, body, notice.pane, ask, always != nil, notice.report.state), let ask {
                 status.asks.notified(ask)
             }
         } else {

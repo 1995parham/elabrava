@@ -139,6 +139,9 @@ public struct Settings: Sendable, Equatable {
     public var security = Settings.securityDefaults
     /// A colour for each tab, by rules (`[tab_colors]`).
     public var tabColors = TabColors.Options()
+    /// A command of the person's own for every notice (`[notifications]
+    /// command`, `command_when`, `away_after`).
+    public var noticeCommand = NoticeCommand.Options()
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -295,6 +298,15 @@ public struct Settings: Sendable, Equatable {
                 "tab_colors.style", { config.string($0).flatMap(TabColors.Style.init(rawValue:)) },
                 else: fallback.tabColors.style),
             fromPrograms: take("tab_colors.from_programs", config.bool, else: fallback.tabColors.fromPrograms))
+        let notice = fallback.noticeCommand
+        noticeCommand = NoticeCommand.Options(
+            command: take("notifications.command", config.string, else: notice.command),
+            when: take(
+                "notifications.command_when", { config.string($0).flatMap(NoticeCommand.When.init(rawValue:)) },
+                else: notice.when),
+            awayAfter: take(
+                "notifications.away_after", config.int, { NoticeCommand.Options.awayAfterRange.contains($0) },
+                else: notice.awayAfter))
         self.refused = refused
     }
 

@@ -11,7 +11,7 @@ struct TerminalFactory {
     let live: LiveConfig
     /// The app's environment, which each tab's environment starts from.
     let environment: [String: String]
-    let notifier: Notifier
+    let notices: Notices
     let folderGuard: FolderGuard
     let secure: SecureKeyboard
     /// The password prompt of a tmux pane, for a tab whose program in front
@@ -35,19 +35,18 @@ struct TerminalFactory {
                 environment, shell: settings.shell, folder: ElabravaApp.shellIntegration, sshTerminfo: settings.sshTerminfo)
         }
         let view = TerminalView(settings: settings, environment: environment, command: command, directory: directory)
-        view.onNotification = { [notifier, live] title, body in
-            if live.settings.desktopNotifications { notifier.show(title: title, body: body) }
+        view.onNotification = { [notices] title, body in
+            notices.post(DesktopNotice(kind: .program, title: title, body: body, tab: tab))
         }
         // A click on a program status notice shows the tab and its pane;
         // a permission request's notice has Allow and Deny, and Always Allow
         // when the ask offers it.
-        view.onAgentNotification = { [notifier, live] title, body, pane, ask, offersAlways in
-            guard live.settings.desktopNotifications, notifier.canShow else { return false }
-            notifier.show(
-                title: title, body: body, place: Agents.Place(tab: tab, pane: pane, ask: ask), offersAlways: offersAlways)
-            return true
+        view.onAgentNotification = { [notices] title, body, pane, ask, offersAlways, state in
+            notices.post(
+                DesktopNotice(kind: DesktopNotice.Kind(state), title: title, body: body, tab: tab, pane: pane), ask: ask,
+                offersAlways: offersAlways)
         }
-        view.onAskEnded = { [notifier] ask in notifier.remove(ask: ask) }
+        view.onAskEnded = { [notices] ask in notices.notifier.remove(ask: ask) }
         view.onDenial = { [weak view, folderGuard] in folderGuard.check(from: view?.window) }
         view.status.onChange = { [weak app] in
             app?.dock.refresh()
@@ -84,8 +83,8 @@ struct TerminalFactory {
         if tab == 1 { window.setFrameAutosaveName("Elabrava") }
         view.onTitle = { [weak window] in window?.title = $0 }
         // The settings at the command's end: a change of the file reaches old tabs too.
-        view.onCommandFinished = { [weak window, live, notifier] finished in
-            ElabravaApp.commandFinished(finished, in: window, settings: live.settings, notifier: notifier)
+        view.onCommandFinished = { [weak window, live, notices] finished in
+            ElabravaApp.commandFinished(finished, tab: tab, in: window, settings: live.settings, notices: notices)
         }
         // The last tab of the last window to close quits the app.
         view.onExit = { [weak window] in window?.close() }

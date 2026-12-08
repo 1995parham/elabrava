@@ -9,9 +9,14 @@ public final class TerminalView: NSView {
     var onNotification: ((String, String) -> Void)?
     /// A program status notice (OSC 7501) with the tmux pane its record
     /// came for, so a click shows it, the token of the permission request
-    /// (`ask`) its Allow and Deny answer, and whether it offers Always
-    /// Allow; true when the notice goes. Nil gives it to `onNotification`.
-    var onAgentNotification: ((_ title: String, _ body: String, _ pane: String?, _ ask: String?, _ offersAlways: Bool) -> Bool)?
+    /// (`ask`) its Allow and Deny answer, whether it offers Always Allow
+    /// and the record's state; true when the notice goes. Nil gives it to
+    /// `onNotification`.
+    var onAgentNotification:
+        (
+            (_ title: String, _ body: String, _ pane: String?, _ ask: String?, _ offersAlways: Bool, _ state: AgentReport.State)
+                -> Bool
+        )?
     /// A permission request ended without a click: its notification goes.
     var onAskEnded: ((_ ask: String) -> Void)?
     var onExit: (() -> Void)?
