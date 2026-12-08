@@ -35,10 +35,17 @@ import Testing
 
     /// The pixels of one cell of row 0, as (red, green, blue) in 0...1.
     private func pixels(_ bitmap: NSBitmapImageRep, _ view: TerminalView, column: Int) -> [[Double]] {
+        pixels(bitmap, view, from: Double(column))
+    }
+
+    /// The pixels of one cell's width of row 0 from `x`, in cells: where a
+    /// letter of a right-to-left run shows, which may be off the grid's
+    /// columns by a fraction of a cell (`TerminalView.cursorSpan`).
+    private func pixels(_ bitmap: NSBitmapImageRep, _ view: TerminalView, from x: Double) -> [[Double]] {
         let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
         let padding = CGFloat(Settings.standard.padding)
-        let left = Int(((padding + CGFloat(column) * view.cell.width) * scale).rounded(.up))
-        let right = Int(((padding + CGFloat(column + 1) * view.cell.width) * scale).rounded(.down))
+        let left = Int(((padding + CGFloat(x) * view.cell.width) * scale).rounded(.up))
+        let right = Int(((padding + CGFloat(x + 1) * view.cell.width) * scale).rounded(.down))
         let top = Int((padding * scale).rounded(.up))
         let bottom = Int(((padding + view.cell.height) * scale).rounded(.down))
         return (top..<bottom).flatMap { y in
@@ -50,11 +57,11 @@ import Testing
     }
 
     /// The width in pixels of a cell as `pixels` reads it.
-    private func cellPixels(_ bitmap: NSBitmapImageRep, _ view: TerminalView, column: Int) -> Int {
+    private func cellPixels(_ bitmap: NSBitmapImageRep, _ view: TerminalView, from x: Double) -> Int {
         let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
         let padding = CGFloat(Settings.standard.padding)
-        let left = Int(((padding + CGFloat(column) * view.cell.width) * scale).rounded(.up))
-        let right = Int(((padding + CGFloat(column + 1) * view.cell.width) * scale).rounded(.down))
+        let left = Int(((padding + CGFloat(x) * view.cell.width) * scale).rounded(.up))
+        let right = Int(((padding + CGFloat(x + 1) * view.cell.width) * scale).rounded(.down))
         return right - left
     }
 
@@ -69,10 +76,14 @@ import Testing
         #expect(view.terminal.screen().cursor?.column == 6)
         let plain = picture(view, cursor: false, name: "rtl-cursor-off")
         let withCursor = picture(view, cursor: true, name: "rtl-cursor-on")
+        // The space is narrower than a cell, so the letters sit a fraction
+        // of a cell right of the columns; the cursor sits on its letter.
+        let shown = try #require(view.cursorSpan(view.terminal.screen())).span
+        #expect(abs(shown.lowerBound - 2) < 0.1 && abs(shown.upperBound - shown.lowerBound - 1) < 0.01)
 
         let background = try #require(pixels(plain, view, column: 15).first)
-        let letter = pixels(plain, view, column: 2)
-        let underCursor = pixels(withCursor, view, column: 2)
+        let letter = pixels(plain, view, from: shown.lowerBound)
+        let underCursor = pixels(withCursor, view, from: shown.lowerBound)
         // The cell's top left corner is above the letter: the cursor's colour.
         let block = try #require(underCursor.first)
         #expect(distance(block, background) > 0.3)
@@ -95,7 +106,7 @@ import Testing
         let extra = zip(ink, drawnAgain).filter { !$0 && $1 }.count
         #expect(Double(kept) > 0.5 * Double(inked), "\(kept) of \(inked) ink pixels drawn again")
         #expect(Double(extra) < 0.5 * Double(inked), "\(extra) pixels drawn outside \(inked) of ink")
-        let width = cellPixels(plain, view, column: 2)
+        let width = cellPixels(plain, view, from: shown.lowerBound)
         func middle(_ marks: [Bool]) -> Double {
             let columns = marks.indices.filter { marks[$0] }.map { Double($0 % width) }
             return columns.reduce(0, +) / Double(max(1, columns.count))
@@ -118,7 +129,9 @@ import Testing
         #expect(pixels(composing, view, column: 6) == pixels(plain, view, column: 6))
 
         let rect = view.firstRect(forCharacterRange: NSRange(location: 0, length: 1), actualRange: nil)
-        #expect(rect.minX == view.gridOrigin.x + 2 * view.cell.width)
+        let shown = view.cursorSpan(view.terminal.screen())?.span ?? 0..<0
+        #expect(abs(shown.lowerBound - 2) < 0.1)
+        #expect(rect.minX == view.gridOrigin.x + CGFloat(shown.lowerBound) * view.cell.width)
         #expect(rect.minY == view.gridOrigin.y)
     }
 

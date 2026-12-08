@@ -144,6 +144,7 @@ public final class TerminalView: NSView {
         terminal = Terminal(columns: 80, rows: 24, settings: settings)
         super.init(frame: .zero)
         terminal.onReply = { [weak self] in self?.pty?.write($0) }
+        terminal.runLayouts = { [weak self] in self?.drawnLayouts(row: $0, texts: $1) ?? [] }
         terminal.onTitle = { [weak self] _ in
             self?.updateTabColor()
             self?.showTitle()
@@ -297,36 +298,39 @@ public final class TerminalView: NSView {
             }
             drawImages(images, layer: .belowText, clip: CGRect(x: grid.minX, y: top, width: grid.width, height: cell.height))
             let runs = Bidi.runs(row.map(\.text))
+            // Each right-to-left run's line, shaped once (cached), gives
+            // where its cells show to the selection, the highlights and the icons.
+            let lines = runs.filter(\.rightToLeft).map { (run: $0, shaped: shapedLine(row, run: $0, on: screen.background)) }
+            let layouts = lines.map { Bidi.Layout(run: $0.run, edges: $0.shaped.edges) }
             let cursor = screen.cursorPlace.flatMap { $0.row == y ? origin.x + CGFloat($0.column) * cell.width : nil }
             var glyphs = GlyphRow(shaper: fonts.shaper, cellWidth: cell.width, cursor: cursor)
             if y < screen.selected.count, let columns = screen.selected[y] {
-                for part in Bidi.visualColumns(columns, in: runs) {
+                for part in Bidi.visualSpans(columns, in: runs, layouts: layouts) {
                     fillSelection(part, top: top, left: origin.x, on: screen.background)
                 }
             }
-            if y < found.count { fillMatches(found[y], runs: runs, top: top, left: origin.x) }
+            if y < found.count { fillMatches(found[y], runs: runs, layouts: layouts, top: top, left: origin.x) }
             fillHints(y: y, runs: runs, top: top, left: origin.x)
-            for run in runs {
-                if run.rightToLeft {
-                    drawRightToLeft(row, run: run, top: top, left: origin.x, on: screen.background)
-                    // An icon keeps a space of one cell in the line and is
-                    // drawn after it, on its own, fitted to its cells.
-                    for x in run.columns where fonts.drawsSymbol(row[x].text) {
-                        let item = row[x]
-                        let column = Bidi.visualStart(x, width: item.wide ? 2 : 1, in: runs)
-                        let place = CGRect(
-                            x: origin.x + CGFloat(column) * cell.width, y: top, width: cell.width, height: cell.height)
-                        drawGlyph(item, in: place, color: glyphColor(item, on: screen.background))
-                    }
-                } else {
-                    for x in run.columns where !row[x].text.isEmpty && !row[x].isImagePlaceholder {
-                        let item = row[x]
-                        let place = CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height)
-                        let color = glyphColor(item, on: screen.background)
-                        if drawBox(item, in: place, color: color) { continue }
-                        if glyphs.add(item, x: place.minX, fonts: fonts, color: color) { continue }
-                        drawGlyph(item, in: place, color: color)
-                    }
+            for line in lines {
+                draw(line.shaped, run: line.run, top: top, left: origin.x)
+                // An icon keeps a space in the line and is drawn after it,
+                // on its own, fitted to its cells.
+                for x in line.run.columns where fonts.drawsSymbol(row[x].text) {
+                    let item = row[x]
+                    let start = Bidi.visualStart(x, width: item.wide ? 2 : 1, in: runs, layouts: layouts)
+                    let place = CGRect(
+                        x: origin.x + CGFloat(start) * cell.width, y: top, width: cell.width, height: cell.height)
+                    drawGlyph(item, in: place, color: glyphColor(item, on: screen.background))
+                }
+            }
+            for run in runs where !run.rightToLeft {
+                for x in run.columns where !row[x].text.isEmpty && !row[x].isImagePlaceholder {
+                    let item = row[x]
+                    let place = CGRect(x: origin.x + CGFloat(x) * cell.width, y: top, width: cell.width, height: cell.height)
+                    let color = glyphColor(item, on: screen.background)
+                    if drawBox(item, in: place, color: color) { continue }
+                    if glyphs.add(item, x: place.minX, fonts: fonts, color: color) { continue }
+                    drawGlyph(item, in: place, color: color)
                 }
             }
             if let context = NSGraphicsContext.current?.cgContext { glyphs.draw(top: top + fonts.inset, in: context) }
@@ -339,17 +343,14 @@ public final class TerminalView: NSView {
         drawHintLabels(screen, origin: origin)
 
         // Inside a right-to-left run the cursor shows on its cell's letter,
-        // which is mirrored: the cursor and the composed text both go there.
+        // where the line put it: the cursor and the composed text both go there.
         drawCursor(screen, origin: origin)
-        if let shown = screen.cursorPlace { drawMarkedText(at: origin, column: shown.column, row: shown.row) }
+        if let shown = cursorSpan(screen) { drawMarkedText(at: origin, span: shown.span, row: shown.row) }
     }
 
     /// The top left of the grid: the padding, below the title bar.
     var gridOrigin: CGPoint { CGPoint(x: CGFloat(settings.padding), y: CGFloat(settings.padding) + titlebarHeight) }
 
-    /// A right-to-left run laid out as one line, so the letters join and the
-    /// words read from the right: the text, the place it is drawn at, and
-    /// the horizontal scale that fits it to the run's cells.
     /// The face and the colour of a cell's grapheme. Bold Persian, which
     /// Vazir Code has no face for, gets a stroke of its own colour.
     func attributes(_ item: ElabravaCore.Cell, color: NSColor) -> [NSAttributedString.Key: Any] {

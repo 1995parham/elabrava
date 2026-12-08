@@ -7,7 +7,7 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | Spec | State |
 | --- | --- |
 | The config file (`config.toml`: keys, defaults, refused values) | not written yet; macOS 0.1.0 has `Settings.swift` |
-| Right-to-left runs (which cells form a run, how a run is drawn) | not written yet; macOS 0.1.0 has `Bidi.swift` |
+| [Right-to-left runs](right-to-left.md) (which cells form a run, how a run is drawn, the cells' edges from the line's carets, a place to a column, the highlights and the cursor in a run) | written; macOS has it, Linux not started |
 | [Notifications](notifications.md) (the kinds of notice, the permission and `ctl list`'s `notifications`, the banner and the menu item when they are off, the Dock's bounce for a refused program status, `[notifications] command` and its environment, timeout and queue) | written; macOS has it, not proven in a signed build; Linux not started |
 | Scrolling and selection (wheel deltas into rows, when the wheel goes to the program, Shift-click, copy in logical order) | not written yet; macOS has `Scroll.swift`, `Selection.swift`, `Terminal+Scroll.swift` and `Terminal+Selection.swift` |
 | Find (smart case, matches newest first, across wrapped rows, the count, the control socket's `search`) | not written yet; macOS has `Search.swift` and `Terminal+Search.swift` |
