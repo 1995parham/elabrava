@@ -14,7 +14,7 @@ Version 0.4.0 has native tabs, the Costa Brava colours in a dark and a light the
 
 - **Tabs only.** Elabrava is for use with tmux, so it has tabs and no splits. The tabs are native macOS window tabs (done).
 - **Persian first.** An embedded monospaced font with Persian letters, Vazir Code, so the letters join at the width of the grid (done).
-- **Notifications.** OSC 9 and OSC 777 as macOS notifications (done), and a notification when a long command finishes in a tab that is not in front (done, for zsh).
+- **Notifications.** OSC 9 and OSC 777 as macOS notifications (done), and a notification when a long command finishes in a tab that is not in front (done, for zsh), a banner when macOS refuses them and a command of your own for every notice (done).
 - **Permissions that come back.** When a program in a tab cannot read a protected folder (`ls ~/Documents` gives "Operation not permitted"), Elabrava asks macOS again, instead of failing without a word (done). A stable signing identity keeps a permission across updates.
 - **Agent friendly.** A local control socket and an MCP server, so an agent such as Claude can open a tab, type in it and read the screen.
 - **Fast and colourful.** A glyph cache and a Metal renderer, with a frame budget of 8.3 ms at 120 Hz.
@@ -129,6 +129,19 @@ A flag (two regional indicator letters), an emoji with a skin tone, a ZWJ sequen
 A program that writes inside synchronized output (mode 2026, as neovim and tmux do) is shown only when its frame is complete, so a redraw never shows half of the old screen and half of the new one. A program that holds the screen for more than a second is shown anyway.
 
 The view redraws only the rows that output changed, draws the letters of a row with one call for each face and colour, and shapes a Persian run once. A full screen of 200 by 60 coloured cells takes about 12 ms to draw, and a changed row about 3 ms (`ELABRAVA_SPEED=1 swift test -c release --filter TerminalViewSpeedTests`).
+
+## Notifications
+
+Elabrava gives a desktop notification when a program asks for one (OSC 9, OSC 777), when a long command ends behind (see "Shell integration"), when an agent behind becomes blocked, done or fails (see "Program status for agents") and when a tmux window behind rings its bell (see "tmux tabs"). `[notifications] desktop = false` turns them all off.
+
+macOS may refuse them, for example after you said no once. Elabrava then says so once a launch, in a small banner at the bottom of the front tab: "Notifications are off for Elabrava", with **Open Settings**, which opens System Settings at Elabrava's notifications. **Elabrava › Turn On Notifications…** does the same, and shows only while macOS does not let them through. `Elabrava ctl list` gives `notifications`: `allowed`, `denied`, `not_determined` (macOS has not asked yet) or `unavailable`. When the notice of a blocked, done or failed agent cannot go, the Dock icon bounces once instead.
+
+`[notifications] command` runs a command of your own for every notice, also when macOS refuses it, so you can forward notices to your phone. It runs through `/bin/sh -c`, in your home folder, and gets the notice only in its environment: `ELABRAVA_NOTICE_TITLE`, `ELABRAVA_NOTICE_BODY`, `ELABRAVA_NOTICE_KIND` (`command`, `program`, `blocked`, `done`, `error`, `bell`, `activity` or `silence`), `ELABRAVA_NOTICE_TAB` and `ELABRAVA_NOTICE_PANE` (when known). Quote them as variables; never paste them into the command yourself. With `command_when = "away"` (the default) it runs only while the screen is locked or after `away_after` seconds (300) with no keyboard or mouse input; `"always"` runs it for every notice. It may run 10 seconds and is then killed; one runs at a time for each kind, and only the newest notice of a kind waits. A failure goes to the log, never to a dialog. For example, with [ntfy](https://ntfy.sh):
+
+```toml
+[notifications]
+command = "curl -s -H \"Title: $ELABRAVA_NOTICE_TITLE\" -d \"$ELABRAVA_NOTICE_BODY\" https://ntfy.sh/my-topic"
+```
 
 ## Configuration
 

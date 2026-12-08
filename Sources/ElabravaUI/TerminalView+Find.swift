@@ -68,6 +68,7 @@ extension TerminalView {
         super.resizeSubviews(withOldSize: oldSize)
         placeFindBar()
         placePalette()
+        placeNotificationsBanner()
     }
 
     /// The highlights of a row of the viewport, in the search colours: the

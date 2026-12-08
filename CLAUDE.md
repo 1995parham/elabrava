@@ -206,6 +206,16 @@ The rules are in [`docs/specs/command-output.md`](docs/specs/command-output.md) 
 - **The server script** (`remote/elabrava.sh`) must parse in both bash and zsh (no `() {}` or `always`; zsh-only syntax only inside zsh's branch). bash marks a command from PS0 with `${_elabrava_remote_none[_elabrava_remote_ran=1]-}` (an array subscript is arithmetic) and takes the line from `history 1` only when `HISTCMD` moved. Encode with `printf -v`, never a `$(…)` per byte, and take lengths under `LC_ALL=C` in a `local` of its own. Behind tmux only OSC 7 passes; the rest needs the passthrough, which `elabrava_notify` and `elabrava_status` use (`_elabrava_remote_tmux` decides). `elabrava_status` writes base64 with the shell alone (`_elabrava_remote_base64`). Write `${var}:` before a colon: zsh reads `$var:t` as a modifier (the tail of a path). `RemoteShellScriptTests` run it in zsh, the newest bash and `/bin/bash` 3.2 on a pty.
 - **`ZshIntegrationTests`** run `/bin/zsh` on a pty with a synthetic home, with and without a ZDOTDIR.
 
+## Notifications
+
+The rules are in [`docs/specs/notifications.md`](docs/specs/notifications.md).
+
+- **Every notice goes through `Notices.post`** (UI) with a `DesktopNotice` (core: kind, title, body, tab, pane): it runs `[notifications] command` (`NoticeCommand`, `NoticeRunner`, core) and then, with `desktop`, `Notifier.show`. A new kind of notice is a new `DesktopNotice.Kind`, never a direct call of `Notifier.show`.
+- **The command's text comes from the config only; the notice goes only into `ELABRAVA_NOTICE_*`** (`NoticeCommand.environment`, each line `ProgramText.cleaned`). `NoticeRunner` runs `/bin/sh -c` on a serial queue: one run per kind, the newest notice waits, SIGTERM at 10 s and SIGKILL a second later. Tests run it with a fake command in a temporary folder.
+- **`Notifier.permission`** is read with `notificationSettings()` at launch, on `applicationDidBecomeActive` and after a refusal (`readPermission`); `onPermission` hides or shows Elabrava › Turn On Notifications… and `NotificationAdvice` (core) decides the banner, once a launch. `Notifier(system: false)` has no center, for tests.
+- **A refused `blocked`, `done` or `error` notice bounces the Dock once** (`Notices.attention`). Tests swap `attention`, `away`, `runner` and `ElabravaApp.openSettings`, so no test bounces the Dock, reads the person's idle time into a decision or opens System Settings.
+- **`NotificationsBanner`** is a `GlassPanel` at the bottom middle of the front tab's view, placed again in `resizeSubviews`.
+
 ## Progress and the bell
 
 The rules are in [`docs/specs/progress-and-bell.md`](docs/specs/progress-and-bell.md).

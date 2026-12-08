@@ -440,7 +440,9 @@ extension ElabravaApp {
                         takesKeysWithoutActivating: $0.window.styleMask.contains(.nonactivatingPanel))
                 } ?? false
             // The tab in front shows the alert in tmux's status line.
-            if !inFront { notifier.show(title: window.title, body: alert.text) }
+            if !inFront {
+                notices.post(DesktopNotice(kind: DesktopNotice.Kind(alert), title: window.title, body: alert.text, tab: tab?.id))
+            }
         }
     }
 }

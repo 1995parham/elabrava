@@ -7,6 +7,15 @@ import ElabravaCore
 @MainActor
 public final class ElabravaApp: NSObject, NSApplicationDelegate {
     let notifier = Notifier()
+    /// Every notice goes through it (`ElabravaApp+Notifications.swift`).
+    lazy var notices = Notices(notifier: notifier, environment: ProcessInfo.processInfo.environment) { [weak self] in
+        self?.live?.settings ?? .standard
+    }
+    /// The banner that says notifications are off, once a launch.
+    var notificationAdvice = NotificationAdvice()
+    /// Opens System Settings for Elabrava › Turn On Notifications… and the
+    /// banner; a test records it.
+    var openSettings: (URL) -> Void = { NSWorkspace.shared.open($0) }
     private let folderGuard = FolderGuard()
     private var snapshotSignal: DispatchSourceSignal?
     let terminals = Terminals()
@@ -89,6 +98,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let live = LiveConfig(environment: environment)
         self.live = live
         let settings = live.settings
+        startNotifications()
         if settings.desktopNotifications { notifier.prepare() }
         if settings.agentSocket { listen(environment: environment) }
         let secure = startSecureKeyboard(settings)
@@ -96,7 +106,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         // whose program in front is one of its clients.
         let paneModes = TmuxPaneModes(environment: environment)
         let factory = TerminalFactory(
-            app: self, live: live, environment: environment, notifier: notifier, folderGuard: folderGuard,
+            app: self, live: live, environment: environment, notices: notices, folderGuard: folderGuard,
             secure: secure, paneModes: paneModes, paneSights: TmuxPaneSights(environment: environment))
         self.factory = factory
         terminals.makeWindow = { factory.window(tab: $0, command: $1, directory: $2) }
@@ -330,6 +340,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         reload.keyEquivalentModifierMask = [.command, .shift]
         app.addItem(
             withTitle: "Ask for Folder Access Again", action: #selector(askForFolders(_:)), keyEquivalent: "")
+        addNotificationsItem(to: app)
         app.addItem(.separator())
         app.addItem(
             withTitle: "Secure Keyboard Entry", action: #selector(toggleSecureKeyboardEntry(_:)), keyEquivalent: "")

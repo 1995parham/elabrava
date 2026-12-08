@@ -134,7 +134,7 @@ import Testing
         var shows = true
 
         func watch(_ view: TerminalView) {
-            view.onAgentNotification = { [unowned self] title, body, pane, ask, offersAlways in
+            view.onAgentNotification = { [unowned self] title, body, pane, ask, offersAlways, _ in
                 notices.append((title, body, pane, ask, offersAlways))
                 return shows
             }

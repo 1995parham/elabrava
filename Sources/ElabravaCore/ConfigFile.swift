@@ -272,6 +272,18 @@ public struct ConfigFile: Sendable, Equatable {
         # Show what a program asks for with OSC 9 or OSC 777 as a macOS
         # notification.
         desktop = true
+        # A command of your own for every notice Elabrava would show, also
+        # when macOS refuses it: forward notices to your phone (ntfy,
+        # Telegram). It runs through /bin/sh -c and gets the notice only in
+        # ELABRAVA_NOTICE_TITLE, _BODY, _KIND, _TAB and _PANE; never put
+        # them in the command yourself. Killed after 10 seconds. Empty is off.
+        command = ""
+        # "away": only while the screen is locked or after away_after
+        # seconds with no input; "always": for every notice.
+        command_when = "away"
+        # Seconds with no keyboard or mouse input that count as away, 10 to
+        # 86400.
+        away_after = 300
 
         [agent]
         # A control socket, so an agent (Claude Code, a script) can open a
