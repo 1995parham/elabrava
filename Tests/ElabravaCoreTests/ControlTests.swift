@@ -72,7 +72,7 @@ import Testing
         let tab = Control.Tab(id: 1, title: "zsh", columns: 80, rows: 24, pid: 42).json
         #expect(
             tab.line
-                == #"{"bell":false,"color":null,"columns":80,"connection":null,"folder":null,"host":null,"id":1,"pid":42,"#
+                == #"{"bell":false,"broadcast":false,"color":null,"columns":80,"connection":null,"folder":null,"host":null,"id":1,"pid":42,"#
                 + #""progress":null,"rows":24,"#
                 + #""secure_input":false,"status":null,"title":"zsh"}"#
         )
@@ -88,6 +88,8 @@ import Testing
         #expect(remote.json["host"] == "web1")
         let lost = Control.Tab(id: 5, title: "web1", columns: 80, rows: 24, pid: nil, connection: "lost")
         #expect(lost.json["connection"] == "lost")
+        let shared = Control.Tab(id: 6, title: "web2", columns: 80, rows: 24, pid: 9, broadcast: true)
+        #expect(shared.json["broadcast"] == .bool(true))
         let colored = Control.Tab(id: 5, title: "prod", columns: 80, rows: 24, pid: 9, color: RGB(hex: "#e5484d"))
         #expect(colored.json["color"] == "#e5484d")
     }

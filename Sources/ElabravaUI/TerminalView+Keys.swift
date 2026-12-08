@@ -60,7 +60,7 @@ extension TerminalView {
 
         if composedBefore {
             // An input method or a dead key gave its text (é after ´ and e).
-            for text in typed where !KeyPress.typed(text).isEmpty { send(text) }
+            for text in typed where !KeyPress.typed(text).isEmpty { typeText(text) }
             // A key that ended the composition and also acts (Return after
             // 한 or ´) got a command from AppKit, so it goes too; a key that
             // only ended the composition sends nothing.
@@ -76,9 +76,16 @@ extension TerminalView {
         sendKey(press(keyText, composing: markedText.length > 0))
     }
 
-    /// A key's press through the encoder; a press that is not part of a
-    /// composition gets its release later.
+    /// A key's press through the encoder, here and in the other tabs of a
+    /// broadcast (`TerminalView+Broadcast`), each with its own modes.
     private func sendKey(_ press: KeyPress) {
+        typeKey(press)
+        for view in broadcastReceivers() { view.typeKey(press) }
+    }
+
+    /// A key's press through this tab's encoder; a press that is not part
+    /// of a composition gets its release later.
+    func typeKey(_ press: KeyPress) {
         if !press.composing { pressedKeys.insert(press.keyCode) }
         // A key brings the view back to the bottom, as typed text does.
         if !terminal.isAtBottom {
@@ -100,6 +107,7 @@ extension TerminalView {
             text: event.characters(byApplyingModifiers: translation.subtracting([.control, .command])) ?? "",
             unshifted: event.characters(byApplyingModifiers: [])?.unicodeScalars.first)
         write(terminal.encode(release, optionAsAlt: settings.optionAsAlt))
+        broadcastRelease(release)
     }
 
     /// A modifier key alone: only the kitty protocol's "report all keys"
@@ -109,7 +117,9 @@ extension TerminalView {
         guard let down = MacKeyCode.modifierIsDown(event.keyCode, macFlags: event.modifierFlags.rawValue) else { return }
         let press = KeyPress(
             keyCode: event.keyCode, action: down ? .press : .release, mods: KeyMods(macFlags: event.modifierFlags.rawValue))
-        write(terminal.encode(press, optionAsAlt: settings.optionAsAlt))
+        for view in [self] + broadcastReceivers() {
+            view.write(view.terminal.encode(press, optionAsAlt: view.settings.optionAsAlt))
+        }
     }
 
     /// Keys an agent named, through the same encoder.
@@ -120,7 +130,7 @@ extension TerminalView {
     /// Bytes for the program's input.
     func write(_ bytes: Data) {
         guard !bytes.isEmpty else { return }
-        pty?.write(bytes)
+        if let typedOutput { typedOutput(bytes) } else { pty?.write(bytes) }
         inputSent(bytes)
     }
 
@@ -182,7 +192,7 @@ extension TerminalView: @preconcurrency NSTextInputClient {
             typedText?.append(text)
         } else if !text.isEmpty {
             // Text from outside a key (the Character Viewer, dictation).
-            send(text)
+            typeText(text)
         }
     }
 

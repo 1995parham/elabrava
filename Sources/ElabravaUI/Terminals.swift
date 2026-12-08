@@ -67,6 +67,13 @@ final class Terminals {
     private var waiters: [Int: [Waiter]] = [:]
     private var lastID = 0
 
+    /// The windows that broadcast input (Window › Broadcast Input).
+    let broadcaster = Broadcaster()
+
+    init() {
+        broadcaster.tabs = { [weak self] in self?.tabs ?? [] }
+    }
+
     /// A new terminal, as a new tab beside `front` or, when nil, in a new
     /// window; its tab id. The caller shows it. `make` makes a window other
     /// than `makeWindow`'s, such as the quick terminal's panel.
@@ -303,7 +310,7 @@ final class Terminals {
             host: folder?.host,
             progress: view.status.progress.report, bell: view.status.bell.marked, status: view.status.agent,
             secureInput: view.wantsSecureInput, connection: view.connection,
-            color: view.tabColor.shown
+            color: view.tabColor.shown, broadcast: view.inBroadcast
         ).json
     }
 
@@ -342,6 +349,8 @@ final class Terminals {
     private func closed(_ tab: Int) {
         if let entry = entries[tab] { onClosing?(entry.window, entry.view) }
         guard let entry = entries.removeValue(forKey: tab) else { return }
+        // The window's last tab closed: its broadcast ends.
+        broadcaster.prune()
         entry.view.hangUp()
         NotificationCenter.default.removeObserver(entry.observer)
         entry.layout.invalidate()

@@ -130,6 +130,17 @@ Keep logic in `ElabravaCore`: its tests run in a second and need no window.
 - **The window's appearance follows the background** (`RGB.isDark`).
 - **A view leaves its window cleanly:** `TerminalView.leaveWindow()` removes its observers and stops the autoscroll timer, from `hangUp` and `viewWillMove(toWindow:)`; `viewDidMoveToWindow` starts them again (blur re-parents the view).
 
+## Broadcast input
+
+The rules are in [`docs/specs/broadcast-input.md`](docs/specs/broadcast-input.md).
+
+- **A window broadcasts as its `NSWindowTabGroup`** (`Broadcaster`, UI, owned by `Terminals`; weak set of groups): a tab that joins the group joins, `moveTabToNewWindow:` gives the moved tab a new group, so it leaves, and `Terminals.closed` calls `prune` when a group has no open tab. KVO on a broadcasting group's `windows` redraws the titles' marks (`refresh`). `Broadcast` (core) decides who receives; the quick terminal's panel is not a `TerminalWindow`, so it never does.
+- **Each receiver encodes the key with its own `Terminal.encode`** (`typeKey`), so the press goes through `sendKey` once and the receivers each make their bytes; a release goes to each member whose `pressedKeys` holds the key (`broadcastRelease`). Committed text goes through `typeText`. The control socket's `send` and `keys`, the mouse, the wheel and focus reports never broadcast.
+- **A tab at a password prompt receives nothing, and a key tab at one sends nothing:** `Broadcaster.receivers` runs `checkPasswordPrompt` on every tab of the group before each key, whatever `auto_secure_input` says.
+- **A broadcast paste asks once on the key tab as for no bracketed paste** (`Broadcast.pasteDecision`, `askToPaste`), then each tab's `sendPaste` encodes it; no tmux pane is asked.
+- **📡 goes after the lock and the colour's square** (`Broadcast.title` in `showTitle`; `broadcastShown` is what the title shows now). `Tabs.title` drops it from a program's title, and `SessionKeeper.title(of:view:)` from a saved one.
+- **Tests set `typedOutput`** on a view, which takes the bytes of `write` and `send` instead of the pty (`TerminalViewBroadcastTests`).
+
 ## Live config and themes
 
 - **`ConfigState`** (core) holds the settings from the file. At launch a key that is not valid takes its default; a later change with an unreadable line (`ConfigFile.unreadable`: also a key set twice, which reads as missing, and text after a value or a header other than a comment) or a key that is not valid is refused whole; a file that is gone (`.missing`, also a dangling link) or holds only white space is refused the same way after launch; the same problem is said once (`again` says it anyway, for the menu and `reload`).

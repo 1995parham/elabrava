@@ -60,6 +60,7 @@ struct TerminalFactory {
         view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
         view.tmuxPaneModes = { [paneModes] in paneModes.localModes(ofClient: $0) }
         view.paneSights = paneSights
+        view.broadcaster = app?.terminals.broadcaster
         view.blocks.openAgent = { [weak app, weak view] launch in app?.openAgentTab(launch, beside: view?.window) }
         return view
     }
@@ -77,6 +78,7 @@ struct TerminalFactory {
         window.titlebarAppearsTransparent = true
         window.title = "Elabrava"
         window.addNewWindowButton()
+        window.broadcaster = app?.terminals.broadcaster
         window.apply(settings)
         window.setTerminal(view, settings: settings)
         window.center()

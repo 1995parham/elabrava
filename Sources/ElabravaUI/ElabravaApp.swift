@@ -396,6 +396,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         window.addItem(
             withTitle: "Move Tab to New Window", action: #selector(NSWindow.moveTabToNewWindow(_:)), keyEquivalent: "")
         window.addItem(withTitle: "Merge All Windows", action: #selector(NSWindow.mergeAllWindows(_:)), keyEquivalent: "")
+        let broadcast = window.addItem(
+            withTitle: "Broadcast Input", action: #selector(TerminalWindow.toggleBroadcast(_:)), keyEquivalent: "i")
+        broadcast.keyEquivalentModifierMask = [.command, .option]
         window.addItem(.separator())
         let agents = window.addItem(
             withTitle: AgentsController.menuTitle, action: #selector(showAgents(_:)), keyEquivalent: "a")
