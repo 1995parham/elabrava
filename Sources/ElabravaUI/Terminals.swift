@@ -191,6 +191,9 @@ final class Terminals {
             answer(Control.search(text, matches: view.terminal.search(text), history: view.terminal.historyRows))
         case .links(let tab):
             answer(Control.links(entries[tab]!.view.terminal.activeLinks()))
+        case .hints(let tab):
+            let view = entries[tab]!.view
+            answer(Control.hints(view.terminal.hints(view.settings.hints)))
         case .reload:
             switch reload?() {
             case .applied: answer(["changed": true])

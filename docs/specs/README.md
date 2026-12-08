@@ -11,7 +11,8 @@ The shape of a spec: who shares it and why; the data format or the setting; how 
 | Desktop notifications (OSC 9, OSC 777) | not written yet; macOS 0.1.0 shows them, not proven in a signed build |
 | Scrolling and selection (wheel deltas into rows, when the wheel goes to the program, Shift-click, copy in logical order) | not written yet; macOS has `Scroll.swift`, `Selection.swift`, `Terminal+Scroll.swift` and `Terminal+Selection.swift` |
 | Find (smart case, matches newest first, across wrapped rows, the count, the control socket's `search`) | not written yet; macOS has `Search.swift` and `Terminal+Search.swift` |
-| [Links](links.md) (which text is a URL, where it ends, lines that wrap, which schemes and file hosts may open) | written; macOS has it, Linux not started |
+| [Links](links.md) (which text is a URL, where it ends, lines that wrap, which schemes and file hosts may open, files with a line and `[links] editor`) | written; macOS has it, Linux not started |
+| [Hints](hints.md) (Edit › Hints: which text is a match, the labels, the keys, what a pick copies, opens or pastes, `[hints]`, the control socket's `hints`) | written; macOS has it, Linux not started |
 | [Clipboard](clipboard.md) (OSC 52 writes and reads, `[clipboard]`, the 1 MiB limit, the answer that waits for the person, what a paste and a drop send) | written; macOS has it, Linux not started |
 | [Paste protection](paste-protection.md) (which pastes ask first, the end of a bracketed paste, the tmux pane's own mode, the sheet, `[clipboard] paste_protection`) | written; macOS has it, Linux not started |
 | Shell integration (the zsh ZDOTDIR folder, OSC 133 and OSC 7, `[shell_integration]`, the notification after `notify_after`) | not written yet; macOS has `ShellIntegration.swift`, `Terminal+Shell.swift` and `Support/shell-integration/zsh` |

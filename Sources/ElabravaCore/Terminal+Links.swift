@@ -27,7 +27,30 @@ extension Terminal {
     /// or the bottom edge is read on (up to `Links.contextRows` rows), and a
     /// URL that wraps off the edge is not cut.
     private func links(_ tag: GhosttyPointTag) -> [Link] {
-        guard let first = ref(tag, column: 0, row: 0), let top = screenPoint(first)?.row else { return [] }
+        guard let lines = linkLines(tag) else { return [] }
+        return Links.find(rows: lines.rows, wraps: lines.wraps, visible: lines.visible, continued: lines.continued)
+    }
+
+    /// The matches of the viewport that hints label (`Hints`), the ones
+    /// nearest the cursor's row with the shortest labels: what a person
+    /// sees, on the primary screen or the alternate one.
+    public func hints(_ options: Hints.Options) -> [Hint] {
+        guard let lines = linkLines(GHOSTTY_POINT_TAG_VIEWPORT) else { return [] }
+        let found = Hints.find(
+            rows: lines.rows, wraps: lines.wraps, visible: lines.visible, continued: lines.continued,
+            patterns: options.patterns)
+        let cursorRow = screen().cursorPlace?.row ?? rowCount - 1
+        return Hints.labelled(found, cursorRow: cursorRow, alphabet: options.alphabet)
+    }
+
+    /// The rows from `tag`'s first row on, as `Links.find` and `Hints.find`
+    /// take them. The rows are read by their place in the whole screen, so
+    /// a line that wraps past the top or the bottom edge is read on (up to
+    /// `Links.contextRows` rows).
+    private func linkLines(
+        _ tag: GhosttyPointTag
+    ) -> (rows: [[LinkCell]], wraps: [Bool], visible: Range<Int>, continued: Bool)? {
+        guard let first = ref(tag, column: 0, row: 0), let top = screenPoint(first)?.row else { return nil }
         var start = top
         while start > 0, top - start < Links.contextRows, linkRow(start - 1, cells: false)?.wraps == true { start -= 1 }
         let continued = start > 0 && linkRow(start - 1, cells: false)?.wraps == true
@@ -40,8 +63,7 @@ extension Terminal {
             wraps.append(line.wraps)
             row += 1
         }
-        let visible = (top - start)..<(top - start + rowCount)
-        return Links.find(rows: rows, wraps: wraps, visible: visible, continued: continued)
+        return (rows, wraps, (top - start)..<(top - start + rowCount), continued)
     }
 
     /// A row of the whole screen: its cells (none unless `cells`) and

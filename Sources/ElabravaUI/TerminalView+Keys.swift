@@ -7,6 +7,8 @@ import ElabravaCore
 extension TerminalView {
     public override func keyDown(with event: NSEvent) {
         let mods = KeyMods(macFlags: event.modifierFlags.rawValue)
+        // While hints show, every key is theirs.
+        if hintKey(event) { return }
         // An ssh tab that lost its connection takes Return and Escape only.
         if reconnectKey(event) { return }
         // ⌘↑ and ⌘↓ go to the previous and the next prompt.

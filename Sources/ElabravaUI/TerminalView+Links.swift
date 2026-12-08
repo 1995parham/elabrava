@@ -40,7 +40,7 @@ extension TerminalView {
         if let location { links.location = location }
         let link =
             settings.links && flags.contains(.command)
-            ? links.location.flatMap(terminal.link(at:)).flatMap { Links.target($0.url) == nil ? nil : $0 } : nil
+            ? links.location.flatMap(terminal.link(at:)).flatMap { linkAction($0) == nil ? nil : $0 } : nil
         guard link != links.hovered else { return }
         links.hovered = link
         toolTip = link?.hiddenTarget
@@ -59,10 +59,30 @@ extension TerminalView {
     /// does nothing else: no selection, nothing for the program.
     func openLink(_ event: NSEvent, at location: GridLocation) -> Bool {
         guard settings.links, event.modifierFlags.contains(.command), let link = terminal.link(at: location),
-            let target = Links.target(link.url)
+            let action = linkAction(link)
         else { return false }
-        links.opener.open(target)
+        switch action {
+        case .open(let target): links.opener.open(target)
+        case .edit(let arguments, let folder): openEditor(arguments, folder: folder)
+        case .copy, .paste: break
+        }
         return true
+    }
+
+    /// What a click on `link` does: a URL's target, or for a file with a
+    /// line, the editor or the Finder (`FileLocation.action`), only for a
+    /// file of this Mac that is there. Nil when it does nothing.
+    func linkAction(_ link: Link) -> Hints.Action? {
+        guard let location = link.location else { return Links.target(link.url).map(Hints.Action.open) }
+        let local = filesAreLocal
+        let action = location.action(
+            editor: settings.editor, folder: local ? terminal.folder : nil,
+            exists: { local && FileManager.default.fileExists(atPath: $0) })
+        switch action {
+        case .edit(let arguments, let folder)?: return .edit(arguments: arguments, folder: folder)
+        case .reveal(let url)?: return .open(.reveal(url))
+        case nil: return nil
+        }
     }
 
     /// The underline of the hovered link on one row, in the colour of the

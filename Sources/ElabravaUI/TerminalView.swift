@@ -65,6 +65,8 @@ public final class TerminalView: NSView {
     var touch = TouchState()
     /// The link under the pointer while ⌘ is held (`TerminalView+Links`).
     var links = LinkState()
+    /// The labels of Edit › Hints (`TerminalView+Hints`).
+    var hints = HintState()
     /// The command the shell runs, from its reports (`TerminalView+ShellIntegration`).
     var commands = CommandWatch()
     /// A command the shell reported ended.
@@ -198,6 +200,7 @@ public final class TerminalView: NSView {
             updateBlink()
         }
         findBar?.terminalChanged()
+        hintsOutput()
         // The output may have moved the link under the pointer.
         if links.hovered != nil { hoverLink(at: nil, flags: NSEvent.modifierFlags) }
         blocksMoved()
@@ -287,6 +290,7 @@ public final class TerminalView: NSView {
                 }
             }
             if y < found.count { fillMatches(found[y], runs: runs, top: top, left: origin.x) }
+            fillHints(y: y, runs: runs, top: top, left: origin.x)
             for run in runs {
                 if run.rightToLeft {
                     drawRightToLeft(row, run: run, top: top, left: origin.x, on: screen.background)
@@ -317,6 +321,7 @@ public final class TerminalView: NSView {
         drawPromptMarks(origin: origin)
         drawBlockBar(origin: origin)
         drawImages(images, layer: .aboveText, clip: grid)
+        drawHintLabels(screen, origin: origin)
 
         // Inside a right-to-left run the cursor shows on its cell's letter,
         // which is mirrored: the cursor and the composed text both go there.
@@ -373,6 +378,7 @@ public final class TerminalView: NSView {
     }
 
     public override func resignFirstResponder() -> Bool {
+        leaveHints()
         needsDisplay = true
         if window?.isKeyWindow == true { reportFocus(false) }
         return true
