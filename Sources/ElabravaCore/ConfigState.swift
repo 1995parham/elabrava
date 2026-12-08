@@ -40,14 +40,21 @@ public struct ConfigState: Sendable {
     public private(set) var settings: Settings
     /// The problem the app said last; nil after a file without one.
     public private(set) var problem: String?
+    /// The theme files of the last read, also a refused one, for the watch:
+    /// a change that names a file not there yet is taken when it comes.
+    public private(set) var themePaths: [String]
     private let path: String
     private let environment: [String: String]
+    private let themes: ThemeFiles?
 
-    public init(_ contents: ConfigText, path: String, environment: [String: String]) {
+    /// `themes` finds the theme files; nil takes the folders of `environment`.
+    public init(_ contents: ConfigText, path: String, environment: [String: String], themes: ThemeFiles? = nil) {
         self.path = path
         self.environment = environment
-        let (settings, problems) = Self.read(contents, environment: environment)
+        self.themes = themes
+        let (settings, problems) = Self.read(contents, environment: environment, themes: themes)
         self.settings = settings
+        themePaths = settings.themePaths
         if problems.isEmpty {
             problem = nil
         } else if contents == .notText {
@@ -60,7 +67,8 @@ public struct ConfigState: Sendable {
     /// Reads the file again. `again` is a reload the person or an agent asked
     /// for, which says a problem even when it was said before.
     public mutating func reload(_ contents: ConfigText, again: Bool = false) -> Change {
-        let (read, problems) = Self.read(contents, environment: environment)
+        let (read, problems) = Self.read(contents, environment: environment, themes: themes)
+        themePaths = read.themePaths
         let gone: String? =
             switch contents {
             case .missing: "\(path) is gone"
@@ -88,15 +96,17 @@ public struct ConfigState: Sendable {
 
     /// The settings and what is wrong with the file: its unreadable lines,
     /// then the keys with a value that is not valid.
-    private static func read(_ contents: ConfigText, environment: [String: String]) -> (Settings, [String]) {
+    private static func read(_ contents: ConfigText, environment: [String: String], themes: ThemeFiles?) -> (
+        Settings, [String]
+    ) {
         let config: ConfigFile
         switch contents {
         case .missing: config = ConfigFile(text: "")
         case .text(let text): config = ConfigFile(text: text)
         case .notText:
-            return (Settings(config: ConfigFile(text: ""), environment: environment), ["not UTF-8 text"])
+            return (Settings(config: ConfigFile(text: ""), environment: environment, themes: themes), ["not UTF-8 text"])
         }
-        let settings = Settings(config: config, environment: environment)
+        let settings = Settings(config: config, environment: environment, themes: themes)
         return (settings, config.unreadable + settings.refused)
     }
 }

@@ -11,21 +11,36 @@ import Foundation
 /// (for a write in place), and opens them all again after each change. A
 /// folder that is not there yet is watched through the nearest one that is.
 /// Only a change of the contents counts: a save of the same text, or
-/// another file of the folder, calls nothing.
+/// another file of the folder, calls nothing. `follow` adds the theme files
+/// the config names, watched the same way.
 @MainActor
 public final class ConfigWatch {
     private let url: URL
+    /// The config file, then the files `follow` gave.
+    private var files: [URL]
     private let delay: DispatchTimeInterval
     private let onChange: @MainActor () -> Void
     private var sources: [DispatchSourceFileSystemObject] = []
     private var pending: DispatchWorkItem?
-    private var contents: Data?
+    private var contents: [Data?]
 
     public init(url: URL, delay: DispatchTimeInterval = .milliseconds(200), onChange: @escaping @MainActor () -> Void) {
         self.url = url
         self.delay = delay
         self.onChange = onChange
-        contents = FileManager.default.contents(atPath: url.path)
+        files = [url]
+        contents = files.map { FileManager.default.contents(atPath: $0.path) }
+        watch()
+    }
+
+    /// Watches these files too, in place of the ones of the last call; their
+    /// contents now are the ones a change is measured from.
+    public func follow(_ others: [URL]) {
+        var all = [url]
+        for file in others where !all.contains(file) { all.append(file) }
+        guard all != files else { return }
+        files = all
+        contents = files.map { FileManager.default.contents(atPath: $0.path) }
         watch()
     }
 
@@ -37,12 +52,14 @@ public final class ConfigWatch {
         sources = []
     }
 
-    /// The paths to watch: the folders first, then the file.
+    /// The paths to watch: the folders first, then the files.
     var paths: [String] {
-        var folders = [url.deletingLastPathComponent(), url.resolvingSymlinksInPath().deletingLastPathComponent()]
-            .map(Self.existing)
+        var folders = files.flatMap {
+            [$0.deletingLastPathComponent(), $0.resolvingSymlinksInPath().deletingLastPathComponent()]
+        }
+        .map(Self.existing)
         folders = folders.enumerated().filter { index, path in !folders[..<index].contains(path) }.map(\.element)
-        return folders + [url.path]
+        return folders + files.map(\.path)
     }
 
     private func watch() {
@@ -69,7 +86,7 @@ public final class ConfigWatch {
     /// After the events stopped: the file may be a new one, or a new link.
     private func settle() {
         watch()
-        let now = FileManager.default.contents(atPath: url.path)
+        let now = files.map { FileManager.default.contents(atPath: $0.path) }
         guard now != contents else { return }
         contents = now
         onChange()

@@ -95,10 +95,15 @@ public struct Settings: Sendable, Equatable {
     public var commandAgent = ""
     /// Which theme shows (`[theme] mode`).
     public var themeMode: ThemeMode
-    /// Costa Brava Day with the colours of `[theme.light]`.
+    /// Costa Brava Day with the colours of `[theme.light]`'s theme file,
+    /// then of its keys.
     public var lightTheme: Theme
-    /// Costa Brava Night with the colours of `[theme]` and `[theme.dark]`.
+    /// Costa Brava Night with the colours of `[theme]`'s or `[theme.dark]`'s
+    /// theme file, then of their keys.
     public var darkTheme: Theme
+    /// The theme files these settings read, or every place a theme's name
+    /// was looked for, so the config's watch follows them too.
+    public var themePaths: [String] = []
     /// The theme that shows now: the dark one until `appearance(systemIsDark:)`
     /// says what macOS shows.
     public var theme: Theme
@@ -138,7 +143,8 @@ public struct Settings: Sendable, Equatable {
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
 
-    public init(config: ConfigFile, environment: [String: String] = [:]) {
+    /// `themes` finds the theme files; nil takes the folders of `environment`.
+    public init(config: ConfigFile, environment: [String: String] = [:], themes: ThemeFiles? = nil) {
         let fallback = Self.defaults
         var refused: [String] = []
 
@@ -182,9 +188,38 @@ public struct Settings: Sendable, Equatable {
         // theme, are the dark theme's: `--print-config` wrote all of Night's
         // there, so taken by both they would hide Day. Then `[theme.dark]`
         // and `[theme.light]` set their own.
-        darkTheme = fallback.darkTheme.overridden(by: config, section: "theme", refused: &refused)
+        // A theme file comes between the base theme and the colour keys,
+        // and `[theme.dark]`'s file or name over `[theme]`'s.
+        let files = themes ?? ThemeFiles(environment: environment)
+        var watched: [String] = []
+        func themeFile(_ sections: [String]) -> ThemeFile {
+            var source: (key: String, file: String?, name: String?)?
+            for section in sections {
+                let file = take(section + ".file", config.string, else: "").trimmingCharacters(in: .whitespaces)
+                let name = take(section + ".name", config.string, else: "").trimmingCharacters(in: .whitespaces)
+                if !file.isEmpty, !name.isEmpty { refused.append("\(section).name (\(section).file is set too)") }
+                if !file.isEmpty {
+                    source = (section + ".file", file, nil)
+                } else if !name.isEmpty {
+                    source = (section + ".name", nil, name)
+                }
+            }
+            guard let source else { return ThemeFile() }
+            let (read, paths) = files.read(file: source.file, name: source.name)
+            watched += paths
+            switch read {
+            case .success(let file): return file
+            case .failure(let problem):
+                refused.append("\(source.key) (\(problem.message))")
+                return ThemeFile()
+            }
+        }
+        darkTheme = themeFile(["theme", "theme.dark"]).applied(to: fallback.darkTheme)
+            .overridden(by: config, section: "theme", refused: &refused)
             .overridden(by: config, section: "theme.dark", refused: &refused)
-        lightTheme = fallback.lightTheme.overridden(by: config, section: "theme.light", refused: &refused)
+        lightTheme = themeFile(["theme.light"]).applied(to: fallback.lightTheme)
+            .overridden(by: config, section: "theme.light", refused: &refused)
+        themePaths = watched
         theme = themeMode.isDark(systemIsDark: true) ? darkTheme : lightTheme
         let quick = fallback.quickTerminal
         quickTerminal = QuickTerminal.Options(

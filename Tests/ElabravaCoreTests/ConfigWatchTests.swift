@@ -88,4 +88,37 @@ import Testing
         try await fixture.wait(for: 1)
         #expect(fixture.changes == 1)
     }
+
+    @Test func aThemeFileItFollowsIsSeen() async throws {
+        let fixture = try Fixture()
+        let url = fixture.folder.appending(path: "config.toml")
+        try fixture.write("[theme]\nname = \"Sea\"\n", to: url)
+        let themes = fixture.folder.appending(path: "themes")
+        let theme = themes.appending(path: "Sea")
+        let watch = ConfigWatch(url: url, delay: .milliseconds(20)) { fixture.changes += 1 }
+        defer { watch.stop() }
+        // The theme's folder is not there yet: the one above it is watched.
+        watch.follow([theme])
+        #expect(watch.paths == [fixture.folder.path, url.path, theme.path])
+        try FileManager.default.createDirectory(at: themes, withIntermediateDirectories: true)
+        try await Task.sleep(for: .milliseconds(100))
+        try fixture.write("background = #000001\n", to: theme)
+        try await fixture.wait(for: 1)
+        #expect(fixture.changes == 1)
+
+        // An editor's save of the theme.
+        let temporary = themes.appending(path: ".Sea.swp")
+        try fixture.write("background = #000002\n", to: temporary)
+        _ = try FileManager.default.replaceItemAt(theme, withItemAt: temporary)
+        try await fixture.wait(for: 2)
+        #expect(fixture.changes == 2)
+
+        // Following the same files again measures nothing new; another theme
+        // stops the watch of this one.
+        watch.follow([theme])
+        watch.follow([])
+        try fixture.write("background = #000003\n", to: theme)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(fixture.changes == 2)
+    }
 }

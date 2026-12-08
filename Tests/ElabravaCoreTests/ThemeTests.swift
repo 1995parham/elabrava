@@ -100,6 +100,7 @@ import Testing
         #expect(config.string("theme.mode") == "system")
         #expect(config.string("theme.dark.background") == "#0b1a24")
         #expect(config.string("theme.light.background") == "#f4ead5")
+        #expect(config.string("theme.dark.name") == "" && config.string("theme.light.name") == "")
         // The colours of `[theme]` are the dark theme's; the template keeps them in `[theme.dark]`.
         #expect(config["theme.background"] == nil)
     }
