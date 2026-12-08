@@ -15,14 +15,25 @@ import Testing
     private func view(_ text: String) -> TerminalView {
         let view = TerminalView(settings: .standard, environment: [:])
         let padding = CGFloat(Settings.standard.padding)
-        view.setFrameSize(NSSize(width: 20 * view.cell.width + 2 * padding, height: 6 * view.cell.height + 2 * padding))
+        // Whole points, so `picture` gives exactly `scale` pixels a point.
+        view.setFrameSize(
+            NSSize(
+                width: (20 * view.cell.width + 2 * padding).rounded(.up),
+                height: (6 * view.cell.height + 2 * padding).rounded(.up)))
         view.terminal.write(text)
         return view
     }
 
-    private func picture(_ view: TerminalView, focused: Bool = true, name: String) -> NSBitmapImageRep {
+    /// The view drawn into a bitmap of `scale` pixels per point, the same on
+    /// every machine: the view's own bitmap takes the main screen's scale,
+    /// and CI has no display, so it gets 1 there.
+    private func picture(_ view: TerminalView, focused: Bool = true, scale: Int = 2, name: String) -> NSBitmapImageRep {
         view.drawsCursor = focused
-        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * scale, pixelsHigh: Int(view.bounds.height) * scale,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0)!
+        bitmap.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: bitmap)
         if let folder = ProcessInfo.processInfo.environment["ELABRAVA_TEST_PICTURES"], !folder.isEmpty {
             try? bitmap.representation(using: .png, properties: [:])?
@@ -91,7 +102,7 @@ import Testing
     @Test func anUnderlineIsALineAtTheBottomThatLeavesTheLetter() {
         let view = view("hello\u{1b}[3D\u{1b}[4 q")
         let shot = picture(view, name: "shape-underline")
-        // At a scale of 1 (CI has no display) the thin line is smoothed into
+        // The thin line can fall between device pixels and be smoothed into
         // the rows beside it, so its pixels only lean to the cursor colour.
         let cursor = NSColor(Settings.standard.cursor).usingColorSpace(.sRGB)!
         let background = NSColor(Settings.standard.background).usingColorSpace(.sRGB)!

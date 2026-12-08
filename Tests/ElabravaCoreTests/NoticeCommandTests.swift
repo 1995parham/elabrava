@@ -184,7 +184,8 @@ import Testing
 
     @Test func oneRunsForAKindAndOnlyTheNewestWaits() async throws {
         let run = try Run()
-        let runner = NoticeRunner { run.record($0, $1) }
+        // A slow runner can take longer than the 10 s limit before the gate opens.
+        let runner = NoticeRunner(timeout: 120) { run.record($0, $1) }
         let gate = run.file("gate")
         // The first run waits for the gate; the second is dropped for the third.
         let first = #"while [ ! -e "$GATE" ]; do sleep 0.05; done; echo first >> "$LOG""#
