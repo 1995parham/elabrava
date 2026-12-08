@@ -126,6 +126,8 @@ public final class TerminalView: NSView {
     var broadcastShown = false
     /// Where typed bytes go instead of the pty; a test reads them.
     var typedOutput: ((Data) -> Void)?
+    /// What the person's own keys do (`TerminalView+KeyBindings`).
+    var keyBindings = KeyBindingState()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).

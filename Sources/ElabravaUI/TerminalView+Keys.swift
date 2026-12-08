@@ -9,10 +9,14 @@ extension TerminalView {
         let mods = KeyMods(macFlags: event.modifierFlags.rawValue)
         // An ssh tab that lost its connection takes Return and Escape only.
         if reconnectKey(event) { return }
+        // The person's own keys (`[keybindings]`) come first.
+        if bindingKey(event) { return }
+        let unbound = boundAction(event) == .unbound
         // ⌘↑ and ⌘↓ go to the previous and the next prompt.
-        if promptKey(event) { return }
-        // Command is for the menus; a key with it that no menu took is not typed.
-        if mods.contains(.command) { return super.keyDown(with: event) }
+        if !unbound, promptKey(event) { return }
+        // Command is for the menus; a key with it that no menu took is not
+        // typed, unless a binding of `none` gave it to the program.
+        if mods.contains(.command), !unbound { return super.keyDown(with: event) }
         // Shift-Page Up and Down move through the scrollback on the primary screen.
         if scrollKey(event) { return }
         // Only a key that goes to the program keeps the cursor solid: a menu

@@ -176,6 +176,15 @@ Three more keys of `[font]` shape the text. `style` picks a weight of the family
 
 The left Option key types as Alt (Meta), so Option-B sends ESC b to the shell and Emacs, and the right Option key keeps the characters of the layout, such as the Persian ones. `keyboard.option_as_alt` is `"left"`, `"right"`, `"both"` or `"none"`. Keys follow what the program asks for: application cursor keys (vim, less), modifyOtherKeys and the kitty keyboard protocol. Dead keys and input methods work, and the composed text shows at the cursor, on the cursor's letter in Persian text too.
 
+`[keybindings]` binds your own keys, one line each: `"chord" = "action"`. A chord is modifiers (`cmd`, `ctrl`, `alt` or `opt`, `shift`) and a key name or one character of a US keyboard. It is a key by its place, so `cmd+d` works with a Persian input source too. A binding comes before the menus and the program, in a tab and in the quick terminal, so any key may be bound, ⌘Q and ⌘W too. The actions are `text:` (types the text; `\e`, `\n`, `\r`, `\t`, `\x1b` and `\u{6F1}` work in every quoted string of the file), `keys:` (presses keys through the encoder, as `ctrl+a c`), `menu:` (runs a menu item, as `menu:Window > Move Tab to New Window`), `tmux:` (runs a tmux command at the active pane of the tab's tmux client, off the main thread; in a host's tab on the host; nothing in a tab without tmux) and `none` (gives the key to the program instead of the menu). A binding that cannot be read is named with why, and the others still bind. The control socket's `keys` does not go through the bindings. The rules are in [`docs/specs/keybindings.md`](docs/specs/keybindings.md).
+
+```toml
+[keybindings]
+"cmd+d" = "tmux:split-window -h -c '#{pane_current_path}'"
+"cmd+shift+d" = "tmux:split-window -v -c '#{pane_current_path}'"
+"cmd+k" = "none"
+```
+
 macOS asks once before a program in Elabrava reads Desktop, Documents or Downloads, and then remembers the answer. When the answer was "no" (or an update of the app made macOS forget a "yes"), a program says "Operation not permitted" and macOS does not ask again. Elabrava finds that text in the output, forgets its own answer for that folder with `tccutil reset`, and reads the folder, so the dialog comes back; run the command again after you allow it. A second "no" in the same launch gives one alert with a way to System Settings. **Elabrava › Ask for Folder Access Again** does the same at any time, and `folders.ask_again = false` turns it off.
 
 ## Shell integration

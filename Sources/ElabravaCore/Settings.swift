@@ -142,6 +142,8 @@ public struct Settings: Sendable, Equatable {
     /// A command of the person's own for every notice (`[notifications]
     /// command`, `command_when`, `away_after`).
     public var noticeCommand = NoticeCommand.Options()
+    /// The person's own keys (`[keybindings]`).
+    public var keyBindings = KeyBindings()
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -307,6 +309,21 @@ public struct Settings: Sendable, Equatable {
             awayAfter: take(
                 "notifications.away_after", config.int, { NoticeCommand.Options.awayAfterRange.contains($0) },
                 else: notice.awayAfter))
+        // Each line of `[keybindings]` is a binding; one that cannot be read
+        // is named with what is wrong with it, and the others still bind.
+        var bindings: [(chord: String, action: String)] = []
+        var seen = Set<String>()
+        for path in config.keys where path.hasPrefix("keybindings.") && seen.insert(path).inserted {
+            let chord = String(path.dropFirst("keybindings.".count))
+            if let action = config.string(path) {
+                bindings.append((chord, action))
+            } else if config[path] != nil {
+                refused.append("keybindings \"\(chord)\": the action is a quoted string")
+            }
+        }
+        let (keys, problems) = KeyBindings.read(bindings)
+        keyBindings = keys
+        refused += problems.map { "keybindings \($0.message)" }
         self.refused = refused
     }
 
