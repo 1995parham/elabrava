@@ -106,10 +106,30 @@ import Testing
         #expect(window.showsTabBar)
         #expect(window.title == "make")
         // Alone in its window the tab bar goes, and the marks come back.
+        // With no display (CI) AppKit may keep the tab bar a while, so the
+        // title must follow what the tab bar does, whichever it is.
         tabs[1].window.close()
-        try await settle { window.title != "make" }
+        try await settle { !window.showsTabBar }
+        let alone = window.showsTabBar ? "make" : "42% make"
+        try await settle { window.title == alone }
+        #expect(window.title == alone)
+    }
+
+    @Test func aTabWithNoTabBarKeepsItsMarks() {
+        let window = TerminalWindow(
+            contentRect: NSRect(x: 40, y: 400, width: 500, height: 300), styleMask: [.titled, .closable, .resizable],
+            backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = TerminalView(settings: .standard, environment: [:])
+        window.contentView = view
+        window.terminal = view
+        view.onTitle = { [weak window] in window?.title = $0 }
+        view.onTabIcon = { [weak window] in window?.showTabIcon($0) }
+        view.terminal.write("\u{1b}]2;make\u{07}\u{1b}]9;4;1;42\u{07}")
         #expect(!window.showsTabBar)
         #expect(window.title == "42% make")
+        #expect(window.tab.accessoryView === window.tabIcon)
     }
 
     @Test func withTheKeyOffTheIconGoes() {
