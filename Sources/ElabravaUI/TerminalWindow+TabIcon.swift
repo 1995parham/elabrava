@@ -6,17 +6,18 @@ import ElabravaCore
 /// leaves the marks the icon shows (`TerminalView.showTitle`).
 extension TerminalWindow {
     /// Whether the tab bar shows this window's tab, so the icon is seen:
-    /// always with another tab in the group, else when the person showed
-    /// it (View › Show Tab Bar). The count changes with the group's
-    /// `windows`; `isTabBarVisible` can change later, with no signal.
+    /// always with another open tab in the group, else when the person
+    /// showed it (View › Show Tab Bar). A closing tab does not count
+    /// (`close`); `isTabBarVisible` can change later, with no signal.
     var showsTabBar: Bool {
         guard let group = tabGroup else { return false }
-        return group.windows.count > 1 || group.isTabBarVisible
+        let open = group.windows.filter { ($0 as? TerminalWindow)?.closing != true }
+        return open.count > 1 || group.isTabBarVisible
     }
 
-    /// How long after a change of the group the tab looks again, for an
+    /// When after a change of the group the tab looks again, for an
     /// `isTabBarVisible` that AppKit changed with no signal.
-    static let tabBarSettles: Duration = .milliseconds(300)
+    static let tabBarSettles: [Duration] = [.milliseconds(300), .milliseconds(1500)]
 
     /// Shows `icon` in the tab, or takes the icon away with nil.
     func showTabIcon(_ icon: TabIcon?) {
@@ -41,7 +42,7 @@ extension TerminalWindow {
     }
 
     /// The tab dims its icon again and shows its title again, a turn of the
-    /// main actor later and again after `tabBarSettles`, when AppKit has
+    /// main actor later and again at each of `tabBarSettles`, when AppKit has
     /// shown or hidden the tab bar. Each tab watches the group it is in
     /// now, so a change of the group's selection or tabs reaches every tab
     /// once.
@@ -49,8 +50,12 @@ extension TerminalWindow {
         watchTabGroup()
         Task { @MainActor [weak self] in
             self?.followTabBar()
-            try? await Task.sleep(for: Self.tabBarSettles)
-            self?.followTabBar()
+            var waited = Duration.zero
+            for settle in Self.tabBarSettles {
+                try? await Task.sleep(for: settle - waited)
+                waited = settle
+                self?.followTabBar()
+            }
         }
     }
 

@@ -28,6 +28,18 @@ final class TerminalWindow: NSWindow {
     var groupWatch: (group: ObjectIdentifier, watches: [NSKeyValueObservation])?
     /// The window's layout, which the tab bar changes.
     var layoutWatch: NSKeyValueObservation?
+    /// Set while the window closes: a tab bar does not count it, also
+    /// while AppKit still keeps it in the group.
+    private(set) var closing = false
+
+    /// The other tabs follow the tab bar themselves: with no display AppKit
+    /// may change the group and the tab bar with no signal.
+    override func close() {
+        let others = tabs.filter { $0 !== self }
+        closing = true
+        super.close()
+        for case let window as TerminalWindow in others { window.tabChanged() }
+    }
 
     override func becomeKey() {
         super.becomeKey()
