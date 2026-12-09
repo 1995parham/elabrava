@@ -75,6 +75,12 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         let dim: NSColor
         let match: NSColor
         let selection: NSColor
+        /// The theme that shows, for a line's tint.
+        let theme: Theme
+
+        func tint(_ color: TabColors.Color?) -> NSColor? {
+            color.map { NSColor($0.resolved(in: theme)) }
+        }
     }
 
     init(
@@ -87,7 +93,8 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         colors = Colors(
             text: NSColor(settings.foreground), dim: NSColor(settings.foreground).withAlphaComponent(0.55),
             match: NSColor(settings.cursor),
-            selection: NSColor(settings.selection.color).withAlphaComponent(CGFloat(settings.selection.alpha) / 255))
+            selection: NSColor(settings.selection.color).withAlphaComponent(CGFloat(settings.selection.alpha) / 255),
+            theme: settings.theme)
         super.init(
             frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.header), radius: Self.radius, settings: settings)
 
@@ -413,24 +420,32 @@ final class PaletteRowView: NSTableRowView {
     }
 }
 
-/// One line: the title with its matched letters in the cursor colour and
-/// bold (in grey too for a dimmed line), the detail in grey, the key
-/// equivalent at the right.
+/// One line: its icon in its tint, the title with its matched letters in
+/// the cursor colour and bold (in grey too for a dimmed line), the detail
+/// in grey, the key equivalent at the right (in the tint when it has one).
 @MainActor
 final class PaletteCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("PaletteCell")
+    static let iconSize: CGFloat = 16
+    let icon = NSImageView()
+    /// The icon when it is text (an emoji), or a symbol macOS does not have.
+    let iconText = NSTextField(labelWithString: "")
     let title = NSTextField(labelWithString: "")
     let detail = NSTextField(labelWithString: "")
     let shortcut = NSTextField(labelWithString: "")
+    private var hasIcon = false
 
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
-        for label in [title, detail, shortcut] {
+        for label in [title, detail, shortcut, iconText] {
             label.lineBreakMode = .byTruncatingTail
             label.cell?.usesSingleLineMode = true
             addSubview(label)
         }
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        addSubview(icon)
+        iconText.alignment = .center
         shortcut.alignment = .right
         textField = title
     }
@@ -444,9 +459,53 @@ final class PaletteCell: NSTableCellView {
             match: colors.match)
         detail.attributedStringValue = Self.highlighted(
             row.item.detail, row.detailMatches, font: .systemFont(ofSize: 11), color: colors.dim, match: colors.match)
+        let tint = colors.tint(row.item.tint)
         shortcut.attributedStringValue = NSAttributedString(
-            string: row.item.shortcut, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: colors.dim])
+            string: row.item.shortcut,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: tint == nil ? .regular : .medium),
+                .foregroundColor: tint ?? colors.dim,
+            ])
+        showIcon(row.item.icon, tint: tint ?? colors.dim)
         needsLayout = true
+    }
+
+    private func showIcon(_ picture: PaletteIcon?, tint: NSColor) {
+        hasIcon = picture != nil
+        icon.image = nil
+        iconText.stringValue = ""
+        switch picture {
+        case .image(let path)?:
+            icon.image = Self.image(at: path)
+            icon.contentTintColor = nil
+            if icon.image == nil { iconText.stringValue = "?" }
+        case .symbol(let name)?:
+            let configuration = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+            if let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration)
+            {
+                icon.image = symbol
+                icon.contentTintColor = tint
+            } else {
+                iconText.attributedStringValue = NSAttributedString(
+                    string: name, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: tint])
+            }
+        case .text(let text)?:
+            iconText.attributedStringValue = NSAttributedString(
+                string: text, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: tint])
+        case nil:
+            break
+        }
+    }
+
+    /// Image files read once per launch, by their path as the rule gives it.
+    private static var images: [String: NSImage] = [:]
+
+    static func image(at path: String) -> NSImage? {
+        if let image = images[path] { return image }
+        guard let image = NSImage(contentsOfFile: (path as NSString).expandingTildeInPath) else { return nil }
+        images[path] = image
+        return image
     }
 
     /// `text` with the graphemes at `matches` bold and in `match`.
@@ -469,8 +528,12 @@ final class PaletteCell: NSTableCellView {
         let shortcutWidth = shortcut.stringValue.isEmpty ? 0 : ceil(shortcut.attributedStringValue.size().width) + 6
         shortcut.frame = NSRect(x: bounds.width - shortcutWidth - 10, y: y, width: shortcutWidth, height: height)
         let right = shortcut.frame.minX - (shortcutWidth > 0 ? 12 : 0)
-        let titleWidth = min(ceil(title.attributedStringValue.size().width) + 6, right - 10)
-        title.frame = NSRect(x: 10, y: y, width: max(titleWidth, 0), height: height)
+        let left: CGFloat = hasIcon ? 10 + Self.iconSize + 8 : 10
+        let iconFrame = NSRect(x: 10, y: (bounds.height - Self.iconSize) / 2, width: Self.iconSize, height: Self.iconSize)
+        icon.frame = iconFrame
+        iconText.frame = NSRect(x: 6, y: y, width: Self.iconSize + 8, height: height)
+        let titleWidth = min(ceil(title.attributedStringValue.size().width) + 6, right - left)
+        title.frame = NSRect(x: left, y: y, width: max(titleWidth, 0), height: height)
         let detailX = title.frame.maxX + 8
         detail.frame = NSRect(x: detailX, y: y, width: max(right - detailX, 0), height: height)
     }

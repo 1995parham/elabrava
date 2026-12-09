@@ -23,10 +23,16 @@ public enum TmuxTabs {
         public var notify: Bool
         /// What an ssh tab does when ssh loses its connection (`Reconnect`).
         public var reconnect: ReconnectMode
+        /// This Mac's layout, named after its host (`TmuxLayouts.find`),
+        /// makes the session at launch in place of `layout`, and ⌘T lists
+        /// it first.
+        public var hostLayout: Bool
+        /// ⌘T's icons and colours (`TmuxPicker.Rule`).
+        public var picker: [TmuxPicker.Rule]
 
         public init(
             enabled: Bool, session: String, layout: String = "", follow: Bool = true, notify: Bool = true,
-            reconnect: ReconnectMode = .ask
+            reconnect: ReconnectMode = .ask, hostLayout: Bool = true, picker: [TmuxPicker.Rule] = []
         ) {
             self.enabled = enabled
             self.session = session
@@ -34,6 +40,8 @@ public enum TmuxTabs {
             self.follow = follow
             self.notify = notify
             self.reconnect = reconnect
+            self.hostLayout = hostLayout
+            self.picker = picker
         }
     }
 
@@ -180,6 +188,33 @@ public enum TmuxTabs {
     /// attach inside itself; a tab is never in the pane that started the app.
     public static func outside(_ environment: [String: String]) -> [String: String] {
         environment.filter { $0.key != "TMUX" && $0.key != "TMUX_PANE" }
+    }
+
+    /// A tab that the app opened for a session, as `tab(showing:in:clients:)`
+    /// reads it: its id, its shell's pid (nil before the shell starts) and
+    /// the session it was opened for.
+    public struct OpenedTab: Sendable, Equatable {
+        public var id: Int
+        public var pid: Int32?
+        public var session: String?
+
+        public init(id: Int, pid: Int32?, session: String?) {
+            self.id = id
+            self.pid = pid
+            self.session = session
+        }
+    }
+
+    /// The tab that shows `session`: the first whose client shows it, else
+    /// the first that was opened for it and has no client yet, because its
+    /// shell has not attached. Without the second, a tab that `ctl session`
+    /// opened and one that the app opens when it follows tmux both open for
+    /// a session that a script made (`tmux-tabs.md`, 12).
+    public static func tab(showing session: String, in tabs: [OpenedTab], clients: [Int32: Client]) -> Int? {
+        if let shown = tabs.first(where: { tab in tab.pid.flatMap { clients[$0]?.session } == session }) {
+            return shown.id
+        }
+        return tabs.first { tab in tab.session == session && tab.pid.flatMap { clients[$0] } == nil }?.id
     }
 
     /// The sessions that get a tab of their own, at launch and when the app

@@ -545,6 +545,24 @@ public struct ConfigFile: Sendable, Equatable {
         # A tmuxp layout (its file's name without .yaml) that makes the
         # session at launch when no session runs; empty makes a plain one.
         layout = ""
+        # This Mac's layout: the file named after its host name (as
+        # `hostname -s` gives it) in tmuxp's folder, or in its hosts folder
+        # (~/.config/tmuxp/hosts/<host>.yaml). When there is one, it makes
+        # the session at launch in place of layout, and ⌘T lists it first,
+        # marked "this Mac". false: layout only.
+        host_layout = true
+        # ⌘T's lines: an icon and a colour for each. Each rule is
+        # "kind:pattern icon" or "kind:pattern icon colour", and the first
+        # that matches a line decides. The kinds: session (by its name),
+        # layout (by its file's name or its session), host (an ssh host) and
+        # shell. The pattern is as in [tab_colors] (* any text, ? one
+        # character). The icon is one word: an emoji, the name of an SF
+        # Symbol (server.rack, house.fill; see the SF Symbols app) or the
+        # path of an image file, such as a logo (~/Pictures/logo.png). The
+        # colour is as in [tab_colors]. Without a colour, a line takes its
+        # tab's colour from [tab_colors], else its kind's own.
+        # picker = ["layout:main house.fill", "host:prod-* server.rack red", "session:hatchup* 🐣 #f5a97f"]
+        picker = []
         # A session made while Elabrava runs (by a script, or in another
         # terminal) that no client shows gets a tab behind the one in front.
         follow = true

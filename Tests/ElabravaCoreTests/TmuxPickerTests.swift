@@ -92,6 +92,40 @@ import Testing
         #expect(TmuxLayouts.find(environment: [:], home: "\(home.path)/none").isEmpty)
     }
 
+    @Test func thisMacsLayoutIsNamedAfterItsHost() throws {
+        let home = try Folder()
+        try home.write(".config/tmuxp/main.yaml", "session_name: Main\n")
+        try home.write(".config/tmuxp/hosts/nobinobi.yaml", "session_name: Main\n")
+        try home.write(".config/tmuxp/hosts/_default.yaml", "session_name: Main\n")
+        try home.write(".config/tmuxp/ellie.yaml", "session_name: Ellie\n")
+        let folder = "\(home.path)/.config/tmuxp"
+        let main = TmuxLayouts.Layout(name: "main", path: "\(folder)/main.yaml", session: "Main")
+        let ellie = TmuxLayouts.Layout(name: "ellie", path: "\(folder)/ellie.yaml", session: "Ellie")
+        // In hosts/: added to the list, the case of the name ignored.
+        var nobinobi = TmuxLayouts.Layout(name: "nobinobi", path: "\(folder)/hosts/nobinobi.yaml", session: "Main")
+        nobinobi.forHost = true
+        #expect(TmuxLayouts.find(environment: [:], home: home.path, host: "NobiNobi") == [ellie, main, nobinobi])
+        // In the folder itself: marked.
+        var ellieHere = ellie
+        ellieHere.forHost = true
+        #expect(TmuxLayouts.find(environment: [:], home: home.path, host: "ellie") == [ellieHere, main])
+        // No file for the host, or no host: nothing is marked.
+        #expect(TmuxLayouts.find(environment: [:], home: home.path, host: "millennium-falcon") == [ellie, main])
+        #expect(TmuxLayouts.find(environment: [:], home: home.path, host: "") == [ellie, main])
+        // A layout of the folder that links to the host's file shows once, marked.
+        try FileManager.default.removeItem(atPath: "\(folder)/main.yaml")
+        try FileManager.default.createSymbolicLink(atPath: "\(folder)/main.yaml", withDestinationPath: "hosts/nobinobi.yaml")
+        var linked = main
+        linked.forHost = true
+        #expect(TmuxLayouts.find(environment: [:], home: home.path, host: "nobinobi") == [ellie, linked])
+    }
+
+    @Test func theShortHostNameEndsAtTheFirstDot() {
+        #expect(TmuxLayouts.shortName("millennium-falcon.local") == "millennium-falcon")
+        #expect(TmuxLayouts.shortName("nobinobi") == "nobinobi")
+        #expect(!TmuxLayouts.hostName().contains("."))
+    }
+
     @Test func aLayoutLoadsOnlyWhenItsSessionDoesNotRunThenAttaches() throws {
         let bin = try Folder()
         // has-session fails while the file `running` is not there.
@@ -260,5 +294,72 @@ import Testing
         #expect(TmuxPicker.rank(items, query: " notes ", recent: []).map(\.item.id) == ["session:notes"])
         // The name of a running session finds it, and offers no new one.
         #expect(TmuxPicker.rank(items, query: "Main", recent: []).map(\.item.id) == ["session:Main"])
+    }
+
+    // MARK: The look
+
+    @Test func anIconIsAPathASymbolOrText() {
+        #expect(PaletteIcon("~/Pictures/logo.png") == .image(path: "~/Pictures/logo.png"))
+        #expect(PaletteIcon("/l/logo.svg") == .image(path: "/l/logo.svg"))
+        #expect(PaletteIcon("server.rack") == .symbol("server.rack"))
+        #expect(PaletteIcon("house.fill") == .symbol("house.fill"))
+        #expect(PaletteIcon("🏠") == .text("🏠"))
+        #expect(PaletteIcon("Main") == .text("Main"))
+        #expect(PaletteIcon(" ") == nil)
+    }
+
+    @Test func aRuleIsKindPatternIconAndAColourOrNot() throws {
+        #expect(
+            try TmuxPicker.Rule("host:prod-* server.rack red")
+                == TmuxPicker.Rule(kind: .host, pattern: "prod-*", icon: .symbol("server.rack"), color: .palette(1)))
+        #expect(try TmuxPicker.Rule("layout:main 🏠") == TmuxPicker.Rule(kind: .layout, pattern: "main", icon: .text("🏠")))
+        // A pattern with a space.
+        #expect(
+            try TmuxPicker.Rule("session:Avee Health 🩺 #0a0")
+                == TmuxPicker.Rule(
+                    kind: .session, pattern: "Avee Health", icon: .text("🩺"),
+                    color: .rgb(RGB(red: 0, green: 0xaa, blue: 0))))
+        #expect(
+            TmuxPicker.rules(["shell:* apple.terminal", "hots:x y"])
+                == .failure(TabColors.Problem("rule 2, \"hots:x y\": the kind is session, layout, host or shell")))
+        #expect(throws: TabColors.Problem.self) { try TmuxPicker.Rule("layout:main") }
+        #expect(throws: TabColors.Problem.self) { try TmuxPicker.Rule("main 🏠") }
+        #expect(throws: TabColors.Problem.self) { try TmuxPicker.Rule("layout: 🏠") }
+    }
+
+    // The folder rule never colours a line: a line has no folder.
+    @Test func eachLineHasItsKindsLookUnlessARuleOrItsTabsColourSays() throws {
+        var mine = TmuxLayouts.Layout(name: "nobinobi", path: "/l/hosts/nobinobi.yaml", session: "Main")
+        mine.forHost = true
+        let style = TmuxPicker.Style(
+            rules: try TmuxPicker.rules(["layout:Avee* 🩺", "host:prod-* server.rack red"]).get(),
+            tabColors: try TabColors.rules(["session:Main #f80", "host:prod-* blue", "folder:~ green"]).get())
+        let items = TmuxPicker.items(
+            sessions: ["Main", "work"],
+            layouts: [TmuxLayouts.Layout(name: "avee", path: "/l/avee.yaml", session: "Avee Health"), mine],
+            hosts: [SSHHosts.Host(name: "prod-1"), SSHHosts.Host(name: "dev")], style: style)
+        // This Mac's layout first among the layouts, marked.
+        #expect(
+            items.map(\.id) == [
+                "session:Main", "session:work", "layout:/l/hosts/nobinobi.yaml", "layout:/l/avee.yaml", "host:prod-1",
+                "host:dev", "shell",
+            ])
+        #expect(items[2].detail == "this Mac, Main, attach")
+        #expect(
+            items.map(\.icon) == [
+                .symbol("terminal.fill"), .symbol("terminal.fill"), .symbol("desktopcomputer"), .text("🩺"),
+                .symbol("server.rack"), .symbol("network"), .symbol("apple.terminal"),
+            ])
+        // Main's tab colour reaches its session and its layout; the rule's colour wins over the tab's.
+        let orange = TabColors.Color("#f80")
+        #expect(items[0].tint == orange)
+        #expect(items[2].tint == orange)
+        #expect(items[1].tint == .palette(2))
+        #expect(items[3].tint == .palette(3))
+        #expect(items[4].tint == .palette(1))
+        #expect(items[5].tint == .palette(4))
+        // A new session's line.
+        let made = TmuxPicker.rank(items, query: "notes", recent: []).last?.item
+        #expect(made?.icon == .symbol("plus.circle.fill"))
     }
 }

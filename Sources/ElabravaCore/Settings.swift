@@ -255,6 +255,14 @@ public struct Settings: Sendable, Equatable {
             notice: take("clipboard.notice", config.bool, else: clip.notice),
             pasteProtection: take("clipboard.paste_protection", config.bool, else: clip.pasteProtection))
         restoreSession = take("session.restore", config.bool, else: fallback.restoreSession)
+        var picker = fallback.tmuxTabs.picker
+        if config["tmux.picker"] != nil {
+            switch config.strings("tmux.picker").map(TmuxPicker.rules) {
+            case .success(let read)?: picker = read
+            case .failure(let problem)?: refused.append("tmux.picker (\(problem.message))")
+            case nil: refused.append("tmux.picker")
+            }
+        }
         tmuxTabs = TmuxTabs.Options(
             enabled: take("tmux.tabs", config.bool, else: fallback.tmuxTabs.enabled),
             session: take(
@@ -265,7 +273,9 @@ public struct Settings: Sendable, Equatable {
             notify: take("tmux.notify", config.bool, else: fallback.tmuxTabs.notify),
             reconnect: take(
                 "tmux.reconnect", { config.string($0).flatMap(ReconnectMode.init(rawValue:)) },
-                else: fallback.tmuxTabs.reconnect))
+                else: fallback.tmuxTabs.reconnect),
+            hostLayout: take("tmux.host_layout", config.bool, else: fallback.tmuxTabs.hostLayout),
+            picker: picker)
         let pictures = fallback.images
         images = ImageOptions(
             enabled: take("images.enabled", config.bool, else: pictures.enabled),

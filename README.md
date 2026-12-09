@@ -84,7 +84,14 @@ Below the list, a preview shows what the selected line opens: the last lines of 
 
 A session or a host that has a tab already is shown in that tab; no second tab opens for it. `Elabrava ctl session name=Main` (or `layout=avee`, `host=death-star`) does the same from a script, such as a key binding of tmux.
 
-`[tmux] layout` names a tmuxp layout (its file's name without `.yaml`) that makes the session at launch when no session runs, so `layout = "main"` gives the windows of `main.yaml` after a reboot, not an empty session.
+`[tmux] layout` names a tmuxp layout (its file's name without `.yaml`) that makes the session at launch when no session runs, so `layout = "main"` gives the windows of `main.yaml` after a reboot, not an empty session. A layout named after the Mac's host name (`hostname -s`), in tmuxp's folder or in its `hosts` folder (`~/.config/tmuxp/hosts/<host>.yaml`), wins over it, so one dotfiles repository can hold a layout for each computer; ⌘T lists it first, marked "this Mac". `host_layout = false` turns this off.
+
+Each line of ⌘T has an icon and a colour: its kind's own, the colour of its tab from `[tab_colors]`, or yours from `[tmux] picker`. A rule is `kind:pattern icon` with a colour after it or not, and the icon is an emoji, an SF Symbol's name or the path of an image, such as a project's logo:
+
+```toml
+[tmux]
+picker = ["layout:main house.fill", "host:prod-* server.rack red", "session:hatchup* ~/Pictures/hatchup.png"]
+```
 
 Closing a tab detaches; the session goes on. A detach (prefix d) closes the tab.
 

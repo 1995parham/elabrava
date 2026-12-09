@@ -71,6 +71,16 @@ import Testing
         #expect(!quiet.follow && !quiet.notify)
         // An empty session keeps the default.
         #expect(Settings(config: ConfigFile(text: "[tmux]\nsession = \" \"\n")).tmuxTabs.session == "Main")
+        // This Mac's layout is on by default; ⌘T's rules are read, a broken one refused with why.
+        #expect(Settings.defaults.tmuxTabs.hostLayout && Settings.defaults.tmuxTabs.picker.isEmpty)
+        #expect(!Settings(config: ConfigFile(text: "[tmux]\nhost_layout = false\n")).tmuxTabs.hostLayout)
+        let picker = Settings(config: ConfigFile(text: "[tmux]\npicker = [\"layout:main house.fill\"]\n")).tmuxTabs.picker
+        #expect(picker == [TmuxPicker.Rule(kind: .layout, pattern: "main", icon: .symbol("house.fill"))])
+        #expect(
+            Settings(config: ConfigFile(text: "[tmux]\npicker = [\"main\"]\n")).refused == [
+                "tmux.picker (rule 1, \"main\": a rule is \"kind:pattern icon\" or \"kind:pattern icon colour\")"
+            ])
+        #expect(Settings(config: ConfigFile(text: "[tmux]\npicker = \"x\"\n")).refused == ["tmux.picker"])
         #expect(!Settings(config: ConfigFile(text: "[mouse]\nhide_while_typing = false\n")).hideWhileTyping)
         #expect(Settings.defaults.hideWhileTyping)
         #expect(settings.background == RGB(red: 255, green: 255, blue: 255))

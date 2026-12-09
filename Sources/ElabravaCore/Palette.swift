@@ -15,9 +15,14 @@ public struct PaletteItem: Sendable, Equatable, Identifiable {
     public var keywords: [String]
     /// The title in grey too: a line that asks for nothing (an idle agent).
     public var dimmed: Bool
+    /// The picture before the title (⌘T's lines); nil for none.
+    public var icon: PaletteIcon?
+    /// The colour of the icon and of the right side; nil for grey.
+    public var tint: TabColors.Color?
 
     public init(
-        id: String, title: String, detail: String = "", shortcut: String = "", keywords: [String] = [], dimmed: Bool = false
+        id: String, title: String, detail: String = "", shortcut: String = "", keywords: [String] = [], dimmed: Bool = false,
+        icon: PaletteIcon? = nil, tint: TabColors.Color? = nil
     ) {
         self.id = id
         self.title = title
@@ -25,6 +30,33 @@ public struct PaletteItem: Sendable, Equatable, Identifiable {
         self.shortcut = shortcut
         self.keywords = keywords
         self.dimmed = dimmed
+        self.icon = icon
+        self.tint = tint
+    }
+}
+
+/// The picture before a palette line's title, as a rule writes it in one
+/// word: a path to an image file (it starts with `/` or `~`), an SF Symbol's
+/// name (lower-case letters, digits and dots, such as `server.rack`), or
+/// else text, such as an emoji, drawn as it is.
+public enum PaletteIcon: Sendable, Equatable {
+    case image(path: String)
+    case symbol(String)
+    case text(String)
+
+    /// Nil for an empty word.
+    public init?(_ word: String) {
+        let word = word.trimmingCharacters(in: .whitespaces)
+        guard !word.isEmpty else { return nil }
+        if word.hasPrefix("/") || word.hasPrefix("~") {
+            self = .image(path: word)
+        } else if word.first?.isLetter == true,
+            word.unicodeScalars.allSatisfy({ ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "." })
+        {
+            self = .symbol(word)
+        } else {
+            self = .text(word)
+        }
     }
 }
 

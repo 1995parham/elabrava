@@ -32,6 +32,31 @@ import Testing
             view.showPalette(items: [], recent: [], focus: false) { _ in }.field.placeholderString == "Search actions and tabs")
     }
 
+    @Test func aLineShowsItsIconInItsTint() {
+        let colors = CommandPalette.Colors(
+            text: .white, dim: .gray, match: .yellow, selection: .blue, theme: Settings.standard.theme)
+        let cell = PaletteCell()
+        cell.frame = NSRect(x: 0, y: 0, width: 400, height: CommandPalette.rowHeight)
+        let row = { (item: PaletteItem) in Palette.rank([item], query: "", recent: [])[0] }
+        cell.show(
+            row(PaletteItem(id: "a", title: "Main", shortcut: "Session", icon: .symbol("terminal.fill"), tint: .palette(2))),
+            colors: colors)
+        cell.layout()
+        let green = NSColor(Settings.standard.theme.palette[2])
+        #expect(cell.icon.image != nil && cell.icon.contentTintColor == green)
+        #expect(cell.shortcut.attributedStringValue.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor == green)
+        #expect(cell.title.frame.minX > cell.icon.frame.maxX)
+        // An emoji is text; a word that is no symbol shows as it is.
+        cell.show(row(PaletteItem(id: "b", title: "avee", icon: .text("🩺"))), colors: colors)
+        #expect(cell.icon.image == nil && cell.iconText.stringValue == "🩺")
+        cell.show(row(PaletteItem(id: "c", title: "x", icon: .symbol("no.such.symbol"))), colors: colors)
+        #expect(cell.iconText.stringValue == "no.such.symbol")
+        // No icon: the title starts where it did.
+        cell.show(row(PaletteItem(id: "d", title: "Copy")), colors: colors)
+        cell.layout()
+        #expect(cell.icon.image == nil && cell.iconText.stringValue.isEmpty && cell.title.frame.minX == 10)
+    }
+
     /// The reads the preview ran, by line, with an answer naming the line;
     /// the shell and a session that does not run have none, as
     /// `TmuxPickerPreview.work` gives. With `holdsFirst`, the first read
@@ -178,6 +203,19 @@ import Testing
         #expect(missing.tab == plain && missing.problem == "[tmux] layout is gone, but tmuxp has no such layout.")
         let noTmuxp = context(layout: "main", tmuxp: nil).startTab()
         #expect(noTmuxp.tab == plain && noTmuxp.problem == "[tmux] layout is main, but tmuxp was not found.")
+    }
+
+    @Test func thisMacsLayoutComesBeforeTheLayoutSet() {
+        var mine = TmuxLayouts.Layout(name: "nobinobi", path: "/l/hosts/nobinobi.yaml", session: "Work")
+        mine.forHost = true
+        let found = TmuxTabsContext(
+            tmux: "/t/tmux", tmuxp: "/t/tmuxp", options: TmuxTabs.Options(enabled: true, session: "Main", layout: "main"),
+            environment: [:], home: "/h", layouts: [main, me, mine])
+        let start = found.startTab()
+        #expect(start.tab == (TmuxLayouts.command(tmux: "/t/tmux", tmuxp: "/t/tmuxp", layout: mine), "Work"))
+        #expect(start.problem == nil)
+        // No layout of this Mac: `layout`.
+        #expect(context(layout: "main").startTab().tab.title == "Main")
     }
 
     @Test func aLineShowsItsSession() {

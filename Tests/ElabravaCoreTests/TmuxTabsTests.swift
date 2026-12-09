@@ -17,6 +17,25 @@ import Testing
         #expect(TmuxTabs.tabSessions(["scratch"], quick: "scratch", main: "Main").isEmpty)
     }
 
+    @Test func aTabThatStillStartsShowsItsSession() {
+        let clients = [Int32(10): TmuxTabs.Client(name: "/dev/ttys001", session: "Main")]
+        let tabs = [
+            TmuxTabs.OpenedTab(id: 1, pid: 10, session: "Main"),
+            // Opened for "Work" by `ctl session`; its shell has not attached yet.
+            TmuxTabs.OpenedTab(id: 2, pid: 20, session: "Work"),
+            TmuxTabs.OpenedTab(id: 3, pid: nil, session: "Docs"),
+        ]
+        #expect(TmuxTabs.tab(showing: "Main", in: tabs, clients: clients) == 1)
+        #expect(TmuxTabs.tab(showing: "Work", in: tabs, clients: clients) == 2)
+        #expect(TmuxTabs.tab(showing: "Docs", in: tabs, clients: clients) == 3)
+        #expect(TmuxTabs.tab(showing: "Other", in: tabs, clients: clients) == nil)
+        // A tab whose client went to another session no longer shows the one it was opened for.
+        let moved = [Int32(10): TmuxTabs.Client(name: "/dev/ttys001", session: "Work")]
+        #expect(TmuxTabs.tab(showing: "Main", in: [tabs[0]], clients: moved) == nil)
+        // A client wins over a tab that still starts.
+        #expect(TmuxTabs.tab(showing: "Work", in: tabs, clients: moved) == 1)
+    }
+
     @Test func tmuxIsFoundInPathThenInHomebrewsFolders() {
         let there: Set = ["/opt/homebrew/bin/tmux", "/home/me/bin/tmux"]
         let executable = { there.contains($0) }

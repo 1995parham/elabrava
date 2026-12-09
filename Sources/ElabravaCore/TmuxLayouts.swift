@@ -12,13 +12,22 @@ public enum TmuxLayouts {
         /// Its `session_name`; nil when the file has none that tmuxp keeps
         /// as it is (one with a `$`, which tmuxp expands).
         public var session: String?
+        /// This Mac's layout (`[tmux] host_layout`): its file is named after
+        /// the host, in tmuxp's folder or in its `hosts` folder.
+        public var forHost: Bool
 
-        public init(name: String, path: String, session: String?) {
+        public init(name: String, path: String, session: String?, forHost: Bool = false) {
             self.name = name
             self.path = path
             self.session = session
+            self.forHost = forHost
         }
     }
+
+    /// The folder in tmuxp's folder that holds a layout for each host. tmuxp
+    /// does not list it, and neither does ⌘T, but for this Mac's file.
+    static let hostsFolder = "hosts"
+    static let kinds = ["yaml", "yml", "json"]
 
     /// The folder tmuxp reads its layouts from: the first that exists of
     /// `$TMUXP_CONFIGDIR`, `$XDG_CONFIG_HOME/tmuxp` (`~/.config/tmuxp`
@@ -33,20 +42,57 @@ public enum TmuxLayouts {
 
     /// The layouts in tmuxp's folder: its `.yaml`, `.yml` and `.json` files,
     /// by name. Empty when there is no folder.
-    public static func find(environment: [String: String], home: String) -> [Layout] {
-        guard let folder = folder(environment: environment, home: home),
-            let names = try? FileManager.default.contentsOfDirectory(atPath: folder)
-        else { return [] }
-        return names.sorted().compactMap { file -> Layout? in
-            let kind = (file as NSString).pathExtension.lowercased()
-            guard !file.hasPrefix("."), ["yaml", "yml", "json"].contains(kind) else { return nil }
-            let path = (folder as NSString).appendingPathComponent(file)
-            guard let data = FileManager.default.contents(atPath: path) else { return nil }
-            let text = String(decoding: data, as: UTF8.self)
-            return Layout(
-                name: (file as NSString).deletingPathExtension, path: path,
-                session: kind == "json" ? jsonSession(text) : yamlSession(text))
+    /// With `host` (this Mac's short name), the layout named after it is
+    /// this Mac's (`forHost`): `hosts/<host>` first, then `<host>` in the
+    /// folder, the name's case ignored. One in `hosts` is added to the list;
+    /// a layout of the folder that is the same file (a link to it) is
+    /// marked instead, so the file shows once.
+    public static func find(environment: [String: String], home: String, host: String? = nil) -> [Layout] {
+        guard let folder = folder(environment: environment, home: home) else { return [] }
+        var layouts = files(in: folder).compactMap { layout(at: (folder as NSString).appendingPathComponent($0)) }
+        guard let host = host.flatMap({ $0.isEmpty ? nil : $0.lowercased() }) else { return layouts }
+        let hosts = (folder as NSString).appendingPathComponent(hostsFolder)
+        let named = { (place: String) in
+            files(in: place).first { ($0 as NSString).deletingPathExtension.lowercased() == host }
+                .map { (place as NSString).appendingPathComponent($0) }
         }
+        guard let path = named(hosts) ?? named(folder) else { return layouts }
+        let real = (path as NSString).resolvingSymlinksInPath
+        if let index = layouts.firstIndex(where: { ($0.path as NSString).resolvingSymlinksInPath == real }) {
+            layouts[index].forHost = true
+        } else if var layout = layout(at: path) {
+            layout.forHost = true
+            layouts.append(layout)
+        }
+        return layouts
+    }
+
+    /// The layout files of `folder`, not hidden, by name.
+    private static func files(in folder: String) -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        return names.sorted().filter { !$0.hasPrefix(".") && kinds.contains(($0 as NSString).pathExtension.lowercased()) }
+    }
+
+    /// The layout of the file at `path`; nil when it cannot be read.
+    private static func layout(at path: String) -> Layout? {
+        guard let data = FileManager.default.contents(atPath: path) else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+        let file = (path as NSString).lastPathComponent
+        return Layout(
+            name: (file as NSString).deletingPathExtension, path: path,
+            session: (file as NSString).pathExtension.lowercased() == "json" ? jsonSession(text) : yamlSession(text))
+    }
+
+    /// This Mac's short host name, as `hostname -s` gives it: the name up
+    /// to the first dot. Not `ProcessInfo.hostName`, which may ask DNS.
+    public static func hostName() -> String {
+        var buffer = [CChar](repeating: 0, count: 256)
+        guard gethostname(&buffer, buffer.count) == 0 else { return "" }
+        return shortName(String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self))
+    }
+
+    static func shortName(_ name: String) -> String {
+        String(name.prefix { $0 != "." })
     }
 
     /// The `session_name` of a YAML layout: the first line at the top level

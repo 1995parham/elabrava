@@ -20,7 +20,10 @@ extension ElabravaApp {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return TmuxTabsContext(
             tmux: tmux, tmuxp: tmuxp, options: options, environment: environment, home: home,
-            layouts: tmuxp == nil ? [] : TmuxLayouts.find(environment: environment, home: home))
+            layouts: tmuxp == nil
+                ? []
+                : TmuxLayouts.find(
+                    environment: environment, home: home, host: options.hostLayout ? TmuxLayouts.hostName() : nil))
     }
 
     /// A window with a tab for each running session. When none runs, one
@@ -82,7 +85,10 @@ extension ElabravaApp {
         TmuxTabs.ask({ TmuxTabs.sessions(tmux: tmux, environment: environment) ?? [] }) {
             [weak self, weak front] sessions in
             guard let self, let front, let view = terminals.view(of: front) else { return }
-            let items = TmuxPicker.items(sessions: sessions, layouts: context.layouts, hosts: SSHHosts.read(home: context.home))
+            let style = TmuxPicker.Style(
+                rules: context.options.picker, tabColors: live?.settings.tabColors.rules ?? [])
+            let items = TmuxPicker.items(
+                sessions: sessions, layouts: context.layouts, hosts: SSHHosts.read(home: context.home), style: style)
             front.makeKeyAndOrderFront(nil)
             view.closePalette()
             let palette = view.showPalette(
@@ -203,7 +209,7 @@ extension ElabravaApp {
             TmuxTabs.ask({ TmuxTabs.clients(tmux: tmux, environment: environment) ?? [:] }) {
                 [weak self, weak front] clients in
                 guard let self else { return then(nil) }
-                let open = terminals.tabs.first { $0.view.pid.flatMap { clients[$0]?.session } == session }?.id
+                let open = TmuxTabs.tab(showing: session, in: openedTabs, clients: clients)
                 then(showTmuxTab(open, target, context: context, beside: front))
             }
         }
@@ -276,6 +282,10 @@ struct TmuxTabsContext {
     /// set and there, else a plain `[tmux] session`, with what was wrong.
     func startTab() -> (tab: (command: String, title: String), problem: String?) {
         let plain = (command: TmuxTabs.command(tmux: tmux, session: options.session), title: options.session)
+        // This Mac's layout wins; `layouts` has one only with `host_layout`.
+        if tmuxp != nil, let layout = layouts.first(where: \.forHost), let tab = opener.tab(for: .layout(path: layout.path)) {
+            return (tab, nil)
+        }
         guard !options.layout.isEmpty else { return (plain, nil) }
         guard tmuxp != nil else { return (plain, "[tmux] layout is \(options.layout), but tmuxp was not found.") }
         guard let layout = layouts.first(where: { $0.name == options.layout }),
@@ -408,26 +418,35 @@ extension ElabravaApp {
 
     private func tmuxLooked(_ windows: [TmuxWatch.Window], tmux: String, environment: [String: String]) {
         let changes = tmuxWatch.look(windows)
-        guard let options = live?.settings.tmuxTabs, !changes.sessions.isEmpty || !changes.alerts.isEmpty else { return }
-        if options.follow, let front = terminals.frontWindow {
-            let quick = live?.settings.quickTerminal
-            let sessions = TmuxTabs.tabSessions(
-                changes.sessions, quick: quick?.tmuxSession ?? "", main: options.session,
-                perProject: quick?.perProject ?? false)
-            for session in sessions {
-                // Behind the tab in front: the person goes on where they were.
-                guard let (_, _, view) = terminals.open(command: TmuxTabs.command(tmux: tmux, session: session), beside: front)
-                else { continue }
-                keepImages(of: view, session: session)
-                view.showsSession(session)
-                view.give(title: session)
-                agents.wantPaneOptions()
-            }
-        }
-        guard options.notify, !changes.alerts.isEmpty else { return }
+        guard !changes.sessions.isEmpty || !changes.alerts.isEmpty else { return }
         TmuxTabs.ask({ TmuxTabs.clients(tmux: tmux, environment: environment, timeout: 1) ?? [:] }) { [weak self] clients in
-            self?.notify(changes.alerts, clients: clients)
+            guard let self, let options = live?.settings.tmuxTabs else { return }
+            if options.follow { follow(changes.sessions, clients: clients, tmux: tmux, options: options) }
+            if options.notify, !changes.alerts.isEmpty { notify(changes.alerts, clients: clients) }
         }
+    }
+
+    /// A tab for each new session that has none, not even one that still
+    /// starts: `ctl session` may have opened it before its shell attached.
+    private func follow(_ sessions: [String], clients: [Int32: TmuxTabs.Client], tmux: String, options: TmuxTabs.Options) {
+        guard !sessions.isEmpty, let front = terminals.frontWindow else { return }
+        let quick = live?.settings.quickTerminal
+        let sessions = TmuxTabs.tabSessions(
+            sessions, quick: quick?.tmuxSession ?? "", main: options.session, perProject: quick?.perProject ?? false)
+        for session in sessions where TmuxTabs.tab(showing: session, in: openedTabs, clients: clients) == nil {
+            // Behind the tab in front: the person goes on where they were.
+            guard let (_, _, view) = terminals.open(command: TmuxTabs.command(tmux: tmux, session: session), beside: front)
+            else { continue }
+            keepImages(of: view, session: session)
+            view.showsSession(session)
+            view.give(title: session)
+            agents.wantPaneOptions()
+        }
+    }
+
+    /// Every tab with its shell's pid and the session it was opened for.
+    private var openedTabs: [TmuxTabs.OpenedTab] {
+        terminals.tabs.map { TmuxTabs.OpenedTab(id: $0.id, pid: $0.view.pid, session: $0.view.tabColor.session) }
     }
 
     /// A notification for each alert whose session's tab is not in front.
