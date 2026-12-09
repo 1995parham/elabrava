@@ -42,7 +42,16 @@ extension TerminalWindow {
         }
     }
 
+    /// The group's selection, its tabs and its tab bar, and the window's
+    /// own layout, which changes when the tab bar comes or goes: AppKit can
+    /// hide the tab bar after the turn that follows a tab's close, so the
+    /// group's change alone may come too early.
     private func watchTabGroup() {
+        if layoutWatch == nil {
+            layoutWatch = observe(\.contentLayoutRect) { [weak self] _, _ in
+                MainActor.assumeIsolated { self?.tabChanged() }
+            }
+        }
         guard let group = tabGroup else { return groupWatch = nil }
         guard groupWatch?.group != ObjectIdentifier(group) else { return }
         groupWatch = (
@@ -50,6 +59,7 @@ extension TerminalWindow {
             [
                 group.observe(\.selectedWindow) { [weak self] _, _ in MainActor.assumeIsolated { self?.tabChanged() } },
                 group.observe(\.windows) { [weak self] _, _ in MainActor.assumeIsolated { self?.tabChanged() } },
+                group.observe(\.isTabBarVisible) { [weak self] _, _ in MainActor.assumeIsolated { self?.tabChanged() } },
             ]
         )
     }

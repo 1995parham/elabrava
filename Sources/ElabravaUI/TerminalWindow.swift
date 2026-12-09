@@ -26,6 +26,8 @@ final class TerminalWindow: NSWindow {
     let tabIcon = TabIconView()
     /// The tab group whose selection and tabs the icons and titles follow.
     var groupWatch: (group: ObjectIdentifier, watches: [NSKeyValueObservation])?
+    /// The window's layout, which the tab bar changes.
+    var layoutWatch: NSKeyValueObservation?
 
     override func becomeKey() {
         super.becomeKey()
