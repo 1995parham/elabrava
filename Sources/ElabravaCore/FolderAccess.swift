@@ -29,6 +29,35 @@ public enum FolderAccess {
     public static func reset(_ folder: Folder, bundle: String) -> [String] {
         ["reset", folder.service, bundle]
     }
+
+    /// The tmux arguments that read `folder` in the tmux server's own
+    /// process (`run-shell`), so the read has the responsible app of the
+    /// server, as every pane's program has. A server started by an earlier
+    /// Elabrava keeps that one, and macOS can refuse its programs while the
+    /// app itself reads the folder. It prints `refused` only for a folder
+    /// that is there and cannot be listed. `run-shell` expands formats, so
+    /// each `#` is doubled.
+    public static func probe(_ folder: Folder) -> [String] {
+        let path = "'" + folder.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+        let command = "if ls \(path) >/dev/null 2>&1 || [ ! -e \(path) ]; then echo readable; else echo refused; fi"
+        return ["run-shell", command.replacingOccurrences(of: "#", with: "##")]
+    }
+
+    /// Whether tmux's answer to `probe` says the folder is refused; no
+    /// server or no answer is not a refusal.
+    public static func refused(byTmux lines: [String]?) -> Bool {
+        lines?.last == "refused"
+    }
+
+    /// Runs `probe` on tmux's default server (or `server`, a `-L` name).
+    /// After a `tccutil reset` the read waits until the person answers the
+    /// dialog, so `timeout` is long then.
+    public static func refusedInTmux(
+        _ folder: Folder, tmux: String, environment: [String: String], server: String? = nil,
+        timeout: TimeInterval = 5
+    ) -> Bool {
+        refused(byTmux: TmuxTabs.lines(tmux: tmux, probe(folder), environment: environment, server: server, timeout: timeout))
+    }
 }
 
 /// Finds `FolderAccess.denial` in a program's output, also when it comes

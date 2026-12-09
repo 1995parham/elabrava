@@ -335,8 +335,8 @@ The rules are in [`docs/specs/secure-input.md`](docs/specs/secure-input.md).
 
 ## Folder access
 
-- **A program in a tab reads Desktop, Documents and Downloads with Elabrava's permission** (the app is its responsible process), so the app's own read tells what the program gets.
-- **`DenialWatch`** (core) finds "Operation not permitted" (EPERM; EACCES is left alone) in the output, also across two reads, once in ten seconds. **`FolderGuard`** (UI) reads the three folders off the main thread, runs `tccutil reset <service> <bundle id>` for each it cannot read, and reads it again, which waits for the person's answer. Each folder is asked once per launch; the menu item clears that.
+- **A program in a tab reads Desktop, Documents and Downloads with Elabrava's permission** (the app is its responsible process). The app's own read does not always tell what the program gets: a tmux server keeps the responsible process it started with, and macOS can refuse its programs while the app itself reads (`docs/history.md`). So `FolderGuard` also reads through tmux's default server (`FolderAccess.probe`, `run-shell`, which runs in the server's own process).
+- **`DenialWatch`** (core) finds "Operation not permitted" (EPERM; EACCES is left alone) in the output, also across two reads, once in ten seconds. **`FolderGuard`** (UI) reads the three folders off the main thread, from the app and through tmux, runs `tccutil reset <service> <bundle id>` for each that either cannot read, and reads it again where it was refused (through tmux first), which waits for the person's answer. Each folder is asked once per launch; the menu item clears that.
 - **Read its log** with `/usr/bin/log show --last 5m --info --predicate 'subsystem == "me.parham1995.elabrava"'`; without `--info` the info lines do not show.
 
 ## Drawing speed

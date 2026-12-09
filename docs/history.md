@@ -83,6 +83,7 @@ The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a 
 
 - On 2026-12-03 the `tccd` log showed that the read after `tccutil reset` waits until the person answers the dialog.
 - During a run with a test config in the repository's `build/`, each new ad-hoc build made macOS ask for Documents again, with the app's main thread waiting on the read. The terminal that ran the session lost its own Documents access too, and `tccutil reset SystemPolicyDocumentsFolder <bundle id>` with one more read brought the dialog back.
+- On 2026-12-09, after the upgrade to 0.8.1, every program in Parham's tmux server (started on 2026-12-04 from an older Elabrava) got "Operation not permitted" for `~/Documents`, also for `~/.config/gh`, a link into it. The kernel log named it `System Policy: claude(…) deny(1) file-read-data`, with no dialog, while a tab with no tmux and the app itself read Documents. Elabrava › Ask for Folder Access Again did nothing: `FolderGuard` reads only from the app, found every folder readable and reset nothing. `tccutil reset SystemPolicyDocumentsFolder me.parham1995.elabrava` and one `ls ~/Documents` from a tmux pane brought the dialog back, and Allow fixed it without a restart of tmux. Why the same server had read Documents through earlier upgrades is not known. `FolderGuard` now also reads each folder through tmux's `run-shell`, and after the reset reads it there again, so the menu item and a denial in the output do this by themselves.
 
 ## Toolchain
 

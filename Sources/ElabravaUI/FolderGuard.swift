@@ -4,20 +4,27 @@ import os
 
 /// Gets back a folder that macOS keeps a "no" for. A program in the terminal
 /// reads Desktop, Documents and Downloads with Elabrava's permission, so
-/// Elabrava reads each one itself: a folder it cannot read has its answer
-/// forgotten with `tccutil reset` (for this app only) and is read again,
-/// which brings the macOS dialog back. A second "no" in one launch is
-/// said once, with the way to System Settings.
+/// Elabrava reads each one itself, and also through tmux's default server
+/// (`FolderAccess.probe`), whose programs keep the responsible app of the
+/// Elabrava that started the server. A folder either cannot read has its
+/// answer forgotten with `tccutil reset` (for this app only) and is read
+/// again where it was refused, which brings the macOS dialog back. A
+/// second "no" in one launch is said once, with the way to System Settings.
 @MainActor
 final class FolderGuard {
     private let log = Logger(subsystem: "me.parham1995.elabrava", category: "folders")
     private let folders: [FolderAccess.Folder]
+    private let environment: [String: String]
     /// The services asked again in this launch: one dialog each, no loop.
     private var asked: Set<String> = []
     private var checking = false
 
-    init(home: String = FileManager.default.homeDirectoryForCurrentUser.path) {
+    init(
+        home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
         folders = FolderAccess.folders(home: home)
+        self.environment = environment
     }
 
     /// Checks every folder away from the main thread (the dialog blocks the
@@ -27,16 +34,30 @@ final class FolderGuard {
         guard !checking, let bundle = Bundle.main.bundleIdentifier else { return }
         checking = true
         if again { asked = [] }
-        let (folders, asked, log) = (folders, asked, log)
+        let (folders, asked, log, environment) = (folders, asked, log, environment)
+        let tmux = TmuxTabs.program(environment: environment)
         Task.detached {
             var reasked: [String] = []
             var refused: [FolderAccess.Folder] = []
-            for folder in folders where !Self.readable(folder.path) {
+            func inTmux(_ folder: FolderAccess.Folder, timeout: TimeInterval = 5) -> Bool {
+                guard let tmux else { return true }
+                return !FolderAccess.refusedInTmux(folder, tmux: tmux, environment: environment, timeout: timeout)
+            }
+            for folder in folders {
+                let app = Self.readable(folder.path)
+                let server = inTmux(folder)
+                if app && server { continue }
                 if !asked.contains(folder.service) {
-                    log.info("asking again for \(folder.name, privacy: .public)")
+                    log.info(
+                        "asking again for \(folder.name, privacy: .public) (app: \(app), tmux: \(server))")
                     Self.tccutil(FolderAccess.reset(folder, bundle: bundle), log: log)
                     reasked.append(folder.service)
-                    if Self.readable(folder.path) { continue }
+                    // The read that brings the dialog back waits for the answer.
+                    if !server, !inTmux(folder, timeout: 600) {
+                        refused.append(folder)
+                        continue
+                    }
+                    if Self.readable(folder.path), inTmux(folder) { continue }
                 }
                 refused.append(folder)
             }
