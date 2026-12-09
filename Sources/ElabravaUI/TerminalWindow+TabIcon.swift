@@ -5,8 +5,18 @@ import ElabravaCore
 /// icon of a tab behind is dimmed, and while the tab bar shows, the title
 /// leaves the marks the icon shows (`TerminalView.showTitle`).
 extension TerminalWindow {
-    /// Whether the tab bar shows this window's tab, so the icon is seen.
-    var showsTabBar: Bool { tabGroup?.isTabBarVisible ?? false }
+    /// Whether the tab bar shows this window's tab, so the icon is seen:
+    /// always with another tab in the group, else when the person showed
+    /// it (View › Show Tab Bar). The count changes with the group's
+    /// `windows`; `isTabBarVisible` can change later, with no signal.
+    var showsTabBar: Bool {
+        guard let group = tabGroup else { return false }
+        return group.windows.count > 1 || group.isTabBarVisible
+    }
+
+    /// How long after a change of the group the tab looks again, for an
+    /// `isTabBarVisible` that AppKit changed with no signal.
+    static let tabBarSettles: Duration = .milliseconds(300)
 
     /// Shows `icon` in the tab, or takes the icon away with nil.
     func showTabIcon(_ icon: TabIcon?) {
@@ -31,14 +41,16 @@ extension TerminalWindow {
     }
 
     /// The tab dims its icon again and shows its title again, a turn of the
-    /// main actor later, when AppKit has shown or hidden the tab bar. Each
-    /// tab watches the group it is in now, so a change of the group's
-    /// selection or tabs reaches every tab once.
+    /// main actor later and again after `tabBarSettles`, when AppKit has
+    /// shown or hidden the tab bar. Each tab watches the group it is in
+    /// now, so a change of the group's selection or tabs reaches every tab
+    /// once.
     func tabChanged() {
         watchTabGroup()
         Task { @MainActor [weak self] in
-            self?.dimTabIcon()
-            self?.terminal?.showTitle()
+            self?.followTabBar()
+            try? await Task.sleep(for: Self.tabBarSettles)
+            self?.followTabBar()
         }
     }
 
@@ -46,6 +58,11 @@ extension TerminalWindow {
     /// own layout, which changes when the tab bar comes or goes: AppKit can
     /// hide the tab bar after the turn that follows a tab's close, so the
     /// group's change alone may come too early.
+    private func followTabBar() {
+        dimTabIcon()
+        terminal?.showTitle()
+    }
+
     private func watchTabGroup() {
         if layoutWatch == nil {
             layoutWatch = observe(\.contentLayoutRect) { [weak self] _, _ in
