@@ -1,0 +1,56 @@
+import AppKit
+import ElabravaCore
+
+/// The tab's icon (`[tab_colors] icons`) and what follows the tab bar: the
+/// icon of a tab behind is dimmed, and while the tab bar shows, the title
+/// leaves the marks the icon shows (`TerminalView.showTitle`).
+extension TerminalWindow {
+    /// Whether the tab bar shows this window's tab, so the icon is seen.
+    var showsTabBar: Bool { tabGroup?.isTabBarVisible ?? false }
+
+    /// Shows `icon` in the tab, or takes the icon away with nil.
+    func showTabIcon(_ icon: TabIcon?) {
+        guard let icon else {
+            if tab.accessoryView != nil { tab.accessoryView = nil }
+            return
+        }
+        tabIcon.show(icon)
+        if tab.accessoryView !== tabIcon { tab.accessoryView = tabIcon }
+        dimTabIcon()
+    }
+
+    /// The icon of a tab behind the selected one is dimmed.
+    func dimTabIcon() {
+        tabIcon.dimmed = tabGroup.map { $0.selectedWindow !== self } ?? false
+    }
+
+    /// The tab group's selection, its tabs or the tab bar changed: every
+    /// tab of the group follows it (`tabChanged`).
+    func tabBarChanged() {
+        for case let window as TerminalWindow in tabs { window.tabChanged() }
+    }
+
+    /// The tab dims its icon again and shows its title again, a turn of the
+    /// main actor later, when AppKit has shown or hidden the tab bar. Each
+    /// tab watches the group it is in now, so a change of the group's
+    /// selection or tabs reaches every tab once.
+    func tabChanged() {
+        watchTabGroup()
+        Task { @MainActor [weak self] in
+            self?.dimTabIcon()
+            self?.terminal?.showTitle()
+        }
+    }
+
+    private func watchTabGroup() {
+        guard let group = tabGroup else { return groupWatch = nil }
+        guard groupWatch?.group != ObjectIdentifier(group) else { return }
+        groupWatch = (
+            ObjectIdentifier(group),
+            [
+                group.observe(\.selectedWindow) { [weak self] _, _ in MainActor.assumeIsolated { self?.tabChanged() } },
+                group.observe(\.windows) { [weak self] _, _ in MainActor.assumeIsolated { self?.tabChanged() } },
+            ]
+        )
+    }
+}

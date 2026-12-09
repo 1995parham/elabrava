@@ -626,6 +626,13 @@ public struct ConfigFile: Sendable, Equatable {
         # A program may colour its own tab with iTerm2's OSC 6 when no rule
         # does.
         from_programs = true
+        # An icon at the right end of each tab in the tab bar, as ⌘T's list
+        # shows it (a host, a tmux session or a shell; [tmux] picker's
+        # rules choose it), in the tab's colour. It also shows what a
+        # program waits for, a finished or failed agent, and the progress
+        # as a ring, so while the tab bar shows these and the colour's
+        # square leave the title. false keeps them in the title.
+        icons = true
 
         [theme]
         # "system" follows the macOS appearance: "Costa Brava Night" when

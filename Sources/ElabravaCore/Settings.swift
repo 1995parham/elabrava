@@ -314,7 +314,8 @@ public struct Settings: Sendable, Equatable {
             style: take(
                 "tab_colors.style", { config.string($0).flatMap(TabColors.Style.init(rawValue:)) },
                 else: fallback.tabColors.style),
-            fromPrograms: take("tab_colors.from_programs", config.bool, else: fallback.tabColors.fromPrograms))
+            fromPrograms: take("tab_colors.from_programs", config.bool, else: fallback.tabColors.fromPrograms),
+            icons: take("tab_colors.icons", config.bool, else: fallback.tabColors.icons))
         let notice = fallback.noticeCommand
         noticeCommand = NoticeCommand.Options(
             command: take("notifications.command", config.string, else: notice.command),

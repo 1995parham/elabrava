@@ -36,10 +36,9 @@ extension TerminalView {
         return TabColors.Subject(session: tabColor.session, hosts: hosts, folder: folder, title: baseTitle)
     }
 
-    /// Picks the colour again; true when the title's square changed, so
-    /// the caller shows the title again.
-    @discardableResult
-    func updateTabColor() -> Bool {
+    /// Picks the colour again; the caller shows the title and the icon
+    /// again.
+    func updateTabColor() {
         let options = settings.tabColors
         let color = TabColors.color(
             options, subject: tabColorSubject, chosen: tabColor.chosen, program: terminal.tabColor, theme: settings.theme,
@@ -53,15 +52,31 @@ extension TerminalView {
         }
         tabColor.strip?.color = strip
         placeProgress()
-        let mark = options.style.showsTitle ? color.map(TabColors.mark(for:)) : nil
-        guard mark != tabColor.mark else { return false }
-        tabColor.mark = mark
-        return true
+        tabColor.mark = options.style.showsTitle ? color.map(TabColors.mark(for:)) : nil
     }
 
-    /// Something the rules look at changed.
+    /// Something the rules look at changed: the title's square and the
+    /// tab's icon follow.
     func tabColorChanged() {
-        if updateTabColor() { showTitle() }
+        updateTabColor()
+        showTitle()
+    }
+
+    /// The tab's icon: its look (a host, its tmux session or a shell, by
+    /// `[tmux] picker`, in the tab's colour) with the program status and
+    /// the progress over it.
+    var tabIcon: TabIcon {
+        let subject: TabIcon.Subject =
+            if let host = tabColor.host ?? tabColorSubject.hosts.first {
+                .host(host)
+            } else if let session = tabColor.session {
+                .session(session)
+            } else {
+                .shell
+            }
+        let look = TabIcon.look(
+            of: subject, rules: settings.tmuxTabs.picker, color: tabColor.shown, theme: settings.theme)
+        return TabIcon.icon(look, agent: status.agent.current, progress: status.progress.report, theme: settings.theme)
     }
 
     /// `ctl color`: the tab's colour over the rules, or nil to give it back

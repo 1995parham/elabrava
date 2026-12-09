@@ -6,6 +6,8 @@ import ElabravaCore
 @MainActor
 public final class TerminalView: NSView {
     var onTitle: ((String) -> Void)?
+    /// The tab's icon (`TabIcon`), or nil for none.
+    var onTabIcon: ((TabIcon?) -> Void)?
     var onNotification: ((String, String) -> Void)?
     /// A program status notice (OSC 7501) with the tmux pane its record
     /// came for, so a click shows it, the token of the permission request

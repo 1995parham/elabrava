@@ -100,13 +100,21 @@ extension TerminalView {
     /// mark (`TerminalView+Broadcast`), the square of the tab's colour, and
     /// the lock while the tab wants secure input. An ssh tab's has the
     /// connection's mark first while it waits (`TerminalView+Reconnect`).
+    /// While the tab bar shows the tab's icon (`[tab_colors] icons`), the
+    /// icon has the progress, the program status and the colour instead.
     func showTitle() {
-        let title = Tabs.title(
-            baseTitle, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current,
-            connection: connectionMark)
+        let icons = settings.tabColors.icons
+        let besideIcon = icons && (window as? TerminalWindow)?.showsTabBar == true
+        let title =
+            besideIcon
+            ? Tabs.titleBesideIcon(baseTitle, bell: status.bell.marked, connection: connectionMark)
+            : Tabs.title(
+                baseTitle, progress: status.progress.report, bell: status.bell.marked, agent: status.agent.current,
+                connection: connectionMark)
         broadcastShown = inBroadcast
-        let marked = TabColors.title(Broadcast.title(title, on: broadcastShown), mark: tabColor.mark)
+        let marked = TabColors.title(Broadcast.title(title, on: broadcastShown), mark: besideIcon ? nil : tabColor.mark)
         onTitle?(SecureInput.title(marked, secure: wantsSecureInput))
+        onTabIcon?(icons ? tabIcon : nil)
     }
 
     /// Gives the tab a title of the app's (a tmux session's name), which

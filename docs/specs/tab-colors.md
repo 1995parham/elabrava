@@ -6,13 +6,14 @@ Both apps give each tab a colour by rules, so a person tells tabs apart at a gla
 
 ## The settings
 
-`[tab_colors]` has three keys.
+`[tab_colors]` has four keys.
 
 | Key | Value | Default |
 | --- | --- | --- |
 | `rules` | a list of strings on one line, each `"kind:pattern colour"` | `[]` |
 | `style` | `"strip"`, `"title"` or `"both"` | `"both"` |
 | `from_programs` | a boolean: a program may colour its own tab with OSC 6 | `true` |
+| `icons` | a boolean: an icon in each tab of the tab bar (see "The tab's icon") | `true` |
 
 ```toml
 [tab_colors]
@@ -62,7 +63,26 @@ iTerm2's tab colour: `ESC ] 6 ; 1 ; bg ; red ; brightness ; N ST`, and the same 
 
 - **The strip** (`strip` and `both`): a line 3 points high across the top of the terminal, right under the title bar and the tab bar, over the padding. It takes no clicks. A program's progress bar goes right below it while both show, so neither hides the other.
 - **The title's square** (`title` and `both`): a tab's title is plain text on both platforms, so the colour shows as the emoji square nearest to it, 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ or ⬜, before the title and its marks, after the lock of secure input: `🔒 🟥 ● 42% make`. The nearest is by the "redmean" distance to the squares' colours #e0393e, #f4900c, #fdcb58, #78b159, #55acee, #aa8ed6, #c1694f, #31373d and #e6e7e8. A saved session and a closed tab keep the title without the square.
-- The tab bar's own colours are not changed: macOS gives no way to colour a native tab (see the macOS app's history), so neither app paints its tab bar.
+- **The tab's icon** (`icons`): see the next section; while it shows, the title has no square.
+- The tab bar's own colours are not changed: macOS gives no way to colour a native tab (see the macOS app's history), so neither app paints its tab bar. The icon is the app's own view, which the tab bar only places.
+
+## The tab's icon
+
+With `icons`, each tab shows an icon in the tab bar, as ⌘T's list of `[tmux] tabs` shows the line of the same thing. macOS puts it at the right end of the tab (`NSWindowTab.accessoryView`), also in full screen; GTK 4's `AdwTabPage` has an icon of its own.
+
+1. **What the tab is:** a host when it is on one (the host ⌘T opened the tab for, else the first host of the `host` kind above), else the tmux session its client shows, else a shell.
+2. **The look:** the first rule of `[tmux] picker` that matches: a host by `host:` rules, a session by `session:` rules and then by `layout:` rules (a layout's rule matches its session's name), a shell by `shell:` rules with the name `shell`. Without one, the kind's own: `network` in blue (palette 4) for a host, `terminal.fill` in green (palette 2) for a session, `apple.terminal` in cyan (palette 6) for a shell.
+3. **The tint:** the rule's colour, else the tab's colour (above), else the kind's own. A symbol is drawn in two tones of the tint: its main layer in the tint, its other layers (the disk of `questionmark.circle.fill`) at 35% (on macOS with palette colours, since its tab bar draws a hierarchical symbol grey), 11 points, medium weight, in a box of 14 points; text (an emoji) in the system font at 11 points; an image file scaled down into the box; a symbol or a file that is not there shows `?`.
+4. **The state over the look**, the most urgent first:
+   - a program blocked (OSC 7501, the record the title's mark shows): `hand.raised.fill` (permission, or no kind), `questionmark.circle.fill` (question) or `key.fill` (auth), in red (palette 1), bouncing once;
+   - a program that failed: `exclamationmark.triangle.fill` in red, bouncing once;
+   - the progress (OSC 9;4): a ring that fills clockwise from the top, a line of 2 points over a track of the same colour at 30%; the tint for a percent, yellow (palette 3) paused, red for an error, full when the report has no percent; with no end (`indeterminate`) the look pulses;
+   - a program that is done: `checkmark.circle.fill` in green, bouncing once;
+   - a program at work: the look, pulsing while it works.
+   A bounce plays when the icon comes, not again while it stays.
+5. **A tab behind** the selected tab of its window shows its icon at 55% opacity, as the tab bar dims those titles.
+6. **The title beside it:** while the tab bar shows (a window with more than one tab, or the tab bar shown by the person), the title has no colour square, no program status mark and no progress, since the icon shows them; the connection's mark, the bell, the broadcast's mark and the lock stay. With one tab the tab bar is hidden, and the title has all its marks again. A saved session and a closed tab keep the title as before.
+7. With `icons = false` there is no icon, and the title has its marks as without a tab bar.
 
 ## The control socket
 
@@ -86,6 +106,9 @@ iTerm2's tab colour: `ESC ] 6 ; 1 ; bg ; red ; brightness ; N ST`, and the same 
 12. ssh command lines: `ssh deploy@prod-1 uptime`, `-p 2222`, `-p2222 -tt`, `-tp 2222`, a quoted `-o` value, `--`, `ssh://me@prod-7:2222`, `TERM=… /usr/bin/ssh`; none for `ssh`, `ssh -p 22`, `sshfs …` and `echo ssh prod`. The host goes when the command ends.
 13. The square: the nearest square of a set of colours (red, orange, yellow, green, blue, purple, brown, near black, near white); the order with the lock and the progress; a session's title without the square.
 14. The strip: shown with `strip` and `both`, not with `title`; the progress bar below it while both show and at the top when it goes; drawn in the window's picture in its colour, with the terminal's background below it.
+15. The icon's look: each kind's own; `[tmux] picker`'s host, session, layout (by the session's name) and shell rules; the rule's colour over the tab's, the tab's over the kind's.
+16. The icon's state: each blocked kind, an error, a ring for a percent, paused and an error, a pulse for no end, done and at work; blocked and error over the progress, the progress over done and at work.
+17. The tab: an icon in each tab of a window, the one behind dimmed and the dimming following the selection; the title without the marks while the tab bar shows and with them when the tab is alone again; no icon with `icons = false`, also after a reload.
 
 ## State
 

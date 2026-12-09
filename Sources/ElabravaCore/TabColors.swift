@@ -137,11 +137,16 @@ public enum TabColors {
         public var style: Style
         /// A program may colour its tab with iTerm2's OSC 6 when no rule does.
         public var fromPrograms: Bool
+        /// An icon at the end of each tab in the tab bar (`TabIcon`), which
+        /// takes the colour's square, the program status and the progress
+        /// out of the title while the tab bar shows.
+        public var icons: Bool
 
-        public init(rules: [Rule] = [], style: Style = .both, fromPrograms: Bool = true) {
+        public init(rules: [Rule] = [], style: Style = .both, fromPrograms: Bool = true, icons: Bool = true) {
             self.rules = rules
             self.style = style
             self.fromPrograms = fromPrograms
+            self.icons = icons
         }
     }
 

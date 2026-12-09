@@ -144,8 +144,11 @@ import Testing
                     rules = ["host:prod-* #e5484d", "session:Main #fd9720"]
                     style = "strip"
                     from_programs = false
+                    icons = false
                     """))
         #expect(settings.refused.isEmpty)
+        #expect(Settings.standard.tabColors.icons)
+        #expect(!settings.tabColors.icons)
         #expect(settings.tabColors.rules.map(\.kind) == [.host, .session])
         #expect(settings.tabColors.style == .strip)
         #expect(!settings.tabColors.fromPrograms)

@@ -90,16 +90,19 @@ final class Terminals {
         let observer = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.closed(id) } }
-        let layout = window.observe(\.contentLayoutRect) { [weak view] _, _ in
+        let layout = window.observe(\.contentLayoutRect) { [weak view, weak window] _, _ in
             MainActor.assumeIsolated {
                 guard let view else { return }
                 view.setFrameSize(view.frame.size)
+                // The tab bar came or went: the titles and icons follow.
+                (window as? TerminalWindow)?.tabBarChanged()
             }
         }
         entries[id] = Entry(window: window, view: view, observer: observer, layout: layout)
         view.onChange = { [weak self] in self?.check(id) }
         // After the observers: the tab bar may come inside this call.
         if let front { front.addTabbedWindow(window, ordered: .above) }
+        (window as? TerminalWindow)?.tabBarChanged()
         return (id, window, view)
     }
 

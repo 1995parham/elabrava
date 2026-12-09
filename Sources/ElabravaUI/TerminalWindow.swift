@@ -20,6 +20,24 @@ final class TerminalWindow: NSWindow {
     /// The windows that broadcast input; `TerminalFactory` sets it.
     weak var broadcaster: Broadcaster?
 
+    /// The tab's terminal; `TerminalFactory` sets it.
+    weak var terminal: TerminalView?
+    /// The icon in the tab (`TerminalWindow+TabIcon`).
+    let tabIcon = TabIconView()
+    /// The tab group whose selection and tabs the icons and titles follow.
+    var groupWatch: (group: ObjectIdentifier, watches: [NSKeyValueObservation])?
+
+    override func becomeKey() {
+        super.becomeKey()
+        tabBarChanged()
+    }
+
+    /// View › Show Tab Bar and Hide Tab Bar.
+    override func toggleTabBar(_ sender: Any?) {
+        super.toggleTabBar(sender)
+        tabBarChanged()
+    }
+
     override func selectNextTab(_ sender: Any?) {
         select(tabs.firstIndex(of: self).flatMap { Tabs.next(after: $0, count: tabs.count) })
     }
