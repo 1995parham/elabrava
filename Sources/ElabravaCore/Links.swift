@@ -84,9 +84,10 @@ public enum Links {
     /// the lines that wrap past its edges. A URL in the text that may go on
     /// past the rows read (the last row wraps, or `continued` says that the
     /// first row goes on from a row above) is dropped, because its end or
-    /// its start is not known: a cut URL can name another host.
+    /// its start is not known: a cut URL can name another host. `rules`
+    /// (`[links] rules`) make links of text that names no URL.
     public static func find(
-        rows: [[LinkCell]], wraps: [Bool], visible: Range<Int>? = nil, continued: Bool = false
+        rows: [[LinkCell]], wraps: [Bool], visible: Range<Int>? = nil, continued: Bool = false, rules: [LinkRule] = []
     ) -> [Link] {
         let visible = visible ?? 0..<rows.count
         let openEnd = wraps.indices.contains(rows.count - 1) && wraps[rows.count - 1]
@@ -95,7 +96,7 @@ public enum Links {
         while row < rows.count {
             var last = row
             while last + 1 < rows.count, wraps.indices.contains(last), wraps[last] { last += 1 }
-            for link in find(in: characters(rows, from: row, through: last)) {
+            for link in find(in: characters(rows, from: row, through: last), rules: rules) {
                 if !link.isHyperlink, (continued && link.touches(row: 0)) || (openEnd && link.touches(row: rows.count - 1)) {
                     continue
                 }
@@ -187,19 +188,39 @@ public enum Links {
         return line
     }
 
-    /// The URLs and OSC 8 links of a logical line, then the files with a
-    /// line in the rest of it (`FileLocations`), in reading order.
-    static func find(in line: [Glyph]) -> [Link] {
+    /// The URLs and OSC 8 links of a logical line, then the matches of
+    /// `rules` in the rest of it, then the files with a line
+    /// (`FileLocations`), in reading order.
+    static func find(in line: [Glyph], rules: [LinkRule] = []) -> [Link] {
         let urls = urls(in: line)
         var taken = line.map { $0.hyperlink != nil }
         for found in urls { for index in found.glyphs { taken[index] = true } }
         let text = LineText(line)
+        let named = ruled(text, rules: rules, taken: &taken).map(\.link)
         let files = FileLocations.find(in: text, taken: taken, plain: false).map { found in
             link(line[found.glyphs], url: found.text, isHyperlink: false, location: found.location)
         }
-        return (urls.map(\.link) + files).sorted { first, second in
+        return (urls.map(\.link) + named + files).sorted { first, second in
             (first.spans[0].row, first.spans[0].columns.lowerBound) < (second.spans[0].row, second.spans[0].columns.lowerBound)
         }
+    }
+
+    /// The matches of `rules` in `text` that take no character taken
+    /// already, each as a link to its rule's URL, the first rule first;
+    /// their characters become taken.
+    static func ruled(
+        _ text: LineText, rules: [LinkRule], taken: inout [Bool]
+    ) -> [(glyphs: ClosedRange<Int>, link: Link)] {
+        var links: [(glyphs: ClosedRange<Int>, link: Link)] = []
+        for rule in rules {
+            for match in text.matches(rule.expression) {
+                guard let glyphs = text.characters(of: match.range), !glyphs.contains(where: { taken[$0] }) else { continue }
+                for index in glyphs { taken[index] = true }
+                links.append(
+                    (glyphs, link(text.glyphs[glyphs], url: rule.url(for: match, in: text.string), isHyperlink: false)))
+            }
+        }
+        return links
     }
 
     /// The OSC 8 links and the URLs of a line, with their characters.

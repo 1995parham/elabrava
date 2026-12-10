@@ -149,6 +149,8 @@ public struct Settings: Sendable, Equatable {
     public var editor: EditorCommand?
     /// The labels and the extra patterns of hints (`[hints]`).
     public var hints = Hints.Options()
+    /// `[links] rules` (`LinkRule`).
+    public var linkRules: [LinkRule] = []
     public private(set) var refused: [String] = []
 
     public static let standard = Settings(config: ConfigFile(text: ConfigFile.template))
@@ -256,6 +258,13 @@ public struct Settings: Sendable, Equatable {
             pasteProtection: take("clipboard.paste_protection", config.bool, else: clip.pasteProtection))
         restoreSession = take("session.restore", config.bool, else: fallback.restoreSession)
         var picker = fallback.tmuxTabs.picker
+        if config["links.rules"] != nil {
+            switch config.strings("links.rules").map(LinkRule.rules) {
+            case .success(let read)?: linkRules = read
+            case .failure(let problem)?: refused.append("links.rules (\(problem.message))")
+            case nil: refused.append("links.rules")
+            }
+        }
         if config["tmux.picker"] != nil {
             switch config.strings("tmux.picker").map(TmuxPicker.rules) {
             case .success(let read)?: picker = read

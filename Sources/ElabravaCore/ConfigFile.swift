@@ -173,17 +173,17 @@ public struct ConfigFile: Sendable, Equatable {
     private static func value(_ raw: String) -> Value? {
         // By scalars, so a combining mark after a quote leaves it a quote.
         let scalars = Substring(raw).unicodeScalars
-        if scalars.first == "\"" {
-            guard let string = string(scalars.dropFirst()), isEnd(string.rest) else { return nil }
+        if scalars.first == "\"" || scalars.first == "'" {
+            guard let string = quoted(scalars), isEnd(string.rest) else { return nil }
             return .string(string.text)
         }
         if scalars.first == "[" {
-            // `["a", "b"]`: quoted strings, a comma between them.
+            // `["a", 'b']`: quoted strings, a comma between them.
             let blank = { (scalar: Unicode.Scalar) in scalar == " " || scalar == "\t" }
             var list: [String] = []
             var rest = scalars.dropFirst().drop(while: blank)
             while rest.first != "]" {
-                guard rest.first == "\"", let item = string(rest.dropFirst()) else { return nil }
+                guard let item = quoted(rest) else { return nil }
                 list.append(item.text)
                 rest = item.rest.drop(while: blank)
                 if rest.first == "," { rest = rest.dropFirst().drop(while: blank) } else if rest.first != "]" { return nil }
@@ -202,6 +202,22 @@ public struct ConfigFile: Sendable, Equatable {
             return .double(number)
         }
         return nil
+    }
+
+    /// A basic string (`"…"`, with escapes) or a literal one (`'…'`, TOML's,
+    /// with none: a regular expression's `\d` stays as it is) at the start of
+    /// `raw`, and what follows it; nil for anything else.
+    private static func quoted(_ raw: Substring.UnicodeScalarView) -> (text: String, rest: Substring.UnicodeScalarView)? {
+        switch raw.first {
+        case "\"": return string(raw.dropFirst())
+        case "'":
+            let body = raw.dropFirst()
+            guard let end = body.firstIndex(of: "'") else { return nil }
+            let text = body[..<end]
+            guard !text.contains(where: { $0 == "\n" || $0 == "\r" }) else { return nil }
+            return (String(String.UnicodeScalarView(text)), body[body.index(after: end)...])
+        default: return nil
+        }
     }
 
     /// The text of a quoted string whose opening quote is gone, and what
@@ -439,6 +455,15 @@ public struct ConfigFile: Sendable, Equatable {
         # in each word. It runs in a new tab beside, or in a new tmux window
         # of a tmux tab's session. Empty shows the file in the Finder.
         editor = ""
+        # Text that names something on the web without its URL becomes a
+        # link too (⌘-click, the underline and Edit > Hints). Each rule is a
+        # regular expression, a space and an http or https URL, where $0 is
+        # the whole match and $1 to $9 its groups; the first rule that
+        # matches some text takes it. Single quotes keep \\ as it is:
+        #   'infrastructure #(\\d+) https://github.com/acme/infrastructure/issues/$1'
+        #   '\\b([A-Z][A-Z0-9]+-\\d+)\\b https://acme.atlassian.net/browse/$1'
+        #   '\\b([\\w.-]+/[\\w.-]+)#(\\d+)\\b https://github.com/$1/issues/$2'
+        rules = []
 
         [hints]
         # Edit > Hints (⇧⌘H) puts a label over each URL, file, git hash and

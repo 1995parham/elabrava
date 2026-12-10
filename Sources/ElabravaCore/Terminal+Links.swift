@@ -28,7 +28,8 @@ extension Terminal {
     /// URL that wraps off the edge is not cut.
     private func links(_ tag: GhosttyPointTag) -> [Link] {
         guard let lines = linkLines(tag) else { return [] }
-        return Links.find(rows: lines.rows, wraps: lines.wraps, visible: lines.visible, continued: lines.continued)
+        return Links.find(
+            rows: lines.rows, wraps: lines.wraps, visible: lines.visible, continued: lines.continued, rules: linkRules)
     }
 
     /// The matches of the viewport that hints label (`Hints`), the ones
@@ -38,7 +39,7 @@ extension Terminal {
         guard let lines = linkLines(GHOSTTY_POINT_TAG_VIEWPORT) else { return [] }
         let found = Hints.find(
             rows: lines.rows, wraps: lines.wraps, visible: lines.visible, continued: lines.continued,
-            patterns: options.patterns)
+            patterns: options.patterns, rules: linkRules)
         let cursorRow = screen().cursorPlace?.row ?? rowCount - 1
         return Hints.labelled(found, cursorRow: cursorRow, alphabet: options.alphabet)
     }

@@ -171,6 +171,8 @@ public final class Terminal {
     public var onClipboardRead: ((Clipboard.ReadRequest) -> Void)?
     /// The `[clipboard]` settings for a program's requests.
     public var clipboard = Settings.defaults.clipboard
+    /// `[links] rules`: text that becomes a link to the URL its rule builds.
+    public var linkRules: [LinkRule] = []
 
     public private(set) var columns: Int
     public private(set) var rowCount: Int
@@ -429,6 +431,7 @@ public final class Terminal {
         apply(settings.theme)
         scheme = settings.colorScheme
         clipboard = settings.clipboard
+        linkRules = settings.linkRules
         // The history: no byte limit (the library's default is one page), so
         // the line limit decides; zero lines keeps none.
         var bytes: UInt = settings.scrollback == 0 ? 0 : .max

@@ -406,6 +406,13 @@ Hold ⌘ and point at a link: it gets an underline and the pointer becomes a han
 
 A file with a line, as compilers, `rg -n`, Swift, Go, Rust and Python print it (`src/main.rs:12:5`, `Program.cs(12,5)`, `File "x.py", line 12`), is a link too, when it is a file of this Mac that is there; a relative path is read from the shell's folder. ⌘-click shows it in the Finder, or with `[links] editor` opens it in your editor at the line: `editor = "nvim +{line} {file}"`, `"code --goto {file}:{line}:{column}"` or `"zed {file}:{line}"`. The command is split into words as a shell does (with `'…'`, `"…"` and `\`), but nothing in it expands, and `{file}`, `{line}` and `{column}` are filled into each word after, so a file name can never add a word or a command. In a tmux tab the editor opens in a new tmux window of the tab's session; in any other tab, in a new tab beside it. A tab on another host (ssh, or a shell that reports a folder of a server) never opens a file.
 
+Text that names an issue or a ticket without its URL can be a link too, with a rule in `[links] rules`: a regular expression and the URL to build, where `$1` is its first group. Write it in single quotes, which keep the backslashes, and keep the list on one line:
+
+```toml
+[links]
+rules = ['(?i)\binfrastructure #(\d+) https://github.com/acme/infrastructure/issues/$1', '\b([A-Z][A-Z0-9]+-\d+)\b https://acme.atlassian.net/browse/$1']
+```
+
 ## Hints
 
 **Edit › Hints** (⇧⌘H) puts a short label over each URL, file (with or without a line), git hash and IP address on the screen, on the alternate screen and in tmux too. Type a label to copy its text. Type it with Shift to open it: a URL in the browser, a file with a line in `[links] editor`, another file in the Finder; anything else (a hash, an address, a file on another host) is pasted into the program. Escape or any other key leaves, and no key reaches the program while the labels show. The matches nearest the cursor get the shortest labels, and the same text gets the same label. Output that moves a match takes the labels away.

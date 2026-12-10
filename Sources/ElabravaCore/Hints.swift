@@ -81,10 +81,12 @@ public enum Hints {
     /// The matches of the rows, read as `Links.find` reads them (`wraps`,
     /// `visible`, `continued`), in reading order, with no labels. The kinds
     /// claim text in this order, and a later one does not take a character
-    /// an earlier one took: links and URLs, files with a line, paths, IPv6
-    /// and IPv4 addresses, git hashes, then `patterns`.
+    /// an earlier one took: links and URLs, the matches of `[links] rules`
+    /// (`rules`, as URLs), files with a line, paths, IPv6 and IPv4
+    /// addresses, git hashes, then `patterns`.
     public static func find(
-        rows: [[LinkCell]], wraps: [Bool], visible: Range<Int>? = nil, continued: Bool = false, patterns: [String] = []
+        rows: [[LinkCell]], wraps: [Bool], visible: Range<Int>? = nil, continued: Bool = false, patterns: [String] = [],
+        rules: [LinkRule] = []
     ) -> [Hint] {
         let visible = visible ?? 0..<rows.count
         let openEnd = wraps.indices.contains(rows.count - 1) && wraps[rows.count - 1]
@@ -94,7 +96,7 @@ public enum Hints {
         while row < rows.count {
             var last = row
             while last + 1 < rows.count, wraps.indices.contains(last), wraps[last] { last += 1 }
-            for hint in find(in: Links.characters(rows, from: row, through: last), patterns: expressions) {
+            for hint in find(in: Links.characters(rows, from: row, through: last), patterns: expressions, rules: rules) {
                 let touchesEdge = hint.spans.contains {
                     (continued && $0.row == 0) || (openEnd && $0.row == rows.count - 1)
                 }
@@ -113,7 +115,7 @@ public enum Hints {
         return hints
     }
 
-    private static func find(in line: [Links.Glyph], patterns: [NSRegularExpression]) -> [Hint] {
+    private static func find(in line: [Links.Glyph], patterns: [NSRegularExpression], rules: [LinkRule]) -> [Hint] {
         let urls = Links.urls(in: line)
         var taken = line.map { $0.hyperlink != nil }
         for found in urls { for index in found.glyphs { taken[index] = true } }
@@ -123,6 +125,15 @@ public enum Hints {
             return ($0.glyphs.lowerBound, hint)
         }
         let text = LineText(line)
+        for named in Links.ruled(text, rules: rules, taken: &taken) {
+            found.append(
+                (
+                    named.glyphs.lowerBound,
+                    // Copying gives the URL: the text is on the screen already.
+                    Hint(
+                        kind: .url, text: named.link.text, value: named.link.url, url: named.link.url, spans: named.link.spans)
+                ))
+        }
         for file in FileLocations.find(in: text, taken: taken, plain: true) {
             for index in file.glyphs { taken[index] = true }
             let spans = Links.link(line[file.glyphs], url: "", isHyperlink: false).spans
