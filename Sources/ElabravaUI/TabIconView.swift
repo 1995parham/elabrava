@@ -5,7 +5,10 @@ import ElabravaCore
 /// puts at the right end of the tab, also in full screen. The symbol is
 /// drawn in its own colours (not a template), or AppKit tints it grey. A
 /// tab behind the selected one shows its icon dimmed, as macOS dims the
-/// titles of those tabs.
+/// titles of those tabs. A badge at the top right counts the agents that
+/// wait, or is a dot for a failed command or new output. While the icon
+/// asks for a permission, a click on it goes to `onClick`; else the click
+/// goes to the tab.
 @MainActor
 final class TabIconView: NSView {
     /// The side of the icon, near the height of the tab's title.
@@ -20,8 +23,13 @@ final class TabIconView: NSView {
     let image = NSImageView()
     /// The icon when it is text (an emoji), or a symbol macOS does not have.
     let text = NSTextField(labelWithString: "")
+    /// The badge, over the picture.
+    let badge = TabIconBadge()
     /// What shows; nil before the first `show`.
     private(set) var icon: TabIcon?
+    /// Whether a click goes to `onClick` (an ask waits), not to the tab.
+    var clickable = false
+    var onClick: (() -> Void)?
 
     var dimmed = false {
         didSet { alphaValue = dimmed ? Self.dimmedAlpha : 1 }
@@ -32,7 +40,7 @@ final class TabIconView: NSView {
         image.imageScaling = .scaleProportionallyDown
         text.alignment = .center
         text.font = .systemFont(ofSize: 11)
-        for view in [image, text] {
+        for view in [image, text, badge] {
             view.frame = bounds
             view.autoresizingMask = [.width, .height]
             addSubview(view)
@@ -45,13 +53,24 @@ final class TabIconView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        clickable && frame.contains(point) ? self : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if clickable { onClick?() } else { super.mouseDown(with: event) }
+    }
 
     /// Shows `icon`; nothing changes when it is the one that shows. A
     /// bounce plays once, when the icon comes.
     func show(_ icon: TabIcon) {
         guard icon != self.icon else { return }
+        // Only the badge changed: the picture keeps its effect.
+        let samePicture =
+            self.icon.map { ($0.picture, $0.tint, $0.motion) == (icon.picture, icon.tint, icon.motion) } ?? false
         self.icon = icon
+        badge.badge = icon.badge
+        guard !samePicture else { return }
         image.removeAllSymbolEffects()
         image.image = nil
         text.stringValue = ""
@@ -77,6 +96,7 @@ final class TabIconView: NSView {
             switch icon.motion {
             case .pulse: image.addSymbolEffect(.pulse, options: .repeating)
             case .bounce: image.addSymbolEffect(.bounce)
+            case .rotate: image.addSymbolEffect(.rotate, options: .repeating)
             case .still: break
             }
         }
@@ -104,11 +124,51 @@ final class TabIconView: NSView {
         NSAttributedString(string: word, attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: color])
     }
 
-    /// The ring: a faint track, and the arc of the fraction from the top,
-    /// clockwise.
     override func draw(_ dirtyRect: NSRect) {
         guard let icon, case .ring(let fraction) = icon.picture else { return }
-        let color = NSColor(icon.tint)
+        Self.drawRing(fraction, color: NSColor(icon.tint), in: bounds)
+    }
+
+    /// A picture of `icon` for a menu item (the Window menu's tab, the
+    /// agents' menu): the still picture and its badge, with no effect.
+    static func picture(of icon: TabIcon) -> NSImage {
+        let side = size
+        let picture = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let color = NSColor(icon.tint)
+            switch icon.picture {
+            case .ring(let fraction):
+                drawRing(fraction, color: color, in: rect)
+            case .icon(.symbol(let name)):
+                if let symbol = symbol(name, color: color) {
+                    let fitted = symbol.size.fitted(in: rect.size)
+                    symbol.draw(
+                        in: NSRect(
+                            x: rect.midX - fitted.width / 2, y: rect.midY - fitted.height / 2, width: fitted.width,
+                            height: fitted.height))
+                } else {
+                    drawText("?", color: color, in: rect)
+                }
+            case .icon(.image(let path)):
+                if let file = PaletteCell.image(at: path) { file.draw(in: rect) } else { drawText("?", color: color, in: rect) }
+            case .icon(.text(let word)):
+                drawText(word, color: color, in: rect)
+            }
+            if let badge = icon.badge { TabIconBadge.draw(badge, in: rect) }
+            return true
+        }
+        picture.isTemplate = false
+        return picture
+    }
+
+    private static func drawText(_ word: String, color: NSColor, in rect: NSRect) {
+        let line = text(word, color: color)
+        let size = line.size()
+        line.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+    }
+
+    /// The ring: a faint track, and the arc of the fraction from the top,
+    /// clockwise.
+    static func drawRing(_ fraction: Double, color: NSColor, in bounds: NSRect) {
         let inset = Self.ringWidth / 2 + 1
         let circle = bounds.insetBy(dx: inset, dy: inset)
         let center = NSPoint(x: circle.midX, y: circle.midY)
@@ -125,5 +185,51 @@ final class TabIconView: NSView {
         arc.lineCapStyle = .round
         color.setStroke()
         arc.stroke()
+    }
+}
+
+/// The badge at the top right of a tab's icon: the count of agents that
+/// wait in a disk of its colour, or a dot. It takes no clicks.
+@MainActor
+final class TabIconBadge: NSView {
+    /// The count's disk and the dot.
+    static let disk: CGFloat = 9
+    static let dot: CGFloat = 5
+
+    var badge: TabIcon.Badge? {
+        didSet { if badge != oldValue { needsDisplay = true } }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if let badge { Self.draw(badge, in: bounds) }
+    }
+
+    /// Draws `badge` at the top right of `rect` (a view that is not flipped).
+    static func draw(_ badge: TabIcon.Badge, in rect: NSRect) {
+        switch badge {
+        case .dot(let color):
+            NSColor(color).setFill()
+            NSBezierPath(ovalIn: NSRect(x: rect.maxX - dot, y: rect.maxY - dot, width: dot, height: dot)).fill()
+        case .count(let count, let color):
+            let circle = NSRect(x: rect.maxX - disk, y: rect.maxY - disk, width: disk, height: disk)
+            NSColor(color).setFill()
+            NSBezierPath(ovalIn: circle).fill()
+            let number = NSAttributedString(
+                string: count > 9 ? "9+" : "\(count)",
+                attributes: [.font: NSFont.systemFont(ofSize: 7, weight: .bold), .foregroundColor: NSColor.white])
+            let size = number.size()
+            number.draw(at: NSPoint(x: circle.midX - size.width / 2, y: circle.midY - size.height / 2))
+        }
+    }
+}
+
+extension NSSize {
+    /// The size scaled down, keeping its shape, to fit in `box`.
+    fileprivate func fitted(in box: NSSize) -> NSSize {
+        guard width > 0, height > 0 else { return box }
+        let scale = min(box.width / width, box.height / height, 1)
+        return NSSize(width: width * scale, height: height * scale)
     }
 }

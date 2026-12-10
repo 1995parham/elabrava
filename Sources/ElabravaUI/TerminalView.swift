@@ -7,7 +7,14 @@ import ElabravaCore
 public final class TerminalView: NSView {
     var onTitle: ((String) -> Void)?
     /// The tab's icon (`TabIcon`), or nil for none.
-    var onTabIcon: ((TabIcon?) -> Void)?
+    /// The tab's icon and its tooltip (`[tab_colors] icons`); nil takes them away.
+    var onTabIcon: ((TabIcon?, String?) -> Void)?
+    /// The exit status of the last command, when it failed; nil from the
+    /// next command's start (the tab's icon shows it).
+    var failedCommand: Int32?
+    /// Output came while the tab was behind the selected one; false when
+    /// the tab is selected again (the tab's icon shows it).
+    var newOutput = false
     var onNotification: ((String, String) -> Void)?
     /// A program status notice (OSC 7501) with the tmux pane its record
     /// came for, so a click shows it, the token of the permission request
@@ -214,8 +221,10 @@ public final class TerminalView: NSView {
             writeQuietly(images)
         }
         if !holdsDrawing {
-            redraw(terminal.changedRows())
+            let changed = terminal.changedRows()
+            redraw(changed)
             updateBlink()
+            noteNewOutput(changed)
         }
         findBar?.terminalChanged()
         hintsOutput()

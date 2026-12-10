@@ -18,7 +18,7 @@ import Testing
         let view = TerminalView(settings: settings, environment: [:])
         view.setFrameSize(NSSize(width: 400, height: 200))
         var icons: [TabIcon?] = []
-        view.onTabIcon = { icons.append($0) }
+        view.onTabIcon = { icon, _ in icons.append(icon) }
         return (view, { icons })
     }
 
@@ -34,7 +34,7 @@ import Testing
             window.contentView = view
             window.terminal = view
             view.onTitle = { [weak window] in window?.title = $0 }
-            view.onTabIcon = { [weak window] in window?.showTabIcon($0) }
+            view.onTabIcon = { [weak window] in window?.showTabIcon($0, tooltip: $1) }
             return (window, view)
         }
         tabs[0].window.addTabbedWindow(tabs[1].window, ordered: .above)
@@ -125,7 +125,7 @@ import Testing
         window.contentView = view
         window.terminal = view
         view.onTitle = { [weak window] in window?.title = $0 }
-        view.onTabIcon = { [weak window] in window?.showTabIcon($0) }
+        view.onTabIcon = { [weak window] in window?.showTabIcon($0, tooltip: $1) }
         view.terminal.write("\u{1b}]2;make\u{07}\u{1b}]9;4;1;42\u{07}")
         #expect(!window.showsTabBar)
         #expect(window.title == "42% make")
@@ -155,5 +155,100 @@ import Testing
         #expect(full.alphaComponent > 0.9)
         #expect(full.redComponent > 0.8)
         #expect(track.alphaComponent < 0.5)
+    }
+
+    @Test func aFailedCommandIsARedDotUntilTheNextCommand() {
+        let (view, icons) = view { _ in }
+        let red = TabColors.Color.palette(1).resolved(in: Settings.standard.theme)
+        view.terminal.write("\u{1b}]133;C\u{07}\u{1b}]133;D;2\u{07}")
+        #expect(icons().last??.badge == .dot(red))
+        view.terminal.write("\u{1b}]133;C\u{07}")
+        #expect(icons().last??.badge == nil)
+        view.terminal.write("\u{1b}]133;D;0\u{07}")
+        #expect(icons().last??.badge == nil)
+    }
+
+    @Test func outputInATabBehindIsADotUntilItIsSelected() async throws {
+        let tabs = tabs()
+        defer { tabs.forEach { $0.window.close() } }
+        tabs[0].window.tabBarChanged()
+        let selected = try #require(tabs[0].window.tabGroup?.selectedWindow)
+        let behind = try #require(tabs.first { $0.window !== selected })
+        // What a view shows at its start is drawn already.
+        _ = behind.view.terminal.screen()
+        // A status bar's clock on the last row is no new output.
+        let rows = behind.view.terminal.rowCount
+        behind.view.output(Data("\u{1b}[\(rows);1H12:00".utf8))
+        #expect(!behind.view.newOutput)
+        behind.view.output(Data("\u{1b}[3;1Hdone".utf8))
+        #expect(behind.view.newOutput)
+        #expect(behind.window.tabIcon.icon?.badge == .dot(Settings.standard.theme.foreground))
+        #expect(behind.window.tab.toolTip?.contains("New output") == true)
+        // Selected, the tab's output has been seen.
+        behind.window.tabGroup?.selectedWindow = behind.window
+        try await settle { !behind.view.newOutput }
+        #expect(!behind.view.newOutput)
+        #expect(behind.window.tabIcon.icon?.badge == nil)
+        // Output in the tab in front is no new output.
+        behind.view.output(Data("\u{1b}[5;1Hmore".utf8))
+        #expect(!behind.view.newOutput)
+    }
+
+    @Test func twoWaitingPanesShowTheirCount() {
+        let (view, icons) = view { _ in }
+        view.receiveStatus("state=done", pane: "%1")
+        #expect(icons().last??.badge == nil)
+        view.receiveStatus("state=blocked:kind=question", pane: "%2")
+        let red = TabColors.Color.palette(1).resolved(in: Settings.standard.theme)
+        #expect(icons().last??.badge == .count(2, red))
+        #expect(icons().last??.picture == .icon(.symbol("questionmark.circle.fill")))
+    }
+
+    @Test func aBlockedIconAnswersItsAskInAPopover() throws {
+        let tabs = tabs()
+        defer { tabs.forEach { $0.window.close() } }
+        let (window, view) = tabs[0]
+        var ended: [String] = []
+        var answers: [PermissionAsks.Decision] = []
+        view.onAgentNotification = { _, _, _, _, _, _ in true }
+        view.onAskEnded = { ended.append($0) }
+        var shown: [TabAskPopover] = []
+        window.presentAsk = { popover, _ in shown.append(popover) }
+        #expect(!window.tabIcon.clickable)
+        view.ask(
+            "state=blocked:kind=permission:app=claude-code:msg=UnVuIG5wbSB0ZXN0Pw==", pane: "%2", id: "",
+            always: "Bash(npm test:*)", timeout: 25000
+        ) {
+            answers.append($0)
+        }
+        #expect(window.tabIcon.clickable)
+        #expect(window.tabIcon.hitTest(NSPoint(x: window.tabIcon.frame.midX, y: window.tabIcon.frame.midY)) === window.tabIcon)
+        window.tabIcon.mouseDown(with: try #require(Self.click()))
+        let popover = try #require(shown.first)
+        popover.loadView()
+        #expect(popover.buttons.map(\.title) == ["Deny", "Always Allow", "Allow"])
+        popover.choose(popover.buttons[2])
+        #expect(answers == [.allow])
+        #expect(ended.count == 1)
+        #expect(!window.tabIcon.clickable)
+        // A second click on the same popover answers nothing.
+        popover.choose(popover.buttons[0])
+        #expect(answers == [.allow])
+    }
+
+    private static func click() -> NSEvent? {
+        NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1)
+    }
+
+    @Test func aMenusPictureHasTheIconAndItsBadge() throws {
+        let red = RGB(hex: "#ff0000")!
+        let picture = TabIconView.picture(of: TabIcon(.ring(1), tint: RGB(hex: "#00ff00")!, badge: .dot(red)))
+        let bitmap = try #require(picture.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init))
+        let corner = try #require(bitmap.colorAt(x: bitmap.pixelsWide - 2, y: 1))
+        #expect(corner.redComponent > 0.8 && corner.greenComponent < 0.3)
+        let ring = try #require(bitmap.colorAt(x: 2, y: bitmap.pixelsHigh / 2))
+        #expect(ring.greenComponent > 0.8)
     }
 }

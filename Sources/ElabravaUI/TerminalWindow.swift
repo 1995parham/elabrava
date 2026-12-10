@@ -24,6 +24,8 @@ final class TerminalWindow: NSWindow {
     weak var terminal: TerminalView?
     /// The icon in the tab (`TerminalWindow+TabIcon`).
     let tabIcon = TabIconView()
+    /// Shows the icon's popover for an ask; tests record it.
+    var presentAsk: (TabAskPopover, NSView) -> Void = { popover, icon in popover.show(below: icon) }
     /// The tab group whose selection and tabs the icons and titles follow.
     var groupWatch: (group: ObjectIdentifier, watches: [NSKeyValueObservation])?
     /// The window's layout, which the tab bar changes.

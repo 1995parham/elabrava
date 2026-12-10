@@ -25,9 +25,11 @@ extension TerminalView {
         switch step {
         case .commandStart(let command):
             commands.started(command, at: now)
+            failedCommand = nil
             tabColorChanged()
         case .commandEnd(let exitCode):
             if let finished = commands.ended(exitCode: exitCode, at: now) { onCommandFinished?(finished) }
+            failedCommand = exitCode.flatMap { $0 == 0 ? nil : $0 }
             progressEnded()
             tabColorChanged()
         case .promptStart:

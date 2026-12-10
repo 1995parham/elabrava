@@ -3,7 +3,8 @@ import Foundation
 /// One tab's permission requests that wait for the person (the control
 /// socket's `ask`): each waits for a click on Allow, Always Allow (only
 /// when the ask offers it) or Deny of its own notification, and answers
-/// exactly once. Only the notification's click answers `allow`, `always`
+/// exactly once. Only the person's click (the notification's, or the tab
+/// icon's popover) answers `allow`, `always`
 /// or `deny` (`answer`); everything else that ends an ask
 /// (its record changed, no notice went, a newer ask, the time, the tab
 /// closing) answers `none`, so the agent shows its own prompt. Used from

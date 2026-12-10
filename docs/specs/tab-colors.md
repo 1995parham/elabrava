@@ -81,8 +81,16 @@ With `icons`, each tab shows an icon in the tab bar, as ⌘T's list of `[tmux] t
    - a program at work: the look, pulsing while it works.
    A bounce plays when the icon comes, not again while it stays.
 5. **A tab behind** the selected tab of its window shows its icon at 55% opacity, as the tab bar dims those titles.
-6. **The title beside it:** while the tab bar shows (a window with more than one tab, or the tab bar shown by the person), the title has no colour square, no program status mark and no progress, since the icon shows them; the connection's mark, the bell, the broadcast's mark and the lock stay. With one tab the tab bar is hidden, and the title has all its marks again. A saved session and a closed tab keep the title as before.
-7. With `icons = false` there is no icon, and the title has its marks as without a tab bar.
+6. **The connection** of an ssh tab that connects again (`[tmux] reconnect`) goes over everything above, since the tab's records are old while it waits: `network.slash` in red, bouncing once, while the connection is lost; `arrow.triangle.2.circlepath` in yellow, turning, while it connects again.
+7. **The badge** at the icon's top right, the first that holds:
+   - when more than one of the tab's records waits for the person (blocked, failed or done, not seen; the tab's own and its tmux panes'), their count in a disk of 9 points, red when one is blocked or failed, else green, and `9+` above 9;
+   - when the shell's last command failed (OSC 133 D with an exit status that is not 0), a red dot of 5 points, until the next command starts (OSC 133 C);
+   - when output came while the tab was behind the selected tab, a dot in the theme's text colour, until the tab is selected. Output counts when it changed a row other than the screen's first and last, so a status bar's clock (tmux's) does not mark a tab.
+8. **The tooltip** of the tab says what the icon shows, one line each, in this order: the connection ("Connection lost: press Return to connect again", "Connecting again"); the record the icon shows (its app or title, its state as the agents view says it, "since" the clock's time it took the state, then its message on a line of its own); "N agents wait for you"; the progress ("Progress 40%", "Paused", "Failed", "In progress"); "The last command failed (exit N)"; "New output"; "Host: name" or "tmux session: name". A shell's tab with nothing to say has no tooltip.
+9. **A click on the icon** while it shows a permission request that waits for a click on its notice (`ctl ask`) opens a popover below the icon: the agent and its state, its message, the rule Always Allow keeps when the ask offers it, and Deny, Always Allow (only then) and Allow (the default button). A click answers the ask as the same button of the notice does, the notice goes, and the popover closes; it closes with no answer when the person clicks elsewhere. While no such ask waits, a click on the icon goes to the tab.
+10. **Menus:** the Window menu's item of each tab and each line of the agents' menu in the menu bar show the icon's picture, still, with its badge; an agent's line shows its own record's state over its tab's look.
+11. **The title beside it:** while the tab bar shows (a window with more than one tab, or the tab bar shown by the person), the title has no colour square, no program status mark and no progress, since the icon shows them; the connection's mark, the bell, the broadcast's mark and the lock stay. With one tab the tab bar is hidden, and the title has all its marks again. A saved session and a closed tab keep the title as before.
+12. With `icons = false` there is no icon, no badge, no tooltip and no picture in the menus, and the title has its marks as without a tab bar.
 
 ## The control socket
 
@@ -109,6 +117,9 @@ With `icons`, each tab shows an icon in the tab bar, as ⌘T's list of `[tmux] t
 15. The icon's look: each kind's own; `[tmux] picker`'s host, session, layout (by the session's name) and shell rules; the rule's colour over the tab's, the tab's over the kind's.
 16. The icon's state: each blocked kind, an error, a ring for a percent, paused and an error, a pulse for no end, done and at work; blocked and error over the progress, the progress over done and at work.
 17. The tab: an icon in each tab of a window, the one behind dimmed and the dimming following the selection; the title without the marks while the tab bar shows and with them when the tab is alone again; no icon with `icons = false`, also after a reload.
+18. The marks: a lost connection and one that connects again over a working agent; the count only from two waiting records, red with a blocked one; a failed command's red dot, gone at the next command; new output in a tab behind as a dot, not for a change of only the first or last row, gone when the tab is selected, and none in the tab in front.
+19. The tooltip: every line in its order; none for a shell with nothing to say.
+20. The ask: the icon takes a click only while an ask waits; the popover's buttons (Always Allow only when offered) answer once, the notice goes, and the icon gives clicks to the tab again.
 
 ## State
 

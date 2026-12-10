@@ -114,7 +114,7 @@ extension TerminalView {
         broadcastShown = inBroadcast
         let marked = TabColors.title(Broadcast.title(title, on: broadcastShown), mark: besideIcon ? nil : tabColor.mark)
         onTitle?(SecureInput.title(marked, secure: wantsSecureInput))
-        onTabIcon?(icons ? tabIcon : nil)
+        onTabIcon?(icons ? tabIcon : nil, icons ? tabTooltip : nil)
     }
 
     /// Gives the tab a title of the app's (a tmux session's name), which

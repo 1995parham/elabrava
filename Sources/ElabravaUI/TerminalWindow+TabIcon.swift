@@ -19,15 +19,45 @@ extension TerminalWindow {
     /// `isTabBarVisible` that AppKit changed with no signal.
     static let tabBarSettles: [Duration] = [.milliseconds(300), .milliseconds(1500)]
 
-    /// Shows `icon` in the tab, or takes the icon away with nil.
-    func showTabIcon(_ icon: TabIcon?) {
+    /// Shows `icon` in the tab with its tooltip, or takes them away with
+    /// nil. The Window menu's item of the tab gets the icon's picture, and
+    /// the icon takes clicks while an ask waits (`askFromIcon`).
+    func showTabIcon(_ icon: TabIcon?, tooltip: String?) {
+        if tab.toolTip != tooltip { tab.toolTip = tooltip }
         guard let icon else {
             if tab.accessoryView != nil { tab.accessoryView = nil }
+            showInWindowsMenu(nil)
             return
         }
+        let changed = icon != tabIcon.icon
         tabIcon.show(icon)
+        tabIcon.clickable = terminal?.iconAsk != nil
+        if tabIcon.onClick == nil { tabIcon.onClick = { [weak self] in self?.askFromIcon() } }
         if tab.accessoryView !== tabIcon { tab.accessoryView = tabIcon }
         dimTabIcon()
+        if changed || windowsMenuItem?.image == nil { showInWindowsMenu(icon) }
+    }
+
+    /// The Window menu's item of this tab: AppKit's own, whose target is
+    /// the window.
+    var windowsMenuItem: NSMenuItem? {
+        NSApp.windowsMenu?.items.first { $0.target === self }
+    }
+
+    /// Puts the icon's picture on the tab's item of the Window menu.
+    private func showInWindowsMenu(_ icon: TabIcon?) {
+        guard let item = windowsMenuItem else { return }
+        item.image = icon.map(TabIconView.picture(of:))
+    }
+
+    /// A click on the icon while its agent asks for a permission: the
+    /// popover with Allow, Always Allow and Deny (`presentAsk`).
+    func askFromIcon() {
+        guard let terminal, let ask = terminal.iconAsk else { return }
+        let popover = TabAskPopover(report: ask.report, always: ask.always) { [weak terminal] decision in
+            terminal?.decideFromIcon(ask.token, decision)
+        }
+        presentAsk(popover, tabIcon)
     }
 
     /// The icon of a tab behind the selected one is dimmed.
@@ -64,6 +94,8 @@ extension TerminalWindow {
     /// hide the tab bar after the turn that follows a tab's close, so the
     /// group's change alone may come too early.
     private func followTabBar() {
+        // A selected tab's new output has been seen.
+        if tabGroup?.selectedWindow === self { terminal?.newOutput = false }
         dimTabIcon()
         terminal?.showTitle()
     }

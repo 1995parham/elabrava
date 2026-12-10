@@ -490,11 +490,21 @@ final class AgentsController: NSObject, NSMenuDelegate {
                     string: item.title,
                     attributes: [.font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.secondaryLabelColor])
             }
+            item.image = menuAgents.indices.contains(number) ? icon(of: menuAgents[number]) : nil
             item.target = self
             item.tag = number
             item.isEnabled = !menuAgents.isEmpty
             menu.addItem(item)
         }
+    }
+
+    /// A menu item's icon: the agent's state over its tab's look, as the
+    /// tab bar shows it (`[tab_colors] icons`); nil when the icons are off.
+    func icon(of agent: Agents.Agent) -> NSImage? {
+        guard let view = terminals.tabs.first(where: { $0.id == agent.tab })?.view, view.settings.tabColors.icons
+        else { return nil }
+        let icon = TabIcon.icon(view.tabLook, agent: agent.report, progress: nil, theme: view.settings.theme)
+        return TabIconView.picture(of: icon)
     }
 
     @objc func pick(_ sender: NSMenuItem) {

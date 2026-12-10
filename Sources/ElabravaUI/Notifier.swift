@@ -161,7 +161,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// A click on a notification: a program status notice shows its tab
     /// and pane; any other only brings the app forward, as macOS does. On a
     /// permission request's notice Allow, Always Allow and Deny answer it, and the notice
-    /// itself and its dismissal answer `none`. Only this click answers an
+    /// itself and its dismissal answer `none`. Only this click (and the tab
+    /// icon's popover, `TabAskPopover`) answers an
     /// ask: nothing a program writes reaches it.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse

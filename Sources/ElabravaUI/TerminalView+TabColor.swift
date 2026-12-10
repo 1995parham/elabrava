@@ -66,17 +66,54 @@ extension TerminalView {
     /// `[tmux] picker`, in the tab's colour) with the program status and
     /// the progress over it.
     var tabIcon: TabIcon {
-        let subject: TabIcon.Subject =
-            if let host = tabColor.host ?? tabColorSubject.hosts.first {
-                .host(host)
-            } else if let session = tabColor.session {
-                .session(session)
-            } else {
-                .shell
+        let icon = TabIcon.icon(
+            tabLook, agent: status.agent.current, progress: status.progress.report, theme: settings.theme)
+        return TabIcon.marked(icon, iconMarks, theme: settings.theme)
+    }
+
+    /// What the tab is, for its icon's look.
+    var tabSubject: TabIcon.Subject {
+        if let host = tabColor.host ?? tabColorSubject.hosts.first {
+            .host(host)
+        } else if let session = tabColor.session {
+            .session(session)
+        } else {
+            .shell
+        }
+    }
+
+    /// The tab's own look, before its state.
+    var tabLook: TabIcon {
+        TabIcon.look(of: tabSubject, rules: settings.tmuxTabs.picker, color: tabColor.shown, theme: settings.theme)
+    }
+
+    /// The marks the icon shows beside the program status and the progress.
+    var iconMarks: TabIcon.Marks {
+        TabIcon.Marks(
+            connection: reconnect.watch?.state, waiting: TabIcon.Marks.waiting(in: status.agent),
+            failed: failedCommand, newOutput: newOutput)
+    }
+
+    /// The tab's tooltip: what its icon shows, in words.
+    var tabTooltip: String? {
+        let now = ProcessInfo.processInfo.systemUptime
+        let agent = status.agent.current.flatMap { current in
+            status.agent.entries.first { $0.report == current && $0.pane == status.agent.currentPane }.map {
+                (report: current, since: Date(timeIntervalSinceNow: $0.since - now))
             }
-        let look = TabIcon.look(
-            of: subject, rules: settings.tmuxTabs.picker, color: tabColor.shown, theme: settings.theme)
-        return TabIcon.icon(look, agent: status.agent.current, progress: status.progress.report, theme: settings.theme)
+        }
+        return TabIcon.tooltip(subject: tabSubject, agent: agent, progress: status.progress.report, marks: iconMarks)
+    }
+
+    /// Output changed `changed` while the tab is behind the selected one:
+    /// the icon shows a dot until the tab is selected
+    /// (`TerminalWindow.followTabBar`).
+    func noteNewOutput(_ changed: Terminal.Changed) {
+        guard !newOutput, let window = window as? TerminalWindow, let group = window.tabGroup,
+            group.selectedWindow !== window, TabIcon.isNewOutput(changed, rows: terminal.rowCount)
+        else { return }
+        newOutput = true
+        showTitle()
     }
 
     /// `ctl color`: the tab's colour over the rules, or nil to give it back

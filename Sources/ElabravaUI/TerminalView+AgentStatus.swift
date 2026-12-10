@@ -139,6 +139,26 @@ extension TerminalView {
         status.asks.answer(token, decision)
     }
 
+    /// The ask the tab's icon answers: the one of the record the icon
+    /// shows, while it asks for permission; nil with none.
+    var iconAsk: (token: String, report: AgentReport, always: String?)? {
+        guard let current = status.agent.current, current.state == .blocked, current.kind == .permission,
+            let token = status.asks.token(pane: status.agent.currentPane, id: current.id)
+        else { return nil }
+        return (token, current, status.asks.always(token))
+    }
+
+    /// A click on Allow, Always Allow or Deny in the tab icon's popover:
+    /// the person's own click, as on the notice. The notice goes. False
+    /// when the ask has answered.
+    @discardableResult
+    func decideFromIcon(_ token: String, _ decision: PermissionAsks.Decision) -> Bool {
+        guard status.asks.answer(token, decision) else { return false }
+        asksEnded([token])
+        showTitle()
+        return true
+    }
+
     /// Ends with `none` the asks whose record is no longer blocked for
     /// permission, or whose notice did not go and will not come.
     private func settleAsks() {

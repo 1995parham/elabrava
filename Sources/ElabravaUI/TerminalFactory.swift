@@ -85,7 +85,7 @@ struct TerminalFactory {
         window.center()
         if tab == 1 { window.setFrameAutosaveName("Elabrava") }
         view.onTitle = { [weak window] in window?.title = $0 }
-        view.onTabIcon = { [weak window] in window?.showTabIcon($0) }
+        view.onTabIcon = { [weak window] in window?.showTabIcon($0, tooltip: $1) }
         window.terminal = view
         // The settings at the command's end: a change of the file reaches old tabs too.
         view.onCommandFinished = { [weak window, live, notices] finished in
