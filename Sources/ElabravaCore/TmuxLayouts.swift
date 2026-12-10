@@ -130,11 +130,12 @@ public enum TmuxLayouts {
     /// The command a tab's shell runs for `layout`: tmuxp loads it, without
     /// attaching (`-d`) or asking (`-y`), when its session does not run;
     /// then the tab attaches as a session's tab does. A layout with no
-    /// name tmuxp keeps is loaded and attached by tmuxp itself.
-    public static func command(tmux: String, tmuxp: String, layout: Layout) -> String {
+    /// name tmuxp keeps is loaded and attached by tmuxp itself. `starter`
+    /// goes first, as in `TmuxTabs.command`.
+    public static func command(tmux: String, tmuxp: String, layout: Layout, starter: String = "") -> String {
         let load = "\(TmuxTabs.quoted(tmuxp)) load -y"
-        guard let session = layout.session else { return "exec \(load) \(TmuxTabs.quoted(layout.path))" }
-        return "\(TmuxTabs.quoted(tmux)) has-session -t \(TmuxTabs.quoted("=" + session)) 2>/dev/null || "
+        guard let session = layout.session else { return starter + "exec \(load) \(TmuxTabs.quoted(layout.path))" }
+        return starter + "\(TmuxTabs.quoted(tmux)) has-session -t \(TmuxTabs.quoted("=" + session)) 2>/dev/null || "
             + "\(load) -d \(TmuxTabs.quoted(layout.path)); " + TmuxTabs.command(tmux: tmux, session: session)
     }
 

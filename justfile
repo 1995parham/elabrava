@@ -45,6 +45,9 @@ app: vt
     # The bundle keeps them in `Contents/Resources/Fonts` with the command line tools and in `Fonts` with Xcode's SwiftPM.
     test -n "$(find {{ APP }}/Contents/Resources/Elabrava_ElabravaUI.bundle -path '*/Fonts/JetBrainsMono-Regular.ttf')"
     cp Support/AppIcon.icns {{ APP }}/Contents/Resources/
+    # The launch agent that runs tmux's server ([tmux] launch_agent), which SMAppService finds in Contents/Library/LaunchAgents.
+    mkdir -p {{ APP }}/Contents/Library/LaunchAgents
+    cp Support/LaunchAgents/*.plist {{ APP }}/Contents/Library/LaunchAgents/
     # The shell integration: zsh reads shell-integration/zsh as its ZDOTDIR, bash shell-integration/bash, fish shell-integration/fish through XDG_DATA_DIRS.
     cp -R Support/shell-integration {{ APP }}/Contents/Resources/
     # The terminfo entry, which a tab's TERMINFO names. macOS's own tic, so that macOS's ncurses (6.0) reads it too.

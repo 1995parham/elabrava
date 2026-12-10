@@ -29,10 +29,14 @@ public enum TmuxTabs {
         public var hostLayout: Bool
         /// ⌘T's icons and colours (`TmuxPicker.Rule`).
         public var picker: [TmuxPicker.Rule]
+        /// tmux's default server runs under the app's launch agent
+        /// (`TmuxServer`), also with the tabs off.
+        public var launchAgent: Bool
 
         public init(
             enabled: Bool, session: String, layout: String = "", follow: Bool = true, notify: Bool = true,
-            reconnect: ReconnectMode = .ask, hostLayout: Bool = true, picker: [TmuxPicker.Rule] = []
+            reconnect: ReconnectMode = .ask, hostLayout: Bool = true, picker: [TmuxPicker.Rule] = [],
+            launchAgent: Bool = true
         ) {
             self.enabled = enabled
             self.session = session
@@ -42,6 +46,7 @@ public enum TmuxTabs {
             self.reconnect = reconnect
             self.hostLayout = hostLayout
             self.picker = picker
+            self.launchAgent = launchAgent
         }
     }
 
@@ -234,10 +239,12 @@ public enum TmuxTabs {
     /// The command a tab's shell runs: attach to `session`, or make it when
     /// it is not there (`new-session -A`). An empty name makes a session
     /// that tmux names. `exec`, so the tab ends when tmux ends: a detach
-    /// (prefix d) or the session's end closes the tab.
-    public static func command(tmux: String, session: String) -> String {
+    /// (prefix d) or the session's end closes the tab. `starter`
+    /// (`TmuxServer.starter`) goes first when the launch agent runs the
+    /// server.
+    public static func command(tmux: String, session: String, starter: String = "") -> String {
         let name = session.trimmingCharacters(in: .whitespaces)
-        return "exec \(quoted(tmux)) new-session" + (name.isEmpty ? "" : " -A -s \(quoted(name))")
+        return starter + "exec \(quoted(tmux)) new-session" + (name.isEmpty ? "" : " -A -s \(quoted(name))")
     }
 
     /// An argument of a tmux command as tmux's parser keeps it: an argument

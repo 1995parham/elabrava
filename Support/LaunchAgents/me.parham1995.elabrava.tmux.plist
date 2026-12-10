@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>me.parham1995.elabrava.tmux</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/Elabrava</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>Elabrava</string>
+		<string>tmux-server</string>
+	</array>
+	<key>AssociatedBundleIdentifiers</key>
+	<string>me.parham1995.elabrava</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>AbandonProcessGroup</key>
+	<true/>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

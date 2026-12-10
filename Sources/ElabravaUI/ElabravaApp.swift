@@ -17,6 +17,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// banner; a test records it.
     var openSettings: (URL) -> Void = { NSWorkspace.shared.open($0) }
     private let folderGuard = FolderGuard()
+    /// The launch agent that runs tmux's default server (`[tmux] launch_agent`).
+    let tmuxServer = TmuxServerAgent()
     private var snapshotSignal: DispatchSourceSignal?
     let terminals = Terminals()
     /// The command palette (⇧⌘P), with its recently used items.
@@ -84,6 +86,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         if arguments.first == "mcp" {
             exit(MCPServer.run(environment: ProcessInfo.processInfo.environment))
         }
+        // The launch agent of `[tmux] launch_agent` runs the binary in this mode.
+        if arguments.first == TmuxServer.mode { exit(runTmuxServer()) }
         let app = NSApplication.shared
         let delegate = ElabravaApp()
         app.delegate = delegate
@@ -98,6 +102,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         let live = LiveConfig(environment: environment)
         self.live = live
         let settings = live.settings
+        // Before the first tab, whose command starts the agent's server.
+        tmuxServer.apply(on: settings.tmuxTabs.launchAgent)
         startNotifications()
         if settings.desktopNotifications { notifier.prepare() }
         if settings.agentSocket { listen(environment: environment) }
@@ -185,6 +191,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         secureKeyboard?.apply(settings.security)
         agents.apply(settings.agentStatus)
         quick?.apply(settings)
+        tmuxServer.apply(on: settings.tmuxTabs.launchAgent)
     }
 
     /// A check of the drawing with no screen recording permission: the

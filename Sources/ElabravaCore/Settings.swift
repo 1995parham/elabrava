@@ -275,7 +275,8 @@ public struct Settings: Sendable, Equatable {
                 "tmux.reconnect", { config.string($0).flatMap(ReconnectMode.init(rawValue:)) },
                 else: fallback.tmuxTabs.reconnect),
             hostLayout: take("tmux.host_layout", config.bool, else: fallback.tmuxTabs.hostLayout),
-            picker: picker)
+            picker: picker,
+            launchAgent: take("tmux.launch_agent", config.bool, else: fallback.tmuxTabs.launchAgent))
         let pictures = fallback.images
         images = ImageOptions(
             enabled: take("images.enabled", config.bool, else: pictures.enabled),

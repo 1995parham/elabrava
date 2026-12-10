@@ -551,6 +551,14 @@ public struct ConfigFile: Sendable, Equatable {
         # the session at launch in place of layout, and ⌘T lists it first,
         # marked "this Mac". false: layout only.
         host_layout = true
+        # tmux's default server runs under Elabrava's launch agent (System
+        # Settings › General › Login Items lists it), not under the tab that
+        # started it, so the programs in tmux keep Elabrava's access to
+        # Documents, Desktop and Downloads after Elabrava quits or is
+        # upgraded. Only the copy in /Applications registers the agent. A
+        # server that runs already keeps going: it moves to the agent when
+        # it ends (tmux kill-server).
+        launch_agent = true
         # ⌘T's lines: an icon and a colour for each. Each rule is
         # "kind:pattern icon" or "kind:pattern icon colour", and the first
         # that matches a line decides. The kinds: session (by its name),

@@ -23,7 +23,8 @@ extension ElabravaApp {
             layouts: tmuxp == nil
                 ? []
                 : TmuxLayouts.find(
-                    environment: environment, home: home, host: options.hostLayout ? TmuxLayouts.hostName() : nil))
+                    environment: environment, home: home, host: options.hostLayout ? TmuxLayouts.hostName() : nil),
+            starter: Self.tmuxStarter(tmux: tmux))
     }
 
     /// A window with a tab for each running session. When none runs, one
@@ -38,7 +39,9 @@ extension ElabravaApp {
         let running = TmuxTabs.tabSessions(
             answer ?? [], quick: quick?.tmuxSession ?? "", main: context.options.session, perProject: quick?.perProject ?? false
         )
-        var tabs = running.map { (command: TmuxTabs.command(tmux: context.tmux, session: $0), title: $0) }
+        var tabs = running.map {
+            (command: TmuxTabs.command(tmux: context.tmux, session: $0, starter: context.starter), title: $0)
+        }
         var problem: String?
         if running.isEmpty {
             let start = context.startTab()
@@ -261,11 +264,14 @@ struct TmuxTabsContext {
     let home: String
     /// tmuxp's layouts; none without tmuxp.
     let layouts: [TmuxLayouts.Layout]
+    /// `TmuxServer.starter` while the launch agent runs the server, else
+    /// empty (`ElabravaApp.tmuxStarter`).
+    var starter = ""
 
     var opener: TmuxOpener {
         TmuxOpener(
             tmux: tmux, tmuxp: tmuxp, layouts: layouts, session: options.session,
-            controlPath: RemoteTmux.preparedControlPath(environment: environment))
+            controlPath: RemoteTmux.preparedControlPath(environment: environment), starter: starter)
     }
 
     /// The tmux session a line shows; nil for a host, the shell, and a
@@ -281,7 +287,9 @@ struct TmuxTabsContext {
     /// The tab at launch when no session runs: `[tmux] layout` when it is
     /// set and there, else a plain `[tmux] session`, with what was wrong.
     func startTab() -> (tab: (command: String, title: String), problem: String?) {
-        let plain = (command: TmuxTabs.command(tmux: tmux, session: options.session), title: options.session)
+        let plain = (
+            command: TmuxTabs.command(tmux: tmux, session: options.session, starter: starter), title: options.session
+        )
         // This Mac's layout wins; `layouts` has one only with `host_layout`.
         if tmuxp != nil, let layout = layouts.first(where: \.forHost), let tab = opener.tab(for: .layout(path: layout.path)) {
             return (tab, nil)
@@ -305,6 +313,8 @@ struct TmuxOpener {
     /// The `ControlPath` a host's ssh shares its connection on, so the
     /// agents view can run tmux on the host (`RemoteTmux`); nil for none.
     var controlPath: String?
+    /// What a local tab's command starts with (`TmuxServer.starter`).
+    var starter = ""
 
     /// Nil for the shell, which opens as ⌘T does without tmux, and for a
     /// layout that is gone or with no tmuxp.
@@ -313,10 +323,12 @@ struct TmuxOpener {
         case .shell:
             return nil
         case .session(let name):
-            return (TmuxTabs.command(tmux: tmux, session: name), name)
+            return (TmuxTabs.command(tmux: tmux, session: name, starter: starter), name)
         case .layout(let path):
             guard let tmuxp, let layout = layouts.first(where: { $0.path == path }) else { return nil }
-            return (TmuxLayouts.command(tmux: tmux, tmuxp: tmuxp, layout: layout), layout.session ?? layout.name)
+            return (
+                TmuxLayouts.command(tmux: tmux, tmuxp: tmuxp, layout: layout, starter: starter), layout.session ?? layout.name
+            )
         case .host(let host):
             return (SSHHosts.command(host: host, session: session, controlPath: controlPath), host)
         }
@@ -334,7 +346,7 @@ extension ElabravaApp {
         guard !base.isEmpty, let tmux = TmuxTabs.program(environment: ProcessInfo.processInfo.environment)
         else { return nil }
         let session = settings.quickTerminal.perProject ? project ?? base : base
-        return TmuxTabs.command(tmux: tmux, session: session)
+        return TmuxTabs.command(tmux: tmux, session: session, starter: tmuxStarter(tmux: tmux))
     }
 
     /// `[quick_terminal] per_project`, before the panel shows: readies the
@@ -435,8 +447,8 @@ extension ElabravaApp {
             sessions, quick: quick?.tmuxSession ?? "", main: options.session, perProject: quick?.perProject ?? false)
         for session in sessions where TmuxTabs.tab(showing: session, in: openedTabs, clients: clients) == nil {
             // Behind the tab in front: the person goes on where they were.
-            guard let (_, _, view) = terminals.open(command: TmuxTabs.command(tmux: tmux, session: session), beside: front)
-            else { continue }
+            let command = TmuxTabs.command(tmux: tmux, session: session, starter: Self.tmuxStarter(tmux: tmux))
+            guard let (_, _, view) = terminals.open(command: command, beside: front) else { continue }
             keepImages(of: view, session: session)
             view.showsSession(session)
             view.give(title: session)
