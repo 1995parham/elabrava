@@ -555,9 +555,11 @@ public struct ConfigFile: Sendable, Equatable {
         # Settings › General › Login Items lists it), not under the tab that
         # started it, so the programs in tmux keep Elabrava's access to
         # Documents, Desktop and Downloads after Elabrava quits or is
-        # upgraded. Only the copy in /Applications registers the agent. A
-        # server that runs already keeps going: it moves to the agent when
-        # it ends (tmux kill-server).
+        # upgraded. It applies while Elabrava uses tmux (tabs, or a
+        # [quick_terminal] tmux_session), and only the copy in /Applications
+        # registers the agent. A server that runs already keeps going, with
+        # a banner at launch: it moves to the agent when it ends (tmux
+        # kill-server).
         launch_agent = true
         # ⌘T's lines: an icon and a colour for each. Each rule is
         # "kind:pattern icon" or "kind:pattern icon colour", and the first

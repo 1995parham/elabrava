@@ -103,7 +103,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         self.live = live
         let settings = live.settings
         // Before the first tab, whose command starts the agent's server.
-        tmuxServer.apply(on: settings.tmuxTabs.launchAgent)
+        tmuxServer.apply(on: Self.wantsTmuxAgent(settings))
         startNotifications()
         if settings.desktopNotifications { notifier.prepare() }
         if settings.agentSocket { listen(environment: environment) }
@@ -165,6 +165,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         else { return }
         window.makeKeyAndOrderFront(nil)
         if settings.tmuxTabs.enabled, sessions == nil { (window as? TerminalWindow)?.showBanner(Self.noTmux) }
+        if let tmux = TmuxTabs.program(environment: environment) {
+            checkTmuxServer(on: window, tmux: tmux, environment: environment)
+        }
         NSApp.activate()
         // Started behind (`open -g`): the lock of `secure_input = true`
         // shows on the tab that gets the keys.
@@ -191,7 +194,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         secureKeyboard?.apply(settings.security)
         agents.apply(settings.agentStatus)
         quick?.apply(settings)
-        tmuxServer.apply(on: settings.tmuxTabs.launchAgent)
+        tmuxServer.apply(on: Self.wantsTmuxAgent(settings))
     }
 
     /// A check of the drawing with no screen recording permission: the

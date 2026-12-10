@@ -43,8 +43,57 @@ public enum TmuxServer {
     public static func starter(tmux: String, uid: uid_t = getuid(), launchctl: String = "/bin/launchctl") -> String {
         let ready = "\(TmuxTabs.quoted(tmux)) -N list-sessions >/dev/null 2>&1"
         let kick = "\(TmuxTabs.quoted(launchctl)) kickstart gui/\(uid)/\(label) >/dev/null 2>&1"
-        return "\(ready) || { \(kick) && _elabrava_n=0 && until \(ready) || [ $_elabrava_n -ge 100 ]; do sleep 0.1; "
+        return "\(ready) || { \(kick) && _elabrava_n=0 && until \(ready) || [ $_elabrava_n -ge \(waitTenths) ]; do sleep 0.1; "
             + "_elabrava_n=$((_elabrava_n + 1)); done; }; "
+    }
+
+    /// How long a tab waits for the agent's server, in tenths of a second.
+    static let waitTenths = 100
+
+    /// `starter` for the app's own tmux calls that may start a server (the
+    /// scratch pad's `new-session -d`): when no server answers, launchd
+    /// starts the agent and this waits for its server, at most ten
+    /// seconds. Runs tmux and launchctl, so call it off the main thread.
+    public static func start(
+        tmux: String, environment: [String: String], uid: uid_t = getuid(), launchctl: String = "/bin/launchctl"
+    ) {
+        guard !isRunning(tmux: tmux, environment: environment) else { return }
+        let kick = Process()
+        kick.executableURL = URL(filePath: launchctl)
+        kick.arguments = ["kickstart", "gui/\(uid)/\(label)"]
+        kick.standardOutput = FileHandle.nullDevice
+        kick.standardError = FileHandle.nullDevice
+        guard (try? kick.run()) != nil else { return }
+        kick.waitUntilExit()
+        guard kick.terminationStatus == 0 else { return }
+        for _ in 0..<waitTenths {
+            if isRunning(tmux: tmux, environment: environment) { return }
+            usleep(100_000)
+        }
+    }
+
+    /// Whether the default server runs without the agent: its parent is
+    /// launchd (pid 1), as for a server a client started, which tmux makes
+    /// a daemon. Nil when no server answers or it has no session to ask.
+    /// `server` is a `-L` name; nil is the default server.
+    public static func runsWithoutAgent(
+        tmux: String, environment: [String: String], server: String? = nil, parent: (pid_t) -> pid_t? = parentPID
+    ) -> Bool? {
+        guard
+            let pid = TmuxTabs.lines(
+                tmux: tmux, ["list-sessions", "-F", "#{pid}"], environment: environment, server: server, timeout: 2)?
+                .first.flatMap({ pid_t($0) }),
+            let parent = parent(pid)
+        else { return nil }
+        return parent == 1
+    }
+
+    /// The parent of a process, nil when it is gone.
+    public static func parentPID(_ pid: pid_t) -> pid_t? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return pid_t(info.pbi_ppid)
     }
 
     /// Whether a server answers on tmux's default socket.

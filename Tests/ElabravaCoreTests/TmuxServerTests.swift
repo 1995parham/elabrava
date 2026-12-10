@@ -165,4 +165,49 @@ import Testing
         #expect(Date().timeIntervalSince(start) < 2)
         #expect(folder.read("attached") == "attached\n")
     }
+
+    // MARK: The app's own start and the server's parent
+
+    @Test func theAppsOwnStartKicksTheAgentOnlyWithNoServer() throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let up = folder.path("up")
+        let tmux = try folder.script("tmux", "test -f '\(up)'\n")
+        let launchctl = try folder.script("launchctl", "echo \"$@\" >> '\(folder.path("kicked"))'; touch '\(up)'\n")
+        TmuxServer.start(tmux: tmux, environment: [:], uid: 501, launchctl: launchctl)
+        #expect(folder.read("kicked") == "kickstart gui/501/\(TmuxServer.label)\n")
+        // The server answers now: no second kick.
+        TmuxServer.start(tmux: tmux, environment: [:], uid: 501, launchctl: launchctl)
+        #expect(folder.read("kicked") == "kickstart gui/501/\(TmuxServer.label)\n")
+    }
+
+    @Test func theAppsOwnStartDoesNotWaitForAnAgentLaunchdDoesNotKnow() throws {
+        let folder = try Folder()
+        defer { folder.remove() }
+        let tmux = try folder.script("tmux", "exit 1\n")
+        let launchctl = try folder.script("launchctl", "exit 113\n")
+        let start = Date()
+        TmuxServer.start(tmux: tmux, environment: [:], launchctl: launchctl)
+        #expect(Date().timeIntervalSince(start) < 2)
+    }
+
+    @Test func aServerAClientStartedRunsWithoutTheAgent() throws {
+        guard let tmux = TmuxTabs.program(environment: ProcessInfo.processInfo.environment) else { return }
+        let name = "elabrava-test-\(getpid())-orphan"
+        let environment = TmuxTabs.outside(ProcessInfo.processInfo.environment)
+        #expect(TmuxServer.runsWithoutAgent(tmux: tmux, environment: environment, server: name) == nil)
+        // A client's server becomes a daemon, whose parent is launchd.
+        _ = TmuxTabs.lines(
+            tmux: tmux, ["-f", "/dev/null", "new-session", "-d", "-s", "a"], environment: environment, server: name, timeout: 5)
+        defer { _ = TmuxTabs.lines(tmux: tmux, ["kill-server"], environment: environment, server: name, timeout: 5) }
+        #expect(TmuxServer.runsWithoutAgent(tmux: tmux, environment: environment, server: name) == true)
+        // The agent's server is its child.
+        #expect(
+            TmuxServer.runsWithoutAgent(tmux: tmux, environment: environment, server: name, parent: { _ in getpid() }) == false)
+    }
+
+    @Test func aGoneProcessHasNoParent() {
+        #expect(TmuxServer.parentPID(getpid()) == getppid())
+        #expect(TmuxServer.parentPID(999_999) == nil)
+    }
 }

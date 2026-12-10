@@ -10,6 +10,11 @@ import os
 final class TmuxServerAgent {
     nonisolated private static let log = Logger(subsystem: "me.parham1995.elabrava", category: "tmux-server")
 
+    static let waitsForApproval =
+        "Elabrava's tmux server is off in System Settings › General › Login Items, so programs in tmux can lose access to Documents after an upgrade. Turn Elabrava on there."
+    static let serverWithoutAgent =
+        "tmux's server runs without Elabrava's launch agent (it started before the agent, or the agent stopped), so its programs can lose access to Documents after an upgrade. Run tmux kill-server when you can; the next tab starts it under the agent."
+
     /// The agent's service; tests give a recorder.
     var register: () throws -> Void = { try SMAppService.agent(plistName: TmuxServer.plistName).register() }
     var unregister: () -> Void = {
@@ -22,32 +27,34 @@ final class TmuxServerAgent {
     /// folder must not move the agent to its own binary.
     var bundlePath = Bundle.main.bundlePath
 
-    /// Whether launchd may start the server now.
-    private(set) var enabled = false
+    /// The setting, as the last `apply` gave it.
+    private(set) var wanted = false
+
+    private var registers: Bool { bundlePath.hasPrefix("/Applications/") }
+
+    /// Whether launchd may start the server now. Read each time: the person
+    /// can turn the agent on or off in Login Items while the app runs.
+    var enabled: Bool { wanted && registers && status() == .enabled }
+
+    /// Whether the agent is wanted but Login Items keeps it off.
+    var waitsForApproval: Bool { wanted && registers && status() == .requiresApproval }
 
     /// Registers or unregisters the agent as `on` says. Unregistering
-    /// leaves a running server: the plist abandons its process group.
+    /// leaves a running server: the plist abandons its process group. An
+    /// agent the person turned off in Login Items is not registered again.
     func apply(on: Bool) {
-        guard bundlePath.hasPrefix("/Applications/") else {
-            enabled = false
-            return
-        }
-        guard on else {
-            if status() != .notRegistered { unregister() }
-            enabled = false
-            return
-        }
-        if status() != .enabled {
-            do {
-                try register()
-            } catch {
-                Self.log.error("register: \(error.localizedDescription, privacy: .public)")
-            }
-        }
+        wanted = on
+        guard registers else { return }
         let now = status()
-        enabled = now == .enabled
-        if now == .requiresApproval {
-            Self.log.info("the tmux server's agent waits for approval in Login Items")
+        guard on else {
+            if now != .notRegistered && now != .notFound { unregister() }
+            return
+        }
+        guard now == .notRegistered || now == .notFound else { return }
+        do {
+            try register()
+        } catch {
+            Self.log.error("register: \(error.localizedDescription, privacy: .public)")
         }
     }
 }
@@ -57,6 +64,26 @@ extension ElabravaApp {
     /// while the launch agent may run the server, else nothing.
     static func tmuxStarter(tmux: String) -> String {
         (NSApp.delegate as? ElabravaApp)?.tmuxServer.enabled == true ? TmuxServer.starter(tmux: tmux) : ""
+    }
+
+    /// `[tmux] launch_agent` applies while Elabrava uses tmux: with the tabs
+    /// or a scratch pad's session.
+    static func wantsTmuxAgent(_ settings: Settings) -> Bool {
+        settings.tmuxTabs.launchAgent && (settings.tmuxTabs.enabled || !settings.quickTerminal.tmuxSession.isEmpty)
+    }
+
+    /// Once a launch, on `window`: a banner when Login Items keeps the
+    /// agent off, or when the server runs without it (started before it).
+    func checkTmuxServer(on window: NSWindow?, tmux: String, environment: [String: String]) {
+        guard let window = window as? TerminalWindow else { return }
+        if tmuxServer.waitsForApproval {
+            window.showBanner(TmuxServerAgent.waitsForApproval, for: 16)
+            return
+        }
+        guard tmuxServer.enabled else { return }
+        TmuxTabs.ask({ TmuxServer.runsWithoutAgent(tmux: tmux, environment: environment) }) { [weak window] without in
+            if without == true { window?.showBanner(TmuxServerAgent.serverWithoutAgent, for: 16) }
+        }
     }
 
     /// `Elabrava tmux-server`, the launch agent's mode: tmux's server as

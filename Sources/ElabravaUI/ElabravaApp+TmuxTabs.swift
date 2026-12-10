@@ -366,8 +366,11 @@ extension ElabravaApp {
         let pid = front.flatMap { terminals.view(of: $0)?.pid }
         let folder = terminals.folder(of: front)
         let base = options.tmuxSession
+        // `prepare` may make the first session: the agent's server first.
+        let agent = tmuxServer.enabled
         TmuxTabs.ask({
-            ScratchPad.prepare(base: base, front: pid, folder: folder, panel: panel, tmux: tmux, environment: environment)
+            if agent { TmuxServer.start(tmux: tmux, environment: environment) }
+            return ScratchPad.prepare(base: base, front: pid, folder: folder, panel: panel, tmux: tmux, environment: environment)
         }) { [weak self] session in
             self?.scratchSession = session
             show()

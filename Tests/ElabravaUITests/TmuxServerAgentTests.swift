@@ -67,4 +67,26 @@ import Testing
         agent.apply(on: true)
         #expect(!agent.enabled)
     }
+
+    @Test func anAgentTurnedOffInLoginItemsIsNotRegisteredAgainAndSaysSo() {
+        let recorder = Recorder()
+        recorder.status = .requiresApproval
+        let agent = agent(recorder)
+        agent.apply(on: true)
+        #expect(recorder.calls.isEmpty)
+        #expect(!agent.enabled)
+        #expect(agent.waitsForApproval)
+        // Turned on in Login Items while the app runs.
+        recorder.status = .enabled
+        #expect(agent.enabled)
+        #expect(!agent.waitsForApproval)
+    }
+
+    @Test func theAgentIsWantedOnlyWhileElabravaUsesTmux() {
+        let config = { (text: String) in Settings(config: ConfigFile(text: text)) }
+        #expect(!ElabravaApp.wantsTmuxAgent(config("")))
+        #expect(ElabravaApp.wantsTmuxAgent(config("[tmux]\ntabs = true\n")))
+        #expect(ElabravaApp.wantsTmuxAgent(config("[quick_terminal]\ntmux_session = \"scratch\"\n")))
+        #expect(!ElabravaApp.wantsTmuxAgent(config("[tmux]\ntabs = true\nlaunch_agent = false\n")))
+    }
 }
