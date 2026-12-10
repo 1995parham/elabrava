@@ -39,11 +39,11 @@ public enum TmuxServer {
 
     /// Shell text that a tab's command starts with: when no server answers,
     /// launchd starts the agent and the tab waits for its server, at most
-    /// five seconds, so the tab's client does not start a server of its own.
+    /// ten seconds, so the tab's client does not start a server of its own.
     public static func starter(tmux: String, uid: uid_t = getuid(), launchctl: String = "/bin/launchctl") -> String {
         let ready = "\(TmuxTabs.quoted(tmux)) -N list-sessions >/dev/null 2>&1"
         let kick = "\(TmuxTabs.quoted(launchctl)) kickstart gui/\(uid)/\(label) >/dev/null 2>&1"
-        return "\(ready) || { \(kick) && _elabrava_n=0 && until \(ready) || [ $_elabrava_n -ge 50 ]; do sleep 0.1; "
+        return "\(ready) || { \(kick) && _elabrava_n=0 && until \(ready) || [ $_elabrava_n -ge 100 ]; do sleep 0.1; "
             + "_elabrava_n=$((_elabrava_n + 1)); done; }; "
     }
 

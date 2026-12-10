@@ -59,6 +59,8 @@ import Testing
         #expect(plist["ProgramArguments"] as? [String] == ["Elabrava", TmuxServer.mode])
         #expect(plist["AbandonProcessGroup"] as? Bool == true)
         #expect(plist["RunAtLoad"] as? Bool == true)
+        // launchd waits 10 s between two starts by default: a tab after `kill-server` would wait that long.
+        #expect(plist["ThrottleInterval"] as? Int == 1)
         #expect((plist["KeepAlive"] as? [String: Bool])?["SuccessfulExit"] == false)
     }
 
