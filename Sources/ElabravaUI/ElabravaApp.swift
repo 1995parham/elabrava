@@ -138,6 +138,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             guard let self else { return reply([:]) }
             palette.handle(view, text: text, show: show, reply: reply)
         }
+        terminals.onHelp = { [weak self] view in self?.palette.showHelp(in: view, focus: true) }
         palette.showTmuxWindow = { [weak self] in self?.tmuxWindowShower() }
         terminals.tabOfPane = { [weak self] pane, then in
             guard let self else { return then(nil) }
@@ -428,12 +429,15 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             item.isHidden = true
             item.allowsKeyEquivalentWhenHidden = true
         }
-        for submenu in [app, shell, edit, view, window] {
+        let help = NSMenu(title: "Help")
+        help.addItem(withTitle: "Keyboard Shortcuts", action: #selector(showKeyboardShortcuts(_:)), keyEquivalent: "/")
+        for submenu in [app, shell, edit, view, window, help] {
             let item = NSMenuItem()
             item.submenu = submenu
             main.addItem(item)
         }
         NSApp.windowsMenu = window
+        NSApp.helpMenu = help
         return main
     }
 }

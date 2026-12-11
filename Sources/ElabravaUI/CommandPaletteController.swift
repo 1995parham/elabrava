@@ -179,16 +179,19 @@ final class CommandPaletteController {
     /// view: each one's action goes to the object the responder chain from
     /// `responder` gives, and that object's validation decides. Hidden
     /// items (⌘1 to ⌘9, the second Bigger), the window list and the palette
-    /// itself are left out.
-    func menuEntries(_ menu: NSMenu, title: String, from responder: NSResponder) -> [Entry] {
+    /// itself are left out. For the keyboard shortcuts (`keys`), a hidden
+    /// item whose key works and the palette's item stay.
+    func menuEntries(_ menu: NSMenu, title: String, from responder: NSResponder, keys: Bool = false) -> [Entry] {
         var entries: [Entry] = []
-        for item in menu.items where !item.isSeparatorItem && !item.isHidden {
+        for item in menu.items where !item.isSeparatorItem {
+            if item.isHidden, !(keys && item.allowsKeyEquivalentWhenHidden && !item.keyEquivalent.isEmpty) { continue }
             if let submenu = item.submenu {
                 let name = submenu.title.isEmpty ? (title.isEmpty ? "Elabrava" : title) : submenu.title
-                entries += menuEntries(submenu, title: name, from: responder)
+                entries += menuEntries(submenu, title: name, from: responder, keys: keys)
                 continue
             }
-            guard let action = item.action, !item.title.isEmpty, action != #selector(ElabravaApp.showCommandPalette(_:)),
+            guard let action = item.action, !item.title.isEmpty,
+                keys || action != #selector(ElabravaApp.showCommandPalette(_:)),
                 action != #selector(NSWindow.makeKeyAndOrderFront(_:)), !(item.representedObject is NSWindow),
                 let target = item.target ?? Self.target(for: action, from: responder),
                 Self.isEnabled(item, target: target)
@@ -198,8 +201,10 @@ final class CommandPaletteController {
                 key: item.keyEquivalent, control: mask.contains(.control), option: mask.contains(.option),
                 shift: mask.contains(.shift), command: mask.contains(.command))
             let name = title.isEmpty ? "Elabrava" : title
+            // A hidden item may share its title with a shown one (Bigger).
+            let id = "menu:\(name)/\(item.title)" + (item.isHidden ? "/\(shortcut.text)" : "")
             let palette = PaletteItem(
-                id: "menu:\(name)/\(item.title)", title: item.title, detail: name, shortcut: shortcut.text,
+                id: id, title: item.title, detail: name, shortcut: shortcut.text,
                 keywords: Palette.keywords(forMenuTitle: item.title))
             entries.append((palette, { [weak item] in if let item { NSApp.sendAction(action, to: target, from: item) } }))
         }
@@ -227,6 +232,44 @@ final class CommandPaletteController {
         if let validator = target as? NSMenuItemValidation { return validator.validateMenuItem(item) }
         if let validator = target as? NSUserInterfaceValidations { return validator.validateUserInterfaceItem(item) }
         return true
+    }
+
+    // MARK: Keyboard shortcuts
+
+    /// Help › Keyboard Shortcuts (⌘/): opens the keys' view over `view`,
+    /// or closes it when it is open.
+    func toggleHelp(in view: TerminalView) {
+        if let open = view.commandPalette, open.field.placeholderString == KeyHelp.placeholder {
+            view.closePalette()
+        } else {
+            showHelp(in: view, focus: true)
+        }
+    }
+
+    /// The palette's view over `view` with only the lines that have a key
+    /// (`KeyHelp`): the person's `[keybindings]`, the menu's items, then
+    /// tmux's prefix bindings when tmux answers. A pick runs the line. An
+    /// open palette gives way to it.
+    @discardableResult
+    func showHelp(in view: TerminalView, focus: Bool) -> CommandPalette {
+        view.closePalette()
+        let bindings = view.settings.keyBindings
+        let items = KeyHelp.items(bindings)
+        let own: [Entry] = zip(items, bindings.lines).compactMap { item, line in
+            guard let action = bindings.actions[line.chord] else { return nil }
+            return (item, { [weak view] in view?.run(action) })
+        }
+        let others = menu().map { menuEntries($0, title: "", from: view, keys: true) } ?? []
+        let kept = Set(KeyHelp.lines(bindings: items, others: others.map(\.item)).map(\.id))
+        let actions = Actions(own + others.filter { kept.contains($0.item.id) })
+        let palette = view.showPalette(
+            items: actions.items, recent: [], focus: focus, placeholder: KeyHelp.placeholder
+        ) { item in actions.runs[item.id]?() }
+        tmuxEntries(for: view) { [weak palette, weak view] more in
+            guard let palette, let view, view.commandPalette === palette else { return }
+            palette.add(actions.add(more.filter { !$0.item.shortcut.isEmpty }))
+        }
+        return palette
     }
 
     /// "Go to Tab: …" for every terminal window, with its folder.

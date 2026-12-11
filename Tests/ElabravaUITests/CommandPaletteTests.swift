@@ -173,6 +173,52 @@ import Testing
         #expect(answer["items"]?.array?.first?["title"] == "Main: 0 first")
     }
 
+    @Test func commandSlashIsTheOnlyItemOnItsKeys() {
+        let items = Self.items(ElabravaApp.menu()).filter {
+            $0.keyEquivalent == "/" && $0.keyEquivalentModifierMask.contains(.command)
+        }
+        #expect(items.map(\.title) == ["Keyboard Shortcuts"])
+        #expect(items.first?.action == #selector(ElabravaApp.showKeyboardShortcuts(_:)))
+    }
+
+    @Test func theKeyboardShortcutsListOnlyLinesWithAKeyTheBindingsFirst() throws {
+        controller.tmux = { nil }
+        let (window, view) = open()
+        var settings = Settings.standard
+        settings.keyBindings = KeyBindings.read([("cmd+shift+w", "text:adiós"), ("ctrl+left", "none")]).0
+        view.settings = settings
+        let palette = controller.showHelp(in: view, focus: true)
+        #expect(window.firstResponder === palette.field.currentEditor())
+        #expect(palette.field.placeholderString == KeyHelp.placeholder)
+        let items = palette.items
+        #expect(items.allSatisfy { !$0.shortcut.isEmpty })
+        #expect(items.prefix(2).map(\.title) == ["text:adiós", "Give the Key to the Program"])
+        #expect(items.prefix(2).map(\.shortcut) == ["⇧⌘W", "⌃←"])
+        // The binding takes ⇧⌘W from Close Window; the hidden ⌘1 to ⌘9 and
+        // ⌘= are there, the tabs are not. (The app delegate's items, such as
+        // Command Palette…, need the app, which a test does not have.)
+        #expect(!items.contains { $0.title == "Close Window" })
+        #expect(items.contains { $0.title == "Select Tab 9" && $0.shortcut == "⌘9" })
+        #expect(items.filter { $0.title == "Bigger" }.map(\.shortcut) == ["⌘+", "⌘="])
+        #expect(items.contains { $0.title == "Select All" && $0.shortcut == "⌘A" })
+        #expect(!items.contains { $0.id.hasPrefix("tab:") })
+        // A pick runs the binding as its key would.
+        var sent = Data()
+        view.keyBindings.output = { sent += $0 }
+        type("adiós", in: window)
+        window.sendEvent(key(kVK_Return, "\r", in: window))
+        #expect(view.commandPalette == nil)
+        #expect(String(decoding: sent, as: UTF8.self) == "adiós")
+        // ⌘/ closes the keys' view, and the palette gives way to it.
+        controller.toggleHelp(in: view)
+        #expect(view.commandPalette?.field.placeholderString == KeyHelp.placeholder)
+        controller.toggleHelp(in: view)
+        #expect(view.commandPalette == nil)
+        controller.show(in: view, focus: true)
+        controller.toggleHelp(in: view)
+        #expect(view.commandPalette?.field.placeholderString == KeyHelp.placeholder)
+    }
+
     @Test func typingFiltersAndReturnRunsAndGivesTheKeysBack() {
         let (window, view) = open()
         controller.toggle(in: view)

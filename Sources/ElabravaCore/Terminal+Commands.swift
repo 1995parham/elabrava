@@ -300,6 +300,15 @@ extension Terminal {
         return true
     }
 
+    /// Select All (⌘A): the last command's output, or everything when that
+    /// output is selected already, the command printed nothing or left no
+    /// rows, or the alternate screen shows (a full-screen program, such as
+    /// a tmux client, whose screen is all the terminal keeps there).
+    public func selectAll(in log: CommandLog) {
+        if let output = log.outputCells(0, in: self), selectionRange != output, selectOutput(0, in: log) { return }
+        selectAll()
+    }
+
     /// Points `tracked` at the cursor, or at the first cell of its row.
     fileprivate func trackCursor(_ tracked: inout GhosttyTrackedGridRef?, rowStart: Bool) {
         guard let cursor = cursorPoint else { return }

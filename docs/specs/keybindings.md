@@ -106,6 +106,26 @@ A host's tab of `[tmux] tabs` (ssh to a host, tmux there) runs the same `source-
 
 tmux runs without `TMUX` and `TMUX_PANE`, as for every tmux command of the app.
 
+## The keyboard shortcuts view
+
+Help › Keyboard Shortcuts (macOS: ⌘/; Linux: Ctrl+Shift+/) shows the command palette's view over the tab that has the keys, with the placeholder "Find a key or what it does", and only lines that have a key:
+
+1. Each binding of `[keybindings]`, in the file's order: the action as the file writes it (`none` is "Give the Key to the Program"), "Your Keys" as the detail, and the chord as a menu shows a key (`cmd+shift+d` is ⇧⌘D, `ctrl+left` is ⌃←, `f5` is F5).
+2. Each enabled item of the main menu that has a key, as the palette lists it, and also the hidden items whose keys work (⌘1 to ⌘9, ⌘=, ⌘← and ⌘→) and the palette's own item. An item whose key a binding takes is left out: the key no longer runs it.
+3. Over a tmux client, tmux's prefix bindings, as the palette lists them (their notes and keys, such as ⌃Space c), when tmux answers. The view does not wait for tmux.
+
+The tabs, the tmux windows and the palette's own actions have no key and are not listed. Typing filters as in the palette; a pick runs the line as its key would (a binding through the same code as its key). The same key again, or Escape, closes the view; an open palette gives way to it.
+
+The control socket's `help` opens the view over a tab: by `tab`, or by `client`, the pid of the tmux client the tab runs (tmux's `#{client_pid}`), so a tmux binding can open it over the tab that pressed it. With no tab of that pid it gives `no_such_tab`. A person's tmux config can then bind `prefix + ?` to it in this app and keep `list-keys -N` in another terminal:
+
+```tmux
+bind-key -N "List the keys" ? if-shell -F '#{m/r:^xterm-elabrava$,#{client_termname}}' {
+  run-shell '/Applications/Elabrava.app/Contents/MacOS/Elabrava ctl help client=#{client_pid} >/dev/null 2>&1 || tmux list-keys -N'
+} {
+  list-keys -N
+}
+```
+
 ## Tests every app must have
 
 1. The reader: a quoted key with `=` and `#`; a quoted key with no closing quote or no `=` after it, and an empty quoted key, are unreadable; every escape of the table, and each bad escape (`\x1`, `\xzz`, `\u12`, `\u{}`, seven digits, `\u{110000}`, `\uD800`, an unclosed `\u{`) makes the line unreadable; `\q` is `q`.
@@ -119,7 +139,10 @@ tmux runs without `TMUX` and `TMUX_PANE`, as for every tmux command of the app.
 9. A binding comes before the menus: in a window that is never shown, with the terminal first responder, a bound ⌘-chord is taken, `none` sends the key to the encoder, an unbound chord is left to the menus, and nothing is taken while another view has the keys.
 10. `tmux:` against a fake tmux: the arguments (`-u`, the server, `source-file -t <pane> -`) and the command on standard input; a tab that is no client runs nothing; tmux's error is kept; a host's tab runs over ssh with the shared connection and `=<session>:`.
 11. `tmux:` against a real tmux on a server of the test's own, with a client on the tab's pty: `split-window … ; rename-window bound` splits the client's window and renames it, and another session is untouched.
+12. The keys' view: with `cmd+shift+w` bound to `text:adiós` and `ctrl+left` to `none`, the first two lines are those bindings with ⇧⌘W and ⌃←; Close Window (⇧⌘W) is not listed; Select Tab 9 (⌘9), both Bigger lines (⌘+ and ⌘=) and Select All are; no tab is; every line has a key. Typing `adiós` and Return writes `adiós` to the program and closes the view.
+13. The view's key opens and closes it, and an open palette gives way to it; it is the only menu item on that key.
+14. `help` with `tab`, and with `client` (the tab is not taken from `ELABRAVA_TAB` then); a `client` that is not a positive integer is refused.
 
 ## Where it stands
 
-macOS has it (2026-12-08): `KeyBindings` (core) reads and matches, `TerminalView+KeyBindings` acts. Linux not started.
+macOS has it (2026-12-08): `KeyBindings` (core) reads and matches, `TerminalView+KeyBindings` acts. The keys' view (2026-12-11): `KeyHelp` (core) makes the lines, `CommandPaletteController.showHelp` (UI) shows them. Linux not started.

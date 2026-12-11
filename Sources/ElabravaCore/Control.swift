@@ -48,6 +48,10 @@ public enum Control {
         /// tab's window; `show` true also opens the palette with the text,
         /// false closes it.
         case palette(tab: Int, text: String, show: Bool?)
+        /// Help › Keyboard Shortcuts over a tab: by its id, or by the pid of
+        /// the tmux client it runs (`#{client_pid}`), so tmux's own key can
+        /// open it over the tab that pressed it.
+        case help(HelpTarget)
         /// `[tmux] tabs`: shows the tab of a tmux session, a tmuxp layout's
         /// session or an ssh host, and opens one when there is none.
         case session(SessionTarget)
@@ -76,8 +80,8 @@ public enum Control {
 
         public var tab: Int? {
             switch self {
-            case .status(.tab(let tab), _), .ask(.tab(let tab), _, _, _, _): tab
-            case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply: nil
+            case .status(.tab(let tab), _), .ask(.tab(let tab), _, _, _, _), .help(.tab(let tab)): tab
+            case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply, .help: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
                 .palette(let tab, _, _), .color(let tab, _), .hints(let tab):
@@ -94,6 +98,13 @@ public enum Control {
         case layout(String)
         /// A host of ssh's config, with tmux on it.
         case host(String)
+    }
+
+    /// The tab of `help`: by its id, or by the pid of its program, a tmux
+    /// client.
+    public enum HelpTarget: Sendable, Equatable {
+        case tab(Int)
+        case client(Int32)
     }
 
     /// The tab of `status`: by its id, or by a tmux pane (`%3`, as
@@ -339,6 +350,14 @@ public enum Control {
             return .commands(tab: try tab())
         case "palette":
             return .palette(tab: try tab(), text: try string("text") ?? "", show: try flag("show"))
+        case "help":
+            if let value = params["client"], value != .null {
+                guard let pid = value.int, pid > 0, let client = Int32(exactly: pid) else {
+                    throw Failure(.badRequest, "`client` is a process id, as tmux's #{client_pid} gives it.")
+                }
+                return .help(.client(client))
+            }
+            return .help(.tab(try tab()))
         case "session":
             let given = try [
                 string("name").map(SessionTarget.name), string("layout").map(SessionTarget.layout),
@@ -447,7 +466,7 @@ public enum Control {
 
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
-        "commands", "palette", "session", "status", "ask", "agents", "reply", "color", "hints",
+        "commands", "palette", "help", "session", "status", "ask", "agents", "reply", "color", "hints",
     ]
 
     static var keyNames: String {

@@ -40,6 +40,7 @@ When the history dropped the rows of C, the output starts at the oldest row kept
 - A mark in the left padding at each prompt row in view: red (the theme's palette colour 1) when the command's exit status is not 0, faint for one that ended with 0 or no status, a little stronger for the prompt the person types at now. None on the alternate screen. A prompt row that is not before its own output start and the next prompt left the screen and has no mark (with no history, its place moved to the top left).
 - **Copy Output of Last Command** (macOS: Edit menu, ⌥⌘C) copies the last finished command's output; off when it has none.
 - **Select Output of Last Command** selects it and scrolls to its first row when that is out of view.
+- **Select All** (macOS: ⌘A) selects the last finished command's output as Select Output of Last Command does. When that output is already the selection, when the command printed nothing or its rows are gone, when no command finished, or while the alternate screen shows, it selects everything the screen keeps, the history included. So a first ⌘A takes the output and a second takes everything. In a tmux tab the alternate screen shows, so Select All takes the client's screen; tmux keeps the panes' history, and its copy mode selects in one pane.
 - **Copy Last Command**, **Copy Last Command and Output**, **Copy Last Command as Markdown**, **Run Last Command Again** and **Ask Agent About Last Command** do what a block's items of the same names do (below), on the last finished command. The command palette lists them as it lists every menu item.
 
 ## Command blocks
@@ -92,6 +93,8 @@ A block is a finished command as rows of the screen: from its prompt row to the 
 22. Ask Agent with the agent ` claude --verbose `: the command line above with `claude --verbose`, one variable, the tab in the command's folder; no folder for one on a server or one that is gone; no tab for an empty agent. Run through `/bin/sh`, zsh and bash with the agent `printf %s`, a command line full of `$(...)`, backticks and quotes reaches the agent exactly as the variable holds it, and nothing in it runs.
 23. The bar under the pointer is green beside the three rows of `ls`, red beside the row of `false`, gone below the last block and after the pointer leaves; none while the window is behind, with blocks off, on the alternate screen, or over the find bar. Drawing only the bar's strip gives the same picture as a full drawing.
 24. A click on the left padding beside a block, or a right click in it, gives its menu with the items above; a left click in its text selects as before; a right click on the prompt row gives no menu. With mouse reporting on, the program gets both clicks and no menu shows; Option-right-click gives the menu.
+25. Select All after `echo hola` (`hola`) and `echo adiós` (`adiós`) at a new prompt selects `adiós`; Select All again selects everything from the first prompt; after the selection is cleared, Select All selects `adiós` again.
+26. Select All with no finished command, and after `true` (no output), selects everything; on the alternate screen (`ESC [ ? 1049 h` then `the pager`) it selects `the pager`.
 
 ## Where it stands
 

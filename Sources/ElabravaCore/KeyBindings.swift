@@ -22,12 +22,16 @@ public struct KeyBindings: Sendable, Equatable {
             let hotkey = try Hotkey(text, anyKey: true)
             self.init(keyCode: hotkey.keyCode, mods: hotkey.mods)
             name = hotkey.description
+            key = hotkey.key
         }
 
         /// The modifiers a binding names.
         static let counted: KeyMods = [.control, .option, .shift, .command]
 
         private var name = ""
+        /// The key's name as the config wrote it (`d`, `left`, `f5`);
+        /// empty for a chord made from a key code.
+        public private(set) var key = ""
 
         public var description: String { name }
 
@@ -80,6 +84,15 @@ public struct KeyBindings: Sendable, Equatable {
     }
 
     public private(set) var actions: [Chord: Action] = [:]
+    /// The bindings in the file's order, each action as the file writes
+    /// it, for Help › Keyboard Shortcuts.
+    public private(set) var lines: [Line] = []
+
+    /// One binding as the config writes it.
+    public struct Line: Sendable, Equatable {
+        public var chord: Chord
+        public var action: String
+    }
 
     public init() {}
 
@@ -99,7 +112,10 @@ public struct KeyBindings: Sendable, Equatable {
                 problems.append(Problem("\"\(text)\": the same keys as an earlier binding"))
                 continue
             }
-            do { bindings.actions[chord] = try Self.action(action) } catch {
+            do {
+                bindings.actions[chord] = try Self.action(action)
+                bindings.lines.append(Line(chord: chord, action: action.trimmingCharacters(in: .whitespaces)))
+            } catch {
                 problems.append(Problem("\"\(text)\": \(error.message)"))
             }
         }

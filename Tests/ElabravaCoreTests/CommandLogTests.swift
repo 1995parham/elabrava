@@ -265,6 +265,41 @@ import Testing
         #expect(!shell.terminal.selectOutput(1, in: shell.log))
     }
 
+    @Test func selectAllTakesTheLastOutputThenEverything() {
+        let shell = Shell()
+        shell.run("echo hola", output: "hola\r\n")
+        shell.run("echo adiós", output: "adiós\r\n")
+        shell.prompt()
+        shell.terminal.selectAll(in: shell.log)
+        #expect(shell.terminal.selectedText == "adiós")
+        shell.terminal.selectAll(in: shell.log)
+        #expect(shell.terminal.selectedText?.hasPrefix("$ echo hola\nhola\n") == true)
+        // Another selection gives the output again.
+        shell.terminal.clearSelection()
+        shell.terminal.selectAll(in: shell.log)
+        #expect(shell.terminal.selectedText == "adiós")
+    }
+
+    @Test func selectAllTakesEverythingWithNoOutput() {
+        let shell = Shell()
+        shell.prompt()
+        shell.terminal.selectAll(in: shell.log)
+        #expect(shell.terminal.selectedText == "$")
+        let quiet = Shell()
+        quiet.run("true", output: "")
+        quiet.prompt()
+        quiet.terminal.selectAll(in: quiet.log)
+        #expect(quiet.terminal.selectedText == "$ true\n$")
+    }
+
+    @Test func selectAllTakesTheWholeAlternateScreen() {
+        let shell = Shell()
+        shell.run("echo hola", output: "hola\r\n")
+        shell.terminal.write("\u{1b}[?1049hthe pager")
+        shell.terminal.selectAll(in: shell.log)
+        #expect(shell.terminal.selectedText == "the pager")
+    }
+
     @Test func theControlSocketGivesTheOutput() {
         let command = CommandOutput(
             command: "ls", output: "a\nb", exitCode: 0, seconds: 0.123_456_7, folder: "/tmp")

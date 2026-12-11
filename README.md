@@ -6,6 +6,11 @@
 
 The terminal engine is [libghostty-vt](https://github.com/ghostty-org/ghostty), Ghostty's parser and screen grid as a library. The app around it is native AppKit, and Core Text draws the text, so Persian letters join and right-to-left words read from the right.
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/elabrava-light.png">
+  <img alt="Elabrava with three coloured tabs, a blocked agent's hand in the first, and a tmux session whose panes show Persian text, a git log and a table of services" src="docs/images/elabrava-dark.png">
+</picture>
+
 ## Status
 
 Version 0.4.0 has native tabs, the Costa Brava colours in a dark and a light theme, a config file that applies live, right-to-left runs, desktop notifications, zsh shell integration, find, links, font zoom, a quick terminal, the clipboard over OSC 52, progress reports and the bell, command output for agents, session restore, a command palette, images with the kitty graphics protocol, flags and other emoji sequences, synchronized output, the program status of AI agents (OSC 7501), pointer shapes (OSC 22), light and dark reports (mode 2031), size reports (mode 2048), answers to identity queries (DA1, XTVERSION, XTGETTCAP) and Secure Keyboard Entry. Bold, italic, faint, inverse and invisible text, the five underline styles of SGR 4 (with the underline colour of SGR 58), strikethrough and overline are drawn. Box drawing, block elements and the Powerline triangles and half circles are drawn by the app to fill their cells, so tmux borders, htop meters and the caps of a status bar have no gaps, also with a taller `line_height`. The cursor is a block, a bar or an underline, as the config or the program sets it, and it blinks; the block shows the letter under it in the background colour, and in Persian text the cursor sits on the letter of its cell, which keeps its joined shape.
@@ -46,6 +51,8 @@ A tab that asks for a password (sudo, ssh, `read -s`: the terminal's echo is off
 ## Tab colours
 
 Give tabs a colour by rules, so you tell them apart at a glance: production hosts red, your `Main` tmux session orange, a work folder blue.
+
+![Three tabs in red, blue and orange; the first tab's icon is a hand, because its agent waits for permission, and the second's icon shows that its agent works](docs/images/tab-colors.png)
 
 ```toml
 [tab_colors]
@@ -137,6 +144,14 @@ The hotkey needs no Accessibility permission. Only a function key (`f1` to `f12`
 
 **View › Command Palette** (⇧⌘P) opens a search field over a list at the top of the window, as in Spotlight or VS Code. It lists every menu item that works now, with its keys, every open tab as "Go to Tab: …" with its folder, and **Open Config File** (which writes the config file with every setting at its default when there is none, then opens it in your editor) and **Show Config Folder**. Type a few letters of a name in order: "nt" finds New Tab, "zoom in" finds Bigger, and Persian tab titles are found too, also with the Arabic ي and ك. A name that starts with the letters, words that start with them and letters that follow each other come first, and the letters that match are highlighted. Up and Down (or ⌃P and ⌃N) move, Return or a click runs the line, and Escape or ⇧⌘P closes the palette and gives the keys back to the terminal. With the field empty, the lines you used last come first. The control socket's `palette` gives what a text finds, and with `show=true` opens the palette with it.
 
+![The command palette over a build's output, with "copy" finding the items for the last command](docs/images/command-palette.png)
+
+**Help › Keyboard Shortcuts** (⌘/) is the same list with only the lines that have a key: your `[keybindings]` first, then the menu's items, then, in a tmux tab, tmux's prefix bindings with their notes. Type to find a key or what it does; Return runs it. `Elabrava ctl help client=<pid>` opens it over the tab whose tmux client has that pid, so tmux's `prefix + ?` can open it (the binding is in [`docs/specs/keybindings.md`](docs/specs/keybindings.md)).
+
+![Help › Keyboard Shortcuts: your bindings first, then the menu's keys](docs/images/keyboard-shortcuts.png)
+
+![The same view in a tmux tab, filtered by "split": tmux's prefix bindings and your own](docs/images/keyboard-shortcuts-tmux.png)
+
 Over a tab whose program is a tmux client (a tab of `[tmux] tabs`, or a shell that ran `exec tmux`), the palette also lists tmux's prefix bindings, marked tmux, with the prefix and the key at the right (⌃Space f). A line is the binding's note (`bind-key -N "Switch to a session" f …`), or its command when it has no note, and the command is found by its words too. Picking it runs the binding in that tab's tmux, as the prefix and the key would (`tmux send-keys -K`), so a popup or a prompt opens in the tab. Give your own bindings a note with `-N` to find them by name. With `[tmux] tabs`, it also lists every tmux window (see above).
 
 ## Emoji, flags and smooth redraws
@@ -206,7 +221,7 @@ Elabrava starts zsh with hooks of its own, and you change nothing in your own fi
 - ⌘↑ and ⌘↓ move through the history from prompt to prompt.
 - Each tab keeps its last 100 commands: the command line, the folder, the exit status, how long it ran, and where its output is on the screen and in the history. **Edit › Copy Output of Last Command** (⌥⌘C) copies the last command's output as the program wrote it (Persian in logical order), and **Edit › Select Output of Last Command** selects it and scrolls to it. The control socket's `output` and `commands` read them too. Output that the history no longer keeps is gone.
 - A thin mark in the left padding shows the row of each prompt where a command is typed, red when its command failed (an exit status that is not 0). `[command_output] marks = false` hides the marks.
-- Each finished command is a block, from its prompt to its last line of output. With the pointer over it, a bar beside it in the left padding shows its rows, green when it succeeded and red when it failed. A click on the bar, or a right click anywhere in the block, gives a menu for that command: **Copy Command**, **Copy Output**, **Copy Command and Output**, **Copy as Markdown** (the command line, its folder, exit status and time, and its output in a fenced block, cut to its last 200 lines), **Select Output**, **Run Again** (it types the command line and Return, only while the shell waits at an empty prompt), and **Ask Agent**. The Edit menu and the command palette have the same items for the last command (**Copy Last Command**, **Run Last Command Again**, …). A program that asked for the mouse (vim, htop, tmux with `mouse on`) still gets the clicks; Option-right-click gives the menu there. `[command_output] blocks = false` turns the bar and the menu off. Blocks come from the shell's marks, so they show in a shell tab and over ssh to a server with the script below, but not in a tmux tab: tmux keeps the marks to itself (see "Behind tmux").
+- Each finished command is a block, from its prompt to its last line of output. With the pointer over it, a bar beside it in the left padding shows its rows, green when it succeeded and red when it failed. A click on the bar, or a right click anywhere in the block, gives a menu for that command: **Copy Command**, **Copy Output**, **Copy Command and Output**, **Copy as Markdown** (the command line, its folder, exit status and time, and its output in a fenced block, cut to its last 200 lines), **Select Output**, **Run Again** (it types the command line and Return, only while the shell waits at an empty prompt), and **Ask Agent**. The Edit menu and the command palette have the same items for the last command (**Copy Last Command**, **Run Last Command Again**, …). A program that asked for the mouse (vim, htop, tmux with `mouse on`) still gets the clicks; Option-right-click gives the menu there. `[command_output] blocks = false` turns the bar and the menu off. **Select All** (⌘A) selects the last command's output, and a second ⌘A selects everything. Blocks come from the shell's marks, so they show in a shell tab and over ssh to a server with the script below, but not in a tmux tab: tmux keeps the marks to itself (see "Behind tmux").
 - **Ask Agent** needs `[command_output] agent`, the command line of an agent such as `agent = "claude"`. It opens a new tab beside the block, in the command's folder, that runs the agent with one argument: "Explain this command's result and what to do next:" and the block as Markdown. The question goes through an environment variable, so the shell never reads it as code, whatever the output holds. The tab ends when the agent ends; try the agent's command in a shell first, because a command that cannot start ends the tab at once.
 - A command that ran longer than `[shell_integration] notify_after` seconds (10; 0 turns it off) and ends while its tab is not the selected tab, or while Elabrava is not the active app, gives a desktop notification with the command line, the exit status and how long it ran. `[notifications] desktop = false` turns these off too.
 - `ssh` gives a server `TERM=xterm-256color`, since a server does not have Elabrava's terminfo entry, or installs the entry there with `[shell_integration] ssh_terminfo = true` (see "What programs see").
@@ -376,6 +391,9 @@ Neovim reads the 52 (or, when it is not there, asks XTGETTCAP for `Ms`, which al
 ## Find
 
 **Edit › Find** (⌘F) opens a find bar at the top right of the terminal. It finds the text in the history and on the screen as you type, also across a line that wrapped, highlights every match and shows the count, such as "3 of 12". Case is ignored unless the text has an upper-case letter (smart case). The first match is the newest one, at the bottom; Return or ⌘G goes to the next one, up into the history, and Shift-Return or ⇧⌘G goes back. The view scrolls to show the match, also when the bar covers it. Escape closes the bar and gives the keys back to the terminal. Persian text is found too, and its highlight is on the letters you see. `[search] match` and `[search] current` are the colours over the matches and over the current one, as `#rrggbbaa`.
+
+![The find bar with "error" and its three matches highlighted in a build's output](docs/images/find.png)
+
 ## Cursor
 
 ```toml
@@ -389,6 +407,8 @@ blink = true
 ## Images
 
 Programs can show images with the [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/): `kitty +kitten icat picture.png`, `chafa`, `yazi`, `timg`, Neovim's image plugins and others. An image takes cells on the screen and scrolls with the text around it; one that scrolls off the top goes into the history with its text and shows again when you scroll back. A program chooses whether it is drawn over the text, under it or under the cell backgrounds (the z-index). Images in RGB, RGBA and PNG work, also sent in chunks and zlib-compressed, and so do images placed with Unicode placeholder cells (as `icat` and tmux use), placements relative to another one, and animations. A program can send the pixels in the escape sequence or through shared memory. Elabrava does not open a file that a program names, not even a temporary file, so `icat --transfer-mode=file` and `--transfer-mode=temp-file` do not work, and `icat` without options sends the image in the sequence. A query (`a=q`, which programs send to learn whether the terminal has the protocol) gets an OK. In a tab of `[tmux] tabs`, the images in placeholder cells come back after a restart of Elabrava.
+
+![A picture of the sea and the sun drawn in the terminal with the kitty graphics protocol](docs/images/images.png)
 
 ```toml
 [images]

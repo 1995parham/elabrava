@@ -60,14 +60,20 @@ extension TerminalView {
     func bindingKey(_ event: NSEvent) -> Bool {
         guard let action = boundAction(event), action != .unbound else { return false }
         if event.isARepeat, !action.repeats { return true }
+        run(action)
+        return true
+    }
+
+    /// Does what a binding does, as its key would: from the key or from
+    /// its line in Help › Keyboard Shortcuts. `none` does nothing.
+    func run(_ action: KeyBindings.Action) {
         switch action {
         case .text(let text): sendBound(Data(text.utf8))
         case .keys(let chords): for chord in chords { sendBound(chord.bytes(in: terminal)) }
         case .menu(let item): runMenuItem(item)
         case .tmux(let command): runTmux(command)
-        case .unbound: return false
+        case .unbound: break
         }
-        return true
     }
 
     /// Bytes of a binding for the program, as a typed key's: the view goes

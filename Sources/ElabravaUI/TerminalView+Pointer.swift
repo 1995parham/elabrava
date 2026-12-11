@@ -179,7 +179,7 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     @objc public override func selectAll(_ sender: Any?) {
-        terminal.selectAll()
+        terminal.selectAll(in: commandLog)
         needsDisplay = true
     }
 

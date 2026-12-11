@@ -48,6 +48,9 @@ final class Terminals {
     /// The control socket's `palette` in a tab's window, answered when tmux
     /// has given its lines; the app delegate sets it.
     var onPalette: ((TerminalView, String, Bool?, @escaping (JSON) -> Void) -> Void)?
+    /// The control socket's `help`: Help › Keyboard Shortcuts over a tab;
+    /// the app delegate sets it.
+    var onHelp: ((TerminalView) -> Void)?
     /// The control socket's `agents`, answered when tmux has named the
     /// panes' windows; the app delegate sets it (`AgentsController`).
     var onAgents: ((@escaping (JSON) -> Void) -> Void)?
@@ -275,6 +278,19 @@ final class Terminals {
         case .palette(let tab, let text, let show):
             guard let onPalette else { return fail(.badRequest, "Elabrava has no command palette now.") }
             onPalette(entries[tab]!.view, text, show) { reply(Control.Response(id: id, result: $0)) }
+        case .help(let target):
+            guard let onHelp else { return fail(.badRequest, "Elabrava has no command palette now.") }
+            let tab: Int
+            switch target {
+            case .tab(let id): tab = id
+            case .client(let pid):
+                guard let found = entries.first(where: { $0.value.view.pid == pid })?.key else {
+                    return fail(.noSuchTab, "No tab runs the program \(pid).")
+                }
+                tab = found
+            }
+            onHelp(entries[tab]!.view)
+            answer(["tab": info(tab)])
         case .color(let tab, let color):
             entries[tab]!.view.choose(color)
             answer(info(tab))

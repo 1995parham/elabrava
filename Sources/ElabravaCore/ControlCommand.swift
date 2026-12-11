@@ -14,7 +14,8 @@ public enum ControlCommand {
         else as text; text, regex, command and directory are text unless
         quoted. `keys` also takes names with commas (keys=ctrl+c,enter).
         `tab` is $ELABRAVA_TAB when it is not given, so a shell in Elabrava
-        can name its own tab; `status` and `ask` in a tmux pane name $TMUX_PANE
+        can name its own tab; `help` takes `client` instead, the pid of a
+        tmux client (#{client_pid}), and opens over the tab that runs it; `status` and `ask` in a tmux pane name $TMUX_PANE
         instead, and the app finds the tab that shows its session. `reply`
         always names its pane: it never takes $TMUX_PANE.
 
@@ -33,6 +34,8 @@ public enum ControlCommand {
           Elabrava ctl commands tab=1
           Elabrava ctl output tab=1 index=0 lines=100
           Elabrava ctl palette tab=1 text=zoom show=true
+          Elabrava ctl help tab=1
+          Elabrava ctl help client=4242
           Elabrava ctl session name=Main
           Elabrava ctl session layout=avee
           Elabrava ctl session host=death-star.home.1995parham.me
@@ -80,7 +83,7 @@ public enum ControlCommand {
             let pane = environment["TMUX_PANE"], !pane.isEmpty
         {
             params["pane"] = .string(pane)
-        } else if !tabless.contains(method), params["tab"] == nil, params["pane"] == nil,
+        } else if !tabless.contains(method), params["tab"] == nil, params["pane"] == nil, params["client"] == nil,
             let tab = environment["ELABRAVA_TAB"].flatMap(Int.init)
         {
             params["tab"] = .int(tab)
