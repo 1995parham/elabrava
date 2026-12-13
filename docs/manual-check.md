@@ -29,6 +29,7 @@ The steps that prove by hand what no test can: real keys, real clicks, the Dock,
 - [ ] **Links:** hold ⌘ over a URL: the pointing hand and the tooltip; ⌘-click opens it; ⌘-click on `file.swift:12` opens the editor.
 - [ ] **Pointer shapes:** `printf '\e]22;text\a'` changes the pointer; typing hides it.
 - [ ] **Command blocks:** the bar follows the pointer over a block and goes when the pointer leaves; the block's menu copies, runs again and asks an agent.
+- [ ] **A click on the prompt:** type `echo hello world` at a zsh prompt, click on `w`: the cursor moves there; type `echo سلام`, click on a Persian letter: the cursor goes to that letter; with `[shell_integration] click_moves_cursor = false`, a click does nothing.
 - [ ] **Right-to-left text:** click, drag and double-click on Persian words; the selection covers the letters the pointer crossed.
 - [ ] **Touch screen** (when one is at hand): a drag scrolls, a tap clicks only for a program with the mouse, a double tap selects a word, a long press then a drag selects.
 

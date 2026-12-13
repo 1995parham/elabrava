@@ -497,6 +497,10 @@ public struct ConfigFile: Sendable, Equatable {
         # installs the entry in the host's ~/.terminfo with tic on the first
         # connection, and then gives it xterm-elabrava.
         ssh_terminfo = false
+        # A click on what you type at the prompt moves the shell's cursor
+        # there (it sends the arrow keys). Not while a program runs, in a
+        # full-screen program, or in a tmux tab.
+        click_moves_cursor = true
 
         [search]
         # The find bar (Command-F): the colour over each match, and over the

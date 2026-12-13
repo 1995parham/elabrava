@@ -84,6 +84,9 @@ public struct Settings: Sendable, Equatable {
     /// the host gets `TERM=xterm-elabrava` (`[shell_integration]
     /// ssh_terminfo`); off, the host gets xterm-256color.
     public var sshTerminfo = false
+    /// A click on the input of the prompt that waits now moves the shell's
+    /// cursor there (`[shell_integration] click_moves_cursor`, `PromptClick`).
+    public var clickMovesCursor = true
     /// A mark in the left padding at each prompt, red when its command
     /// failed (`[command_output] marks`).
     public var promptMarks = true
@@ -191,6 +194,8 @@ public struct Settings: Sendable, Equatable {
         notifyAfter = take(
             "shell_integration.notify_after", config.double, { (0...86_400).contains($0) }, else: fallback.notifyAfter)
         sshTerminfo = take("shell_integration.ssh_terminfo", config.bool, else: fallback.sshTerminfo)
+        clickMovesCursor = take(
+            "shell_integration.click_moves_cursor", config.bool, else: fallback.clickMovesCursor)
         promptMarks = take("command_output.marks", config.bool, else: fallback.promptMarks)
         commandBlocks = take("command_output.blocks", config.bool, else: fallback.commandBlocks)
         commandAgent = take("command_output.agent", config.string, else: fallback.commandAgent)
