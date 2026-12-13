@@ -31,6 +31,9 @@ extension TerminalView {
         }
         if new.agentStatus != old.agentStatus { applyAgentStatus(new.agentStatus) }
         tabColorChanged()
+        // `[window] scrollbar` and the knob's colour.
+        followScroll()
+        showScrollIndicator()
         setFrameSize(frame.size)
         needsDisplay = true
     }

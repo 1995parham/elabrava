@@ -119,19 +119,24 @@ extension TerminalView: NSMenuItemValidation {
     }
 
     /// The pointer moved with no button held: the core sends it only to a
-    /// program in any-event tracking (mode 1003), once per cell. Over the
-    /// command palette it goes nowhere.
+    /// program in any-event tracking (mode 1003), once per cell. Near the
+    /// right edge it shows the scroll indicator; over the command palette
+    /// or the indicator it goes nowhere else.
     public override func mouseMoved(with event: NSEvent) {
-        if let palette = commandPalette, palette.frame.contains(convert(event.locationInWindow, from: nil)) { return }
+        let point = convert(event.locationInWindow, from: nil)
+        if scrollIndicatorPointer(at: point) { return }
+        if let palette = commandPalette, palette.frame.contains(point) { return }
         let location = location(of: event)
         hoverLink(at: location, flags: event.modifierFlags)
-        hoverBlock(at: convert(event.locationInWindow, from: nil))
+        hoverBlock(at: point)
         report(terminal.hover(at: location, modifiers: modifiers(of: event)))
     }
 
-    /// The pointer left the view: no block is under it.
+    /// The pointer left the view: no block is under it, and it is not
+    /// near the scroll indicator.
     public override func mouseExited(with event: NSEvent) {
         hoverBlock(at: nil)
+        _ = scrollIndicatorPointer(at: nil)
     }
 
     /// A right click goes to a program that asked for the mouse; else, in

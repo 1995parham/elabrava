@@ -324,6 +324,12 @@ public struct ConfigFile: Sendable, Equatable {
         opacity = 1.0
         # Blur what is under the window, when opacity is below 1.0.
         blur = false
+        # The thin bar at the right edge that shows where the screen is in
+        # the history: "auto" shows it while you read the history and for a
+        # second after a scroll or the pointer near the edge, "always"
+        # whenever there is history, "never" not at all. Drag its knob to
+        # scroll; a click above or below the knob moves a screen.
+        scrollbar = "auto"
 
         [terminal]
         # The lines of output a terminal keeps above the screen, for the

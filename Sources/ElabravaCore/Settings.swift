@@ -59,6 +59,8 @@ public struct Settings: Sendable, Equatable {
     public var opacity = 1.0
     /// Blur what is under a translucent window (`[window] blur`).
     public var blur = false
+    /// When the scroll indicator at the right edge shows (`[window] scrollbar`).
+    public var scrollbar = ScrollbarMode.auto
     /// The lines of history a terminal keeps (`[terminal] scrollback`); 0 keeps none.
     public var scrollback: Int
     public var shell: String
@@ -178,6 +180,8 @@ public struct Settings: Sendable, Equatable {
         padding = take("window.padding", config.int, { (0...200).contains($0) }, else: fallback.padding)
         opacity = take("window.opacity", config.double, { (0...1).contains($0) }, else: fallback.opacity)
         blur = take("window.blur", config.bool, else: fallback.blur)
+        scrollbar = take(
+            "window.scrollbar", { config.string($0).flatMap(ScrollbarMode.init(rawValue:)) }, else: fallback.scrollbar)
         scrollback = take("terminal.scrollback", config.int, { (0...1_000_000).contains($0) }, else: fallback.scrollback)
         let command = take("shell.command", config.string, else: "")
         shell = command.isEmpty ? (environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh") : command

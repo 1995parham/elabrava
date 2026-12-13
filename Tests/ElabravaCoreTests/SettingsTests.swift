@@ -121,6 +121,19 @@ import Testing
         #expect(RGBA(hex: "#1122334") == nil)
     }
 
+    @Test func theScrollbarIsAutoByDefaultAndTakesItsThreeModes() {
+        #expect(Settings.defaults.scrollbar == .auto)
+        for mode in ["auto", "always", "never"] {
+            let settings = Settings(config: ConfigFile(text: "[window]\nscrollbar = \"\(mode)\"\n"))
+            #expect(settings.scrollbar.rawValue == mode)
+            #expect(settings.refused.isEmpty)
+        }
+        let wrong = Settings(config: ConfigFile(text: "[window]\nscrollbar = true\n"))
+        #expect(wrong.scrollbar == .auto)
+        #expect(wrong.refused == ["window.scrollbar"])
+        #expect(Settings(config: ConfigFile(text: "[window]\nscrollbar = \"hidden\"\n")).refused == ["window.scrollbar"])
+    }
+
     @Test func theShellComesFromTheEnvironment() {
         let empty = ConfigFile(text: "")
         #expect(Settings(config: empty, environment: ["SHELL": "/opt/homebrew/bin/fish"]).shell == "/opt/homebrew/bin/fish")
