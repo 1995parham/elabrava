@@ -41,6 +41,8 @@ A paste (⌘V on macOS, Ctrl+Shift+V on Linux) and a drop of text or files on th
 
 A paste that could run commands asks first: [paste protection](paste-protection.md).
 
+Copy with Colours and Save History As… are in [their own spec](export.md).
+
 ## How each app does it
 
 - **macOS:** libghostty-vt parses and decodes; `Clipboard` in `Sources/ElabravaCore/Clipboard.swift` decides; `Terminal+Clipboard.swift` holds the library's empty answer back for `ask`; `TerminalView+Clipboard.swift` uses the pasteboard and shows the prompt as a sheet. A paste is `Terminal.pasteData` and `PastedFiles` in `Terminal+Paste.swift`; `TerminalView+Drop.swift` reads files or text from the pasteboard and takes drops.

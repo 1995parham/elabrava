@@ -95,6 +95,8 @@ public final class TerminalView: NSView {
     let commandLog = CommandLog()
     /// The block under the pointer and its menu (`TerminalView+CommandBlocks`).
     var blocks = BlockState()
+    /// Save History As…'s panel and its answer (`TerminalView+Export`).
+    var history = HistoryState()
     /// A redraw for an image's next animation frame is on its way (`TerminalView+Images`).
     var imageRedrawPending = false
     /// The pointer's shape and its hiding while typing (`TerminalView+PointerShape`).

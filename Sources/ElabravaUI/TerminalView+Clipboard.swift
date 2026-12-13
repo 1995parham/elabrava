@@ -14,6 +14,9 @@ struct ClipboardState {
     var output: ((Data) -> Void)?
     /// Takes the notice away.
     var noticeTimer: Timer?
+    /// Makes the RTF of the last Copy with Colours when an app pastes it
+    /// (`TerminalView+Export`); kept here, so it lives while it is on the pasteboard.
+    var rtfPromise: RTFPromise?
 }
 
 /// The clipboard: ⌘C and copy on select put the selection on the
@@ -87,7 +90,7 @@ extension TerminalView {
     }
 
     /// The notice at the top of the view, for a moment.
-    private func showNotice(_ text: String) {
+    func showNotice(_ text: String) {
         let label = subviews.lazy.compactMap { $0 as? CopyNotice }.first ?? CopyNotice(settings: settings)
         if label.superview == nil { addSubview(label) }
         label.stringValue = text

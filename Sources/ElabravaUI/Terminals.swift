@@ -275,6 +275,14 @@ final class Terminals {
             }
         case .commands(let tab):
             answer(entries[tab]!.view.commandList)
+        case .history(let tab, let format, let path):
+            let view = entries[tab]!.view
+            Control.history(view.terminal.history(format, look: view.exportLook, title: view.title), format: format, path: path) {
+                switch $0 {
+                case .success(let result): answer(result)
+                case .failure(let failure): reply(Control.Response(id: id, error: failure))
+                }
+            }
         case .palette(let tab, let text, let show):
             guard let onPalette else { return fail(.badRequest, "Elabrava has no command palette now.") }
             onPalette(entries[tab]!.view, text, show) { reply(Control.Response(id: id, result: $0)) }

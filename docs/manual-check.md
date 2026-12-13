@@ -38,6 +38,8 @@ The steps that prove by hand what no test can: real keys, real clicks, the Dock,
 
 - [ ] **Paste protection:** copy two lines, ⌘V at a shell with no bracketed paste: the sheet shows; Return pastes, Escape does not. Drop a file on the window: its quoted path.
 - [ ] **Clipboard ask:** with `[clipboard] read = "ask"`, `printf '\e]52;c;?\a'` shows the sheet; Allow answers, Deny does not.
+- [ ] **Copy with Colours:** select coloured output (`ls -G`, `git log --graph --color`) and a Persian line, ⌥⇧⌘C, then paste into Mail, Notes, Pages and TextEdit: the colours, bold and the Persian line from the right show.
+- [ ] **Save History As…:** ⇧⌘S, pick HTML, save, open the file in Safari: the colours show; save as Plain Text too. `Elabrava ctl history tab=1 format=plain` gives the same text.
 - [ ] **Copy output:** ⌥⌘C after a command copies only its output.
 
 ## Notices, the Dock and the menu bar
