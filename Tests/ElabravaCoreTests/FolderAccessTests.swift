@@ -69,6 +69,17 @@ import Testing
         #expect(!refused(base.appendingPathComponent("gone").path))
     }
 
+    @Test func aRefusedFolderIsAskedAgainEveryTimeUntilThePersonSaysNo() {
+        #expect(FolderAccess.step(appReads: true, serverReads: true, declined: false) == .readable)
+        #expect(FolderAccess.step(appReads: true, serverReads: true, declined: true) == .readable)
+        // Lost again after an earlier grant: asked again, as the menu does.
+        #expect(FolderAccess.step(appReads: false, serverReads: true, declined: false) == .askAgain)
+        #expect(FolderAccess.step(appReads: true, serverReads: false, declined: false) == .askAgain)
+        // A "no" in this launch: told, never a second dialog by itself.
+        #expect(FolderAccess.step(appReads: false, serverReads: false, declined: true) == .tell)
+        #expect(FolderAccess.step(appReads: true, serverReads: false, declined: true) == .tell)
+    }
+
     @Test func aDenialIsFound() {
         var watch = DenialWatch()
         #expect(!feed(&watch, Data("total 0\r\n".utf8), at: 0))

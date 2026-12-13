@@ -8,15 +8,18 @@ import os
 /// (`FolderAccess.probe`), whose programs keep the responsible app of the
 /// Elabrava that started the server. A folder either cannot read has its
 /// answer forgotten with `tccutil reset` (for this app only) and is read
-/// again where it was refused, which brings the macOS dialog back. A
-/// second "no" in one launch is said once, with the way to System Settings.
+/// again where it was refused, which brings the macOS dialog back, each
+/// time a folder is refused: the menu's Ask for Folder Access Again comes
+/// first, by itself. Only a "no" the person gave in this launch is said at
+/// once, with the way to System Settings, and not asked again.
 @MainActor
 final class FolderGuard {
     private let log = Logger(subsystem: "me.parham1995.elabrava", category: "folders")
     private let folders: [FolderAccess.Folder]
     private let environment: [String: String]
-    /// The services asked again in this launch: one dialog each, no loop.
-    private var asked: Set<String> = []
+    /// The services whose dialog got a "no" in this launch: never asked
+    /// again by themselves, so the dialog does not loop.
+    private var declined: Set<String> = []
     private var checking = false
 
     init(
@@ -29,15 +32,15 @@ final class FolderGuard {
 
     /// Checks every folder away from the main thread (the dialog blocks the
     /// read that brought it); `again` is the menu's, which asks also for a
-    /// folder asked before in this launch.
+    /// folder the person declined in this launch.
     func check(from window: NSWindow?, again: Bool = false) {
         guard !checking, let bundle = Bundle.main.bundleIdentifier else { return }
         checking = true
-        if again { asked = [] }
-        let (folders, asked, log, environment) = (folders, asked, log, environment)
+        if again { declined = [] }
+        let (folders, declined, log, environment) = (folders, declined, log, environment)
         let tmux = TmuxTabs.program(environment: environment)
         Task.detached {
-            var reasked: [String] = []
+            var answeredNo: [String] = []
             var refused: [FolderAccess.Folder] = []
             func inTmux(_ folder: FolderAccess.Folder, timeout: TimeInterval = 5) -> Bool {
                 guard let tmux else { return true }
@@ -46,23 +49,23 @@ final class FolderGuard {
             for folder in folders {
                 let app = Self.readable(folder.path)
                 let server = inTmux(folder)
-                if app && server { continue }
-                if !asked.contains(folder.service) {
+                let step = FolderAccess.step(
+                    appReads: app, serverReads: server, declined: declined.contains(folder.service))
+                if step == .readable { continue }
+                if step == .askAgain {
                     log.info(
                         "asking again for \(folder.name, privacy: .public) (app: \(app), tmux: \(server))")
                     Self.tccutil(FolderAccess.reset(folder, bundle: bundle), log: log)
-                    reasked.append(folder.service)
                     // The read that brings the dialog back waits for the answer.
-                    if !server, !inTmux(folder, timeout: 600) {
-                        refused.append(folder)
-                        continue
-                    }
-                    if Self.readable(folder.path), inTmux(folder) { continue }
+                    let granted =
+                        (server || inTmux(folder, timeout: 600)) && Self.readable(folder.path) && inTmux(folder)
+                    if granted { continue }
+                    answeredNo.append(folder.service)
                 }
                 refused.append(folder)
             }
-            await MainActor.run { [reasked, refused] in
-                self.asked.formUnion(reasked)
+            await MainActor.run { [answeredNo, refused] in
+                self.declined.formUnion(answeredNo)
                 self.checking = false
                 self.tell(refused, from: window)
             }

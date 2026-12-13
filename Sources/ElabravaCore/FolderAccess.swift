@@ -25,6 +25,26 @@ public enum FolderAccess {
     /// EACCES ("Permission denied"), which asking again cannot fix.
     public static let denial = "Operation not permitted"
 
+    /// What to do with a folder after the app's read and the tmux server's.
+    public enum Step: Sendable, Equatable {
+        /// Both read it: nothing to do.
+        case readable
+        /// Forget the answer and read again, which brings the dialog back.
+        case askAgain
+        /// Say that it is refused, with the way to System Settings.
+        case tell
+    }
+
+    /// The step for a folder. A refused folder is asked again every time,
+    /// also when it was asked before in this launch and the person allowed
+    /// it (macOS can take a grant away while the app runs, as for a tmux
+    /// server's programs); only a "no" the person gave in this launch
+    /// (`declined`) goes straight to `tell`, so the dialog never loops.
+    public static func step(appReads: Bool, serverReads: Bool, declined: Bool) -> Step {
+        if appReads && serverReads { return .readable }
+        return declined ? .tell : .askAgain
+    }
+
     /// `tccutil` with the arguments that forget the answer for this app only.
     public static func reset(_ folder: Folder, bundle: String) -> [String] {
         ["reset", folder.service, bundle]

@@ -57,7 +57,7 @@ The steps that prove by hand what no test can: real keys, real clicks, the Dock,
 - [ ] **Agents' hooks:** run Codex, Gemini CLI, Copilot CLI, Grok Build and Amp with their sample configs; each reports working, blocked and done.
 - [ ] **Server script:** source `remote/elabrava.sh` on a real server in bash and zsh; the marks, OSC 7 and `elabrava_status` reach the app through tmux.
 - [ ] **Launch agent** (release build in `/Applications` only): the item in Login Items, `ps -o ppid= -p $(pgrep -x tmux)` gives launchd's agent, a pane reads `~/Documents`.
-- [ ] **Folder access:** Elabrava › Ask for Folder Access Again after `tccutil reset SystemPolicyDocumentsFolder me.parham1995.elabrava` asks once, and a pane reads `~/Documents` again.
+- [ ] **Folder access:** Elabrava › Ask for Folder Access Again after `tccutil reset SystemPolicyDocumentsFolder me.parham1995.elabrava` asks once, and a pane reads `~/Documents` again. Reset it a second time in the same launch and run `ls ~/Documents` in a pane: the dialog comes back by itself, with no alert first. Click "Don't Allow": the alert shows, and a third `ls` brings no dialog.
 
 ## Look
 
