@@ -254,6 +254,13 @@ public final class CommandLog {
             cursor: terminal.cursorPoint)
     }
 
+    /// Where the input of the prompt that waits now starts (B); nil while a
+    /// command runs, before the shell sent a B, and on the alternate screen.
+    public func waitingInput(in terminal: Terminal) -> GridPoint? {
+        guard let current, current.command == nil, !terminal.isAlternateScreen else { return nil }
+        return current.input.flatMap(terminal.screenPoint(tracked:))
+    }
+
     /// The cells between an entry's C and D, as they are now: `complete`
     /// is false when the history dropped the first rows, and the cells then
     /// start at the oldest row; `kept` is false when it dropped them all.
@@ -316,7 +323,7 @@ extension Terminal {
     }
 
     /// The cursor's cell in the whole screen.
-    fileprivate var cursorPoint: GridPoint? {
+    var cursorPoint: GridPoint? {
         var x: UInt16 = 0
         var y: UInt16 = 0
         ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_CURSOR_X, &x)

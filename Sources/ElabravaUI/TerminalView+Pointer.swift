@@ -17,6 +17,9 @@ struct PointerState {
     var output: ((Data) -> Void)?
     /// Scrolls while a selecting drag is above or below the grid.
     var autoscroll: Timer?
+    /// Where a single click with no modifier went down, for a click on the
+    /// prompt's input (`TerminalView+PromptClick`); nil for any other press.
+    var click: GridLocation?
 }
 
 /// The history and the selection by the mouse, the trackpad and the keys:
@@ -69,6 +72,7 @@ extension TerminalView: NSMenuItemValidation {
         pointer.location = location
         pointer.reporting = sendsMouse(event)
         pointer.anchor = nil
+        pointer.click = nil
         if pointer.reporting {
             return report(terminal.mouse(.press, button: .left, at: location, modifiers: modifiers(of: event)))
         }
@@ -76,6 +80,7 @@ extension TerminalView: NSMenuItemValidation {
             pointer.anchor = terminal.extendSelection(to: location)
         } else {
             terminal.pressSelection(at: location, time: event.timestamp, interval: NSEvent.doubleClickInterval)
+            if event.clickCount == 1, !hasModifiers(event) { pointer.click = location }
         }
         needsDisplay = true
     }
@@ -109,6 +114,7 @@ extension TerminalView: NSMenuItemValidation {
         }
         terminal.releaseSelection(at: location)
         selectionFinished()
+        clickedPrompt(at: location)
         needsDisplay = true
     }
 
@@ -232,6 +238,11 @@ extension TerminalView: NSMenuItemValidation {
         let padding = CGFloat(settings.padding)
         return GridGeometry(cellWidth: Double(cell.width), cellHeight: Double(cell.height))
             .location(x: Double(point.x - padding), y: Double(point.y - padding - titlebarHeight))
+    }
+
+    /// Whether Shift, Control, Option or Command is down.
+    private func hasModifiers(_ event: NSEvent) -> Bool {
+        !event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty
     }
 
     private func modifiers(of event: NSEvent) -> Terminal.Modifiers {

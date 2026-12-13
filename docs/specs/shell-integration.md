@@ -8,6 +8,7 @@ Both apps start the person's shell with hooks of their own, so that the shell te
 
 - `[shell_integration] enabled` (a boolean, `true` by default): with `false`, the app starts the shell as it is, with no variable and no argument of the integration's.
 - `[shell_integration] notify_after` and `ssh_terminfo` (see the README and [terminfo](terminfo.md)) work in all three shells.
+- `[shell_integration] click_moves_cursor` (a boolean, `true` by default): a click on the prompt's input moves the shell's cursor there (below). It works with any shell that writes the marks, also one on a server.
 
 ## What each shell writes
 
@@ -27,6 +28,28 @@ Both apps start the person's shell with hooks of their own, so that the shell te
 - **A tab that runs a command** (`-c`): bash and fish get nothing; the command is not interactive.
 - **Another shell** gets nothing; a shell that writes OSC 133 and OSC 7 itself gets the same features.
 
+## A click on the prompt
+
+A single click on the input of the prompt that waits now moves the shell's cursor to the clicked character, as Ghostty's `cursor-click-to-move` and kitty's `click_events` do. The app sends the left or right arrow keys through its key encoder, so application cursor mode gives `ESC O D` and `ESC O C`. The shell needs no change: its line editor moves its cursor one character for each arrow.
+
+1. The click counts only when all of these are true: the setting is on; the shell sent B and no C since (the prompt waits); the primary screen shows; the program does not take the mouse (no mouse tracking mode); the program in front is not tmux, which keeps the marks to itself; the left button went down and up in the same cell with no Shift, Control, Option or Command; the click selected nothing (a drag sends nothing); it is the first click (the second click of a double click sends nothing, and selects the word as before).
+2. The input's line is one logical line: the cells from where the input starts (B) to the end of the last row that its rows wrapped into. A click before the input's start (on the prompt), above it or below the line sends nothing.
+3. The cursor must be on the same line. An input of many lines (a quote left open, a continuation prompt) takes no click while the cursor is on a later line, and a click on a later line sends nothing: an arrow up or down in a line editor moves through the history, not through the lines, so the app cannot move between them reliably.
+4. The arrows count characters, not cells: a wide character (two cells) is one, and a click on either of its cells goes to it. A row's last cell that a wide character did not fit in counts as nothing.
+5. A click in a right-to-left run counts by the cell the program wrote there, through the run's layout as the view drew it (the same place a selection takes), so a click on a Persian letter goes to that letter.
+6. The input ends at the first blank cell (one nothing was written to, or one the shell erased) at or after the cursor. A click past the end, a click on a right prompt too, goes to the end. A space the shell wrote is a character.
+7. The arrows go only to the tab that was clicked, never to the other tabs of a broadcast.
+
+### The tests every app must have
+
+1. At `$ ` with `ls -l x` typed and the cursor at the end, a click on `-` sends four lefts, a click on `l` of `ls` seven, a click on the cursor's cell or past the end none, and a click on `$` or on a row above or below nothing.
+2. With application cursor mode (`CSI ? 1 h`) the arrows are `ESC O D` and `ESC O C`.
+3. In 10 columns, `$ ` and 12 letters wrap into a second row: a click on its first cell sends four lefts, a click on `b` in the first row eleven.
+4. `日本 x`: a click on either cell of `本` sends three lefts, on either cell of `日` four.
+5. `سلام` after `$ `: a click on the cell where `س` is drawn sends four lefts; with the cursor on `س`, a click on `م` sends three rights.
+6. A right prompt `~/x` written at column 25 after `ls`, with the cursor put back after `ls`: a click on the right prompt or on a blank cell sends nothing, a click on `l` two lefts.
+7. Nothing is sent after C, on the alternate screen, with mouse tracking on (the program gets its report), on a second line of the input, for a drag, for a click with a modifier, for the second click of a double click, and with the setting off.
+
 ## ssh
 
 Each shell's integration has an `ssh` function with [terminfo](terminfo.md)'s rules: `TERM=xterm-256color` for the host, or the entry installed there with `ssh_terminfo`. zsh has the install in zsh; bash and fish run `ssh-terminfo.sh` in the integration's folder with `/bin/sh` and ssh's arguments, which installs the entry when it should and exits 0 when the host has it. bash defines `ssh` only when the person's files did not (theirs wins; an alias named `ssh` still reaches it). fish reads the person's files after the integration, so a function of theirs replaces it. `ELABRAVA_SSH_TERMINFO` leaves the environment in all three.
@@ -41,4 +64,4 @@ Each shell's integration has an `ssh` function with [terminfo](terminfo.md)'s ru
 
 ## Where it stands
 
-macOS has it: `ShellIntegration.swift` (`environment`, `launch`), `Support/shell-integration/zsh`, `bash/elabrava.bash`, `fish/vendor_conf.d/elabrava.fish` and `ssh-terminfo.sh`, with tests 1 to 5 in `ShellIntegrationTests.swift` (zsh) and `BashFishIntegrationTests.swift` (bash and fish). The fish tests have not run yet: the Mac they were written on has no fish. Linux: not started.
+macOS has it: `ShellIntegration.swift` (`environment`, `launch`), `Support/shell-integration/zsh`, `bash/elabrava.bash`, `fish/vendor_conf.d/elabrava.fish` and `ssh-terminfo.sh`, with tests 1 to 5 in `ShellIntegrationTests.swift` (zsh) and `BashFishIntegrationTests.swift` (bash and fish). A click on the prompt is `PromptClick` and `Terminal+PromptClick.swift` in the core and `TerminalView+PromptClick.swift`, with its tests 1 to 7 in `PromptClickTests.swift` and `TerminalViewPromptClickTests.swift`; a real click in the built app is not proven yet. The fish tests have not run yet: the Mac they were written on has no fish. Linux: not started.
