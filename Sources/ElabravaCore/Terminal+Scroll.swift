@@ -46,6 +46,25 @@ extension Terminal {
         ghostty_terminal_scroll_viewport(terminal, behavior)
     }
 
+    /// Moves the viewport so that `row` of the history (0 is the oldest)
+    /// is its first row, as the scroll indicator's drag asks; the library
+    /// stops it at the bottom.
+    public func scroll(toRow row: Int) {
+        var behavior = GhosttyTerminalScrollViewport()
+        behavior.tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_ROW
+        behavior.value.row = max(row, 0)
+        ghostty_terminal_scroll_viewport(terminal, behavior)
+    }
+
+    /// The viewport's place in the history, for the scroll indicator; nil
+    /// on the alternate screen, which has no history.
+    public var scrollbar: Scrollbar? {
+        guard !isAlternateScreen else { return nil }
+        var bar = GhosttyTerminalScrollbar()
+        ghostty_terminal_get(terminal, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &bar)
+        return Scrollbar(total: Int(bar.total), offset: Int(bar.offset), length: Int(bar.len))
+    }
+
     /// Shift-Page Up and Shift-Page Down: the viewport moves `pages`
     /// screens. False on the alternate screen, which has no history, so the
     /// key goes to the program as Page Up or Page Down.

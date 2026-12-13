@@ -139,6 +139,8 @@ public final class TerminalView: NSView {
     var typedOutput: ((Data) -> Void)?
     /// What the person's own keys do (`TerminalView+KeyBindings`).
     var keyBindings = KeyBindingState()
+    /// The scroll indicator at the right edge (`TerminalView+ScrollIndicator`).
+    var scrolling = ScrollIndicatorState()
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -168,6 +170,7 @@ public final class TerminalView: NSView {
         connectAgentStatus()
         connectTouch()
         connectTabColor()
+        connectScrollIndicator()
         // Mouse motion with no button held, for a program that asked for
         // every motion (`mouseMoved`) and a command block's bar, which goes
         // when the pointer leaves (`mouseExited`), and the pointer's shape
@@ -215,7 +218,11 @@ public final class TerminalView: NSView {
     /// What the program wrote: the screen, the redraw and what watches the output.
     func output(_ data: Data) {
         onOutputData?(data)
+        // A move of the viewport before the output shows the indicator;
+        // the output's own does not (`TerminalView+ScrollIndicator`).
+        followScroll()
         terminal.write(data)
+        followScroll(output: true)
         if let images = heldImages, terminal.isAlternateScreen {
             heldImages = nil
             writeQuietly(images)
@@ -264,6 +271,7 @@ public final class TerminalView: NSView {
             columns: columns, rows: rows, width: columns * terminal.cellWidth, height: rows * terminal.cellHeight)
         placeFindBar()
         placeProgress()
+        placeScrollIndicator()
         findBar?.terminalChanged()
         needsDisplay = true
     }

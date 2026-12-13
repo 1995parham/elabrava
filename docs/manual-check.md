@@ -30,6 +30,7 @@ The steps that prove by hand what no test can: real keys, real clicks, the Dock,
 - [ ] **Pointer shapes:** `printf '\e]22;text\a'` changes the pointer; typing hides it.
 - [ ] **Command blocks:** the bar follows the pointer over a block and goes when the pointer leaves; the block's menu copies, runs again and asks an agent.
 - [ ] **Right-to-left text:** click, drag and double-click on Persian words; the selection covers the letters the pointer crossed.
+- [ ] **Scroll indicator:** `seq 1 500` in a tab, then scroll up with the trackpad: the bar shows at the right edge and stays while you read the history; back at the bottom it fades after a second. Move the pointer to the right edge: the bar shows and its knob widens. Drag the knob to the top and to the middle; click above and below it (a screen each). After `printf '\e[?1000h\e[?1003h'` at the shell's prompt, clicks and moves on the bar type nothing at the prompt; `printf '\e[?1000l\e[?1003l'` ends it. Check it in the light and the dark theme and with `[window] opacity = 0.8`; `scrollbar = "always"` and `"never"` apply when you save the config.
 - [ ] **Touch screen** (when one is at hand): a drag scrolls, a tap clicks only for a program with the mouse, a double tap selects a word, a long press then a drag selects.
 
 ## Paste and the clipboard
