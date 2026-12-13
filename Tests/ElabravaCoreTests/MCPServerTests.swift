@@ -72,8 +72,8 @@ import Testing
         #expect(
             tools.compactMap { $0["name"]?.string } == [
                 "elabrava_open", "elabrava_send", "elabrava_keys", "elabrava_screen", "elabrava_wait", "elabrava_list",
-                "elabrava_search", "elabrava_close", "elabrava_links", "elabrava_output", "elabrava_commands",
-                "elabrava_zoom", "elabrava_reload", "elabrava_quick", "elabrava_session", "elabrava_agents",
+                "elabrava_search", "elabrava_close", "elabrava_links", "elabrava_output", "elabrava_history",
+                "elabrava_commands", "elabrava_zoom", "elabrava_reload", "elabrava_quick", "elabrava_session", "elabrava_agents",
                 "elabrava_color",
             ])
         // Each tool calls a method of the control socket.
@@ -105,6 +105,30 @@ import Testing
         let content = screen?["result"]?["content"]?.array ?? []
         #expect(content.first == ["type": "text", "text": "% echo hola\nhola\n% "])
         #expect(content.last?["text"]?.string.flatMap(JSON.init(line:))?["title"] == "zsh")
+    }
+
+    @Test func historyGivesTheTextFirstOrThePathOfItsFile() {
+        let fake = Fake()
+        fake.answer = { request in
+            request["params"]?["path"] == nil
+                ? ["format": "plain", "bytes": 10, "text": "hola\nسلام\n"]
+                : ["format": "html", "bytes": 99, "path": "/x/h.html"]
+        }
+        var server = fake.server()
+        let text = one(
+            &server, #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"elabrava_history","arguments":{"tab":1}}}"#
+        )
+        #expect(fake.requests.last?["method"] == "history")
+        let content = text?["result"]?["content"]?.array ?? []
+        #expect(content.first == ["type": "text", "text": "hola\nسلام\n"])
+        #expect(content.last?["text"]?.string.flatMap(JSON.init(line:)) == ["format": "plain", "bytes": 10])
+        let file = one(
+            &server,
+            #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"elabrava_history","arguments":{"tab":1,"format":"html","path":"/x/h.html"}}}"#
+        )
+        #expect(fake.requests.last?["params"] == ["tab": 1, "format": "html", "path": "/x/h.html"])
+        let written = file?["result"]?["content"]?.array?.first?["text"]?.string.flatMap(JSON.init(line:))
+        #expect(written?["path"] == "/x/h.html")
     }
 
     @Test func anErrorIsAToolErrorAndAnUnknownToolIsAProtocolError() {

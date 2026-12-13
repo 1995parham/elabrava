@@ -366,10 +366,15 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         shell.addItem(withTitle: "New Window", action: #selector(newWindow(_:)), keyEquivalent: "n")
         shell.addItem(withTitle: "Reopen Closed Tab", action: #selector(reopenClosedTab(_:)), keyEquivalent: "T")
         shell.addItem(.separator())
+        shell.addItem(withTitle: "Save History As…", action: #selector(TerminalView.saveHistory(_:)), keyEquivalent: "S")
+        shell.addItem(.separator())
         shell.addItem(withTitle: "Close Tab", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         shell.addItem(withTitle: "Close Window", action: #selector(TerminalWindow.closeWindow(_:)), keyEquivalent: "W")
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Copy", action: #selector(TerminalView.copy(_:)), keyEquivalent: "c")
+        let colors = edit.addItem(
+            withTitle: "Copy with Colours", action: #selector(TerminalView.copyWithColors(_:)), keyEquivalent: "C")
+        colors.keyEquivalentModifierMask = [.command, .option]
         edit.addItem(withTitle: "Paste", action: #selector(TerminalView.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(TerminalView.selectAll(_:)), keyEquivalent: "a")
         addCommandOutputItems(to: edit)

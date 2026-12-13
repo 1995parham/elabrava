@@ -93,6 +93,7 @@ extension TerminalView {
         }
         var actions: [(String, Selector)?] = [
             nil, ("Copy Command", #selector(copyCommandLine(_:))), ("Copy Output", #selector(copyCommandOutput(_:))),
+            ("Copy with Colours", #selector(copyWithColors(_:))),
             ("Copy Command and Output", #selector(copyCommandAndOutput(_:))),
             ("Copy as Markdown", #selector(copyCommandAsMarkdown(_:))), nil,
             ("Select Output", #selector(selectCommandOutput(_:))), ("Run Again", #selector(runCommandAgain(_:))),

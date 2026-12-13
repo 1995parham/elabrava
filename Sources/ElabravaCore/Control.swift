@@ -77,6 +77,9 @@ public enum Control {
         /// The hints of the tab's viewport, with their labels, as Edit ›
         /// Hints would show them; nothing shows.
         case hints(tab: Int)
+        /// The whole history and screen of the tab, as plain text, HTML or
+        /// VT (`Export`): in the answer, or written to the file `path`.
+        case history(tab: Int, format: Export.Format, path: String?)
 
         public var tab: Int? {
             switch self {
@@ -84,7 +87,7 @@ public enum Control {
             case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply, .help: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
-                .palette(let tab, _, _), .color(let tab, _), .hints(let tab):
+                .palette(let tab, _, _), .color(let tab, _), .hints(let tab), .history(let tab, _, _):
                 tab
             }
         }
@@ -207,6 +210,10 @@ public enum Control {
         case noSuchAgent = "no_such_agent"
         /// `reply`'s tmux failed, did not answer or cannot be asked.
         case notSent = "not_sent"
+        /// `history` without `path` is above `Export.maxAnswerBytes`.
+        case tooLarge = "too_large"
+        /// `history` could not write its file.
+        case notWritten = "not_written"
     }
 
     public struct Failure: Error, Sendable, Equatable {
@@ -348,6 +355,17 @@ public enum Control {
             return .output(tab: try tab(), index: index, lines: lines)
         case "commands":
             return .commands(tab: try tab())
+        case "history":
+            let name = try string("format") ?? Export.Format.plain.rawValue
+            guard let format = Export.Format(rawValue: name) else {
+                let names = Export.Format.allCases.map(\.rawValue).joined(separator: ", ")
+                throw Failure(.badRequest, "`format` is one of \(names).")
+            }
+            let path = try string("path")
+            if let path, !path.hasPrefix("/") || path.hasSuffix("/") {
+                throw Failure(.badRequest, "`path` is the absolute path of a file: \(path).")
+            }
+            return .history(tab: try tab(), format: format, path: path)
         case "palette":
             return .palette(tab: try tab(), text: try string("text") ?? "", show: try flag("show"))
         case "help":
@@ -467,6 +485,7 @@ public enum Control {
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
         "commands", "palette", "help", "session", "status", "ask", "agents", "reply", "color", "hints",
+        "history",
     ]
 
     static var keyNames: String {

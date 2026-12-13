@@ -174,7 +174,7 @@ import Testing
         #expect(menu.items[1].title.hasPrefix("Exit status 0 · "))
         #expect(
             menu.items.map(\.title).filter { $0 != menu.items[1].title } == [
-                "ls", "", "Copy Command", "Copy Output", "Copy Command and Output", "Copy as Markdown", "",
+                "ls", "", "Copy Command", "Copy Output", "Copy with Colours", "Copy Command and Output", "Copy as Markdown", "",
                 "Select Output", "Run Again",
             ])
         #expect(!menu.items[0].isEnabled)

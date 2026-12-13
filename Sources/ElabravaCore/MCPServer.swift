@@ -137,7 +137,8 @@ public struct MCPServer {
             return Self.toolResult("\(code): \(error["message"]?.string ?? "")", isError: true)
         }
         let result = answer["result"] ?? [:]
-        if tool.method == "output" { return Self.outputResult(result) }
+        if tool.method == "output" { return Self.textResult(result, key: "output") }
+        if tool.method == "history", result["text"] != nil { return Self.textResult(result, key: "text") }
         guard tool.method == "screen" || tool.method == "wait" else { return Self.toolResult(result.line, isError: false) }
         // The screen as text a model reads directly, then the rest as JSON.
         var lines = result["lines"]?.array?.compactMap(\.string) ?? []
@@ -153,15 +154,16 @@ public struct MCPServer {
         ]
     }
 
-    /// A command's output as text a model reads directly, then the rest
-    /// (the command, its exit status, its time, its folder) as JSON.
-    private static func outputResult(_ result: JSON) -> JSON {
+    /// A command's output or a history as text a model reads directly,
+    /// then the rest (the command, its exit status, its time, its folder;
+    /// the format and the bytes) as JSON.
+    private static func textResult(_ result: JSON, key: String) -> JSON {
         var rest = result.object ?? [:]
-        rest["output"] = nil
+        rest[key] = nil
         return [
             "resultType": "complete", "isError": false,
             "content": [
-                ["type": "text", "text": .string(result["output"]?.string ?? "")],
+                ["type": "text", "text": .string(result[key]?.string ?? "")],
                 ["type": "text", "text": .string(JSON.object(rest).line)],
             ],
         ]
@@ -193,7 +195,8 @@ public struct MCPServer {
         type with elabrava_send (\\r is Return) and elabrava_keys, read the screen with elabrava_screen, \
         and wait for output with elabrava_wait instead of sleeping. With the shell integration, \
         elabrava_output gives a finished command's output (its last \(outputLines) lines unless you ask for more) and exit status, also after it scrolled off \
-        the screen, and elabrava_commands lists the recent ones. elabrava_agents lists what every program that reports \
+        the screen, and elabrava_commands lists the recent ones. elabrava_history gives the whole history of a tab, \
+        or writes it to a file. elabrava_agents lists what every program that reports \
         its status (other coding agents too) says, in every tab and tmux pane. A tab is a real shell of the user.
         """
 
@@ -315,6 +318,18 @@ public struct MCPServer {
                         .string(
                             "Give only the last this many lines of the output; \(outputLines) by default. `skipped` says how many lines were left out before them."
                         ),
+                ],
+            ], required: ["tab"]),
+        Tool(
+            name: "elabrava_history", method: "history",
+            description:
+                "Read a tab's whole history and screen: lines that only wrapped joined, as the program wrote them, Persian in logical order. As plain text (the default), html (a page with the colours and styles) or vt (the text with its SGR colour sequences). With `path`, writes it to that file instead (readable by the user only) and gives the path and the bytes. An answer holds at most \(Export.maxAnswerBytes) bytes; a longer history fails with too_large, so give `path`.",
+            properties: [
+                "tab": tab,
+                "format": ["type": "string", "enum": ["plain", "html", "vt"], "description": "plain by default."],
+                "path": [
+                    "type": "string",
+                    "description": "An absolute file path to write the history to; an existing file is replaced whole.",
                 ],
             ], required: ["tab"]),
         Tool(
