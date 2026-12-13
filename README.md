@@ -2,6 +2,11 @@
 
 # Elabrava
 
+[![Release](https://img.shields.io/github/v/release/1995parham/elabrava?sort=semver)](https://github.com/1995parham/elabrava/releases/latest)
+[![CI](https://github.com/1995parham/elabrava/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/1995parham/elabrava/actions/workflows/ci.yaml)
+[![macOS 27](https://img.shields.io/badge/macOS-27-black?logo=apple)](#install)
+[![License: GPL-3.0](https://img.shields.io/github/license/1995parham/elabrava)](LICENSE)
+
 **Elabrava** is a terminal for macOS that shows Persian and other right-to-left text correctly. Its name joins *Ela*, from Elaheh, with *brava*, from the Costa Brava: in Spanish and Catalan, *brava* means wild and brave.
 
 The terminal engine is [libghostty-vt](https://github.com/ghostty-org/ghostty), Ghostty's parser and screen grid as a library. The app around it is native AppKit, and Core Text draws the text, so Persian letters join and right-to-left words read from the right.
@@ -13,7 +18,7 @@ The terminal engine is [libghostty-vt](https://github.com/ghostty-org/ghostty), 
 
 ## Status
 
-Version 0.4.0 has native tabs, the Costa Brava colours in a dark and a light theme, a config file that applies live, right-to-left runs, desktop notifications, zsh shell integration, find, links, font zoom, a quick terminal, the clipboard over OSC 52, progress reports and the bell, command output for agents, session restore, a command palette, images with the kitty graphics protocol, flags and other emoji sequences, synchronized output, the program status of AI agents (OSC 7501), pointer shapes (OSC 22), light and dark reports (mode 2031), size reports (mode 2048), answers to identity queries (DA1, XTVERSION, XTGETTCAP) and Secure Keyboard Entry. Bold, italic, faint, inverse and invisible text, the five underline styles of SGR 4 (with the underline colour of SGR 58), strikethrough and overline are drawn. Box drawing, block elements and the Powerline triangles and half circles are drawn by the app to fill their cells, so tmux borders, htop meters and the caps of a status bar have no gaps, also with a taller `line_height`. The cursor is a block, a bar or an underline, as the config or the program sets it, and it blinks; the block shows the letter under it in the background colour, and in Persian text the cursor sits on the letter of its cell, which keeps its joined shape.
+Elabrava is in daily use; the badge above gives the latest release, and [the releases](https://github.com/1995parham/elabrava/releases) say what each one changed. It has native tabs, the Costa Brava colours in a dark and a light theme, a config file that applies live, right-to-left runs, desktop notifications, zsh shell integration, find, links, font zoom, a quick terminal, the clipboard over OSC 52, progress reports and the bell, command output for agents, session restore, a command palette, images with the kitty graphics protocol, flags and other emoji sequences, synchronized output, the program status of AI agents (OSC 7501), pointer shapes (OSC 22), light and dark reports (mode 2031), size reports (mode 2048), answers to identity queries (DA1, XTVERSION, XTGETTCAP) and Secure Keyboard Entry. Bold, italic, faint, inverse and invisible text, the five underline styles of SGR 4 (with the underline colour of SGR 58), strikethrough and overline are drawn. Box drawing, block elements and the Powerline triangles and half circles are drawn by the app to fill their cells, so tmux borders, htop meters and the caps of a status bar have no gaps, also with a taller `line_height`. The cursor is a block, a bar or an underline, as the config or the program sets it, and it blinks; the block shows the letter under it in the background colour, and in Persian text the cursor sits on the letter of its cell, which keeps its joined shape.
 
 ## The plan
 
@@ -21,8 +26,8 @@ Version 0.4.0 has native tabs, the Costa Brava colours in a dark and a light the
 - **Persian first.** An embedded monospaced font with Persian letters, Vazir Code, so the letters join at the width of the grid (done).
 - **Notifications.** OSC 9 and OSC 777 as macOS notifications (done), and a notification when a long command finishes in a tab that is not in front (done, for zsh, bash and fish), a banner when macOS refuses them and a command of your own for every notice (done).
 - **Permissions that come back.** When a program in a tab cannot read a protected folder (`ls ~/Documents` gives "Operation not permitted"), Elabrava asks macOS again, instead of failing without a word (done). A stable signing identity keeps a permission across updates.
-- **Agent friendly.** A local control socket and an MCP server, so an agent such as Claude can open a tab, type in it and read the screen.
-- **Fast and colourful.** A glyph cache and a Metal renderer, with a frame budget of 8.3 ms at 120 Hz.
+- **Agent friendly.** A local control socket and an MCP server, so an agent such as Claude can open a tab, type in it and read the screen (done).
+- **Fast and colourful.** Core Text on the CPU, with a frame budget of 8.3 ms at 120 Hz: only the rows that changed are drawn again, and letters are drawn a row at a time (done). A Metal renderer waits until a measurement shows the need.
 
 ## Tabs
 

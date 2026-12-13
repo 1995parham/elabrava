@@ -1,6 +1,6 @@
 # History
 
-The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md): what broke, what a real run saw, and how fast things were. The rules themselves stay in `CLAUDE.md`; this file says why they are there. What is still not proven is in [`not-proven.md`](not-proven.md).
+The stories behind the rules in [`CLAUDE.md`](../CLAUDE.md) and [`architecture.md`](architecture.md): what broke, what a real run saw, and how fast things were. The rules themselves stay in those two files; this file says why they are there. What is still not proven is in [`not-proven.md`](not-proven.md), and the steps to prove it by hand are in [`manual-check.md`](manual-check.md).
 
 ## Fonts
 

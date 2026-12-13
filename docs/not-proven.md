@@ -1,6 +1,6 @@
 # Not proven yet
 
-What the tests and the real runs have not shown in the built app, with what a real run did show. Agents may not bring a window to the front, type, click, move the pointer or change the person's appearance, so these wait for a person. Move a line out when a test or a real run proves it.
+What the tests and the real runs have not shown in the built app, with what a real run did show. Agents may not bring a window to the front, type, click, move the pointer or change the person's appearance, so these wait for a person. Move a line out when a test or a real run proves it. The steps that prove these lines by hand are in [`manual-check.md`](manual-check.md).
 
 - Desktop notifications in the built app (the tests prove only that OSC 9 and OSC 777 reach `onNotification`). A real run on 2026-12-03 showed that a `sleep 12` in a tab that was not selected reaches `Notifier.show` (the log says "a command ended behind after 12.0 s" and "a program asks for a notification"), and macOS refused it with "Notifications are not allowed for this application".
 - ⌘T in the folder of the tab in front, and ⌘↑ and ⌘↓ with real keys: `TerminalViewShellTests` sends made `NSEvent`s for the arrows, and a real run showed the folder in `ctl list`, which is what ⌘T reads.
