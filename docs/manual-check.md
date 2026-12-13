@@ -55,6 +55,7 @@ The steps that prove by hand what no test can: real keys, real clicks, the Dock,
 
 - [ ] **⌘T's list:** the icons and the colours on the glass in the light and the dark theme, the preview of a running session, a layout and a host.
 - [ ] **A session from a script:** `Elabrava ctl session name=check` shows the session's own tab, never a second one.
+- [ ] **ssh agent:** an ssh tab to a host with `ForwardAgent yes`: on the host `ls -l ~/.ssh/elabrava` points at the forwarded socket, and `ssh-add -l` works in a pane. Sleep and wake (the tab connects again): `ssh-add -l` works in the old pane at its next prompt. An `ssh` login into the Mac with no agent attaches to `Main`: a new pane in a tab still has the agent (`ssh-add -l`).
 - [ ] **Reconnect:** an ssh tab of `[tmux] tabs`; turn Wi-Fi off and on, sleep and wake: the tab connects again.
 - [ ] **A pane's notice:** an agent blocked in a tmux window behind the one shown notifies; one in the window shown does not.
 - [ ] **On a host:** an agent in a tmux pane over ssh reports through OSC 7502; Window › Agents… names and selects its pane.

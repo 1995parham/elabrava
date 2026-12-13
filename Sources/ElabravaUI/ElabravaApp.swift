@@ -70,6 +70,10 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     /// per_project`, for a panel made after it (`ScratchPad`); nil for
     /// `tmux_session` itself.
     var scratchSession: String?
+    /// The pid of the tmux server that keeps the app's ssh agent
+    /// (`keepSSHAgent`), and whether a look runs.
+    var sshAgentServer: SSHAgent.Server?
+    var sshAgentKeeping = false
 
     public static func main() {
         // `--print-config` writes the config file's template, every setting at
@@ -152,7 +156,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         startQuickTerminal(
             settings,
             makeView: { [live, weak self] in
-                factory.view(tab: $0, command: Self.quickCommand(live.settings, session: self?.scratchSession), directory: nil)
+                let command = Self.quickCommand(live.settings, session: self?.scratchSession)
+                if command != nil { self?.keepSSHAgent() }
+                return factory.view(tab: $0, command: command, directory: nil)
             })
         let session = startSession(environment: environment, terminals: terminals)
         self.session = session

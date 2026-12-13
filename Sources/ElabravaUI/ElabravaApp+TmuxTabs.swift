@@ -65,6 +65,7 @@ extension ElabravaApp {
         }
         shown = shown ?? opened.first
         agents.wantPaneOptions()
+        keepSSHAgent()
         if let problem { (shown as? TerminalWindow)?.showBanner(problem) }
         return shown
     }
@@ -235,6 +236,10 @@ extension ElabravaApp {
             view.showsSession(session)
         }
         agents.wantPaneOptions()
+        switch target {
+        case .host: break
+        default: keepSSHAgent()
+        }
         if case .host(let host) = target {
             tmuxHostTabs[id] = host
             view.tabColor.host = host
@@ -271,7 +276,8 @@ struct TmuxTabsContext {
     var opener: TmuxOpener {
         TmuxOpener(
             tmux: tmux, tmuxp: tmuxp, layouts: layouts, session: options.session,
-            controlPath: RemoteTmux.preparedControlPath(environment: environment), starter: starter)
+            controlPath: RemoteTmux.preparedControlPath(environment: environment), starter: starter,
+            sshAgent: options.sshAgent)
     }
 
     /// The tmux session a line shows; nil for a host, the shell, and a
@@ -315,6 +321,9 @@ struct TmuxOpener {
     var controlPath: String?
     /// What a local tab's command starts with (`TmuxServer.starter`).
     var starter = ""
+    /// `[tmux] ssh_agent`: a host's session keeps a forwarded agent
+    /// (`SSHAgent.remote`).
+    var sshAgent = false
 
     /// Nil for the shell, which opens as ⌘T does without tmux, and for a
     /// layout that is gone or with no tmuxp.
@@ -330,7 +339,7 @@ struct TmuxOpener {
                 TmuxLayouts.command(tmux: tmux, tmuxp: tmuxp, layout: layout, starter: starter), layout.session ?? layout.name
             )
         case .host(let host):
-            return (SSHHosts.command(host: host, session: session, controlPath: controlPath), host)
+            return (SSHHosts.command(host: host, session: session, controlPath: controlPath, agent: sshAgent), host)
         }
     }
 }
@@ -456,6 +465,7 @@ extension ElabravaApp {
             view.showsSession(session)
             view.give(title: session)
             agents.wantPaneOptions()
+            keepSSHAgent()
         }
     }
 
@@ -478,6 +488,29 @@ extension ElabravaApp {
             if !inFront {
                 notices.post(DesktopNotice(kind: DesktopNotice.Kind(alert), title: window.title, body: alert.text, tab: tab?.id))
             }
+        }
+    }
+}
+
+/// `[tmux] ssh_agent` on this Mac (`SSHAgent.keepLocal`).
+extension ElabravaApp {
+    /// After a local tmux tab opens: the default server keeps the app's
+    /// ssh agent, once a server (by its pid), off the main thread. Nothing
+    /// with the setting off, or when the app's `SSH_AUTH_SOCK` is not a
+    /// socket (the person's own agent decides then).
+    func keepSSHAgent() {
+        let environment = ProcessInfo.processInfo.environment
+        guard live?.settings.tmuxTabs.sshAgent == true, !sshAgentKeeping,
+            let socket = SSHAgent.localSocket(environment: environment),
+            let tmux = TmuxTabs.program(environment: environment)
+        else { return }
+        sshAgentKeeping = true
+        let kept = sshAgentServer
+        TmuxTabs.ask({ SSHAgent.keepLocal(tmux: tmux, environment: environment, socket: socket, kept: kept) }) {
+            [weak self] server in
+            guard let self else { return }
+            sshAgentKeeping = false
+            if let server { sshAgentServer = server }
         }
     }
 }

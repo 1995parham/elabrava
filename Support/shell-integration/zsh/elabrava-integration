@@ -70,6 +70,7 @@ _elabrava_precmd() {
         fi
         # A program may have changed the folder too, so on each prompt.
         _elabrava_report_folder
+        _elabrava_ssh_agent
     fi
 
     builtin local mark_a=$'%{\e]133;A\a%}' mark_b=$'%{\e]133;B\a%}' mark_s=$'%{\e]133;P;k=s\a%}'
@@ -106,6 +107,28 @@ _elabrava_precmd() {
     [[ $PS2 == *[^%]% || $PS2 == % ]] && PS2=$PS2%
     PS2=$mark_s$PS2$mark_b
     builtin typeset -g _elabrava_marked_ps1=$PS1
+}
+
+# [tmux] ssh_agent: in a tmux pane whose agent is gone (a client with no
+# agent attached, or the ssh connection that forwarded it ended), take the
+# session's agent, else the server's, when that one is a socket. tmux runs
+# only when SSH_AUTH_SOCK is not a socket, and when it is unset only at the
+# first prompt. ELABRAVA_SSH_AGENT=0 turns it off.
+builtin typeset -gi _elabrava_agent_tried=0
+_elabrava_ssh_agent() {
+    builtin emulate -L zsh -o no_aliases
+    [[ -n ${TMUX-} && ${ELABRAVA_SSH_AGENT-} != 0 && ! -S ${SSH_AUTH_SOCK-} ]] || builtin return 0
+    [[ -n ${SSH_AUTH_SOCK-} ]] || (( ! _elabrava_agent_tried )) || builtin return 0
+    (( _elabrava_agent_tried = 1 ))
+    builtin local line scope
+    for scope in session -g; do
+        line=$(builtin command tmux show-environment ${scope:#session} SSH_AUTH_SOCK 2>/dev/null) || builtin continue
+        line=${line#SSH_AUTH_SOCK=}
+        if [[ $line == /* && -S $line ]]; then
+            builtin export SSH_AUTH_SOCK=$line
+            builtin return 0
+        fi
+    done
 }
 
 _elabrava_preexec() {
