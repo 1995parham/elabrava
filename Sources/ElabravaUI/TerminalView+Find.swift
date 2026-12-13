@@ -24,10 +24,13 @@ extension TerminalView {
     @objc func findPrevious(_ sender: Any?) { findBar?.previous(sender) }
 
     /// Opens the find bar with `text` and its matches, for the control
-    /// socket's `search` with `show`. The keys stay where they are, so an
-    /// agent does not take them from the person.
-    func showFind(_ text: String) {
-        openFindBar().find(text)
+    /// socket's `search` with `show`; with `regex` the bar's `.*` is on.
+    /// The keys stay where they are, so an agent does not take them from
+    /// the person.
+    func showFind(_ text: String, regex: Bool = false) {
+        let bar = openFindBar()
+        bar.regexButton.state = regex ? .on : .off
+        bar.find(text)
     }
 
     /// Closes the find bar; the terminal gets the keys back.

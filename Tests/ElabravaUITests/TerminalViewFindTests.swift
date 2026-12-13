@@ -145,4 +145,73 @@ import Testing
         hit.otherMouseDown(with: event)
         #expect(view.terminal.selectedText == "costa brava")
     }
+
+    @Test func theRegexToggleSearchesThePatternAndShowsABrokenOne() {
+        let view = view("error 12\r\nerror x\r\nerror 345")
+        view.showFind("error \\d+")
+        let bar = try! #require(view.findBar)
+        // Off by default: the text is searched as it is.
+        #expect(bar.regexButton.state == .off)
+        #expect(bar.regexButton.toolTip?.contains("⌥⌘R") == true)
+        #expect(bar.count.stringValue == "No matches")
+        bar.regexButton.performClick(nil)
+        #expect(bar.regexButton.state == .on)
+        #expect(bar.search.regex)
+        #expect(bar.count.stringValue == "1 of 2")
+        // A pattern that does not compile: no matches, a red field, no crash.
+        bar.field.stringValue = "error ("
+        bar.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        #expect(bar.count.stringValue == "Not valid")
+        #expect(bar.field.textColor == .systemRed)
+        #expect(bar.field.toolTip != nil)
+        bar.regexButton.performClick(nil)
+        #expect(bar.count.stringValue == "No matches")
+        #expect(bar.field.textColor == .controlTextColor)
+    }
+
+    @Test func persianTextIsFoundWithTheArabicLetters() {
+        let view = view("\r\n\r\n\r\n\r\nhola كتاب مُحَمَّد")
+        view.showFind("کتاب")
+        #expect(view.findBar?.count.stringValue == "1 of 1")
+        view.showFind("محمد")
+        #expect(view.findBar?.count.stringValue == "1 of 1")
+        // The control socket's `search` with `regex` turns the toggle on.
+        view.showFind("ك.اب", regex: true)
+        #expect(view.findBar?.regexButton.state == .on)
+        #expect(view.findBar?.count.stringValue == "1 of 1")
+    }
+
+    @Test func optionCommandRTogglesTheRegexWhileTheBarHasTheKeys() {
+        let view = view("error 12")
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = view
+        view.showFindBar(nil)
+        let bar = try! #require(view.findBar)
+        bar.find("\\d+")
+        #expect(bar.count.stringValue == "No matches")
+        func key(_ flags: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 1, windowNumber: 0, context: nil,
+                characters: "®", charactersIgnoringModifiers: "r", isARepeat: false, keyCode: FindBar.regexKeyCode)!
+        }
+        #expect(bar.hasKeys)
+        // The view hands the key to its subviews, the bar among them.
+        #expect(view.performKeyEquivalent(with: key([.command, .option])))
+        #expect(bar.regexButton.state == .on)
+        #expect(bar.count.stringValue == "1 of 1")
+        // Other modifiers, or the bar without the keys, leave it.
+        #expect(!bar.performKeyEquivalent(with: key([.command])))
+        window.makeFirstResponder(view)
+        #expect(!bar.performKeyEquivalent(with: key([.command, .option])))
+        #expect(bar.regexButton.state == .on)
+    }
+
+    @Test func noMenuItemHasOptionCommandR() {
+        _ = NSApplication.shared
+        func items(_ menu: NSMenu) -> [NSMenuItem] { menu.items.flatMap { $0.submenu.map(items) ?? [$0] } }
+        let taken = items(ElabravaApp.menu()).filter {
+            $0.keyEquivalent.lowercased() == "r" && $0.keyEquivalentModifierMask.contains(.command)
+        }
+        #expect(taken.isEmpty)
+    }
 }

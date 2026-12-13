@@ -285,9 +285,14 @@ public struct MCPServer {
         Tool(
             name: "elabrava_search", method: "search",
             description:
-                "Find a text in a tab's history and screen. Gives each match's first and last cell as row and column, the newest first, and `history`, the rows above the screen: `row - history` is the line of elabrava_screen, negative in the history. Case is ignored unless the text has an upper-case letter.",
+                "Find a text, or a regular expression, in a tab's history and screen. Gives each match's first and last cell as row and column, the newest first, and `history`, the rows above the screen: `row - history` is the line of elabrava_screen, negative in the history. Case is ignored unless the text has an upper-case letter. The text is folded: diacritics and the Arabic harakat are ignored, the zero-width joiners are left out, and the Arabic ي and ك match the Persian ی and ک. A match never goes past the end of a line. `complete` is false when a regular expression ran out of time (50 ms): the matches are then the newest ones.",
             properties: [
                 "tab": tab, "text": ["type": "string", "description": "The text to find."],
+                "regex": [
+                    "type": "boolean",
+                    "description":
+                        "The text is a regular expression (ICU syntax, at most 1000 characters; ^ and $ match at each line). False by default.",
+                ],
                 "show": [
                     "type": "boolean",
                     "description":

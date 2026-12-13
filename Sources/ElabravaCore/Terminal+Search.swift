@@ -2,25 +2,33 @@ import Foundation
 import GhosttyVt
 
 /// A search of a terminal's history and screen, as the find bar and the
-/// control socket's `search` use it. libghostty-vt's search (`search.h`)
-/// finds the text, also across a row that wrapped, and keeps up with the
-/// output; it compares ASCII letters in either case, so a query with an
-/// upper-case letter keeps only the matches whose text is the query's
-/// (smart case, `Search.isCaseSensitive`). Use it from the terminal's thread.
+/// control socket's `search` use it. The library's search compares bytes,
+/// so the app searches the text itself (`SearchText`): it reads every row
+/// with the library's formatter, joins a row that wrapped to the next,
+/// folds the text as the command palette does, and finds the query, or a
+/// regular expression (`SearchQuery`), then turns each match into its
+/// cells. Use it from the terminal's thread.
 public final class TerminalSearch {
     private let terminal: Terminal
-    private let search: GhosttySearch
     /// What it looks for; empty when it looks for nothing.
-    public private(set) var query = ""
+    public var query: String { pattern.text }
+    /// Whether the query is a regular expression.
+    public var regex: Bool { pattern.regex }
+    /// Why the regular expression finds nothing; nil when it can find.
+    public var problem: String? { pattern.problem }
+    private var pattern = SearchQuery("")
     /// The matches, the newest first: from the bottom of the screen up
     /// through the history. Their rows are those of the last `find` or
     /// `refresh`; `highlights` and `reveal` allow for the rows the history
     /// dropped since.
     public private(set) var matches: [SearchMatch] = []
+    /// False when a regular expression ran out of time
+    /// (`Control.Pattern.regexBudget`): the matches are the newest ones.
+    public private(set) var complete = true
     /// The index in `matches` of the match that Return moves from.
     public private(set) var current: Int?
-    /// The seconds the last `find` or `refresh` took to run the search and
-    /// read its matches.
+    /// The seconds the last `find` or `refresh` took to read the text,
+    /// search it and place its matches.
     public private(set) var cost = 0.0
     /// The cells the find bar covers: `reveal` scrolls a match out from
     /// under it.
@@ -41,27 +49,18 @@ public final class TerminalSearch {
 
     public init(_ terminal: Terminal) {
         self.terminal = terminal
-        var made: GhosttySearch?
-        precondition(ghostty_search_new(nil, &made, terminal.terminal) == GHOSTTY_SUCCESS && made != nil)
-        search = made!
     }
 
     deinit {
         ghostty_tracked_grid_ref_free(anchor)
         ghostty_tracked_grid_ref_free(currentStart)
-        ghostty_search_free(search)
     }
 
-    /// Looks for `query`; the newest match becomes the current one. The
-    /// viewport stays where it is (`reveal`).
-    public func find(_ query: String) {
-        self.query = query
-        let bytes = Array(query.utf8)
-        bytes.withUnsafeBufferPointer { buffer in
-            var needle = GhosttyString(ptr: buffer.baseAddress, len: buffer.count)
-            // An empty needle clears it.
-            _ = ghostty_search_set(search, GHOSTTY_SEARCH_OPT_NEEDLE, &needle)
-        }
+    /// Looks for `query`, a regular expression with `regex`; the newest
+    /// match becomes the current one. The viewport stays where it is
+    /// (`reveal`).
+    public func find(_ query: String, regex: Bool = false) {
+        pattern = SearchQuery(query, regex: regex)
         collect()
         current = matches.isEmpty ? nil : 0
         trackCurrent()
@@ -79,7 +78,6 @@ public final class TerminalSearch {
             ? nil : kept.flatMap { start in matches.firstIndex { $0.start == start } } ?? min(index, matches.count - 1)
         trackCurrent()
     }
-
     /// The next match, toward the older output, round to the newest after
     /// the oldest; the viewport scrolls to it.
     public func next() { move(1) }
@@ -107,7 +105,9 @@ public final class TerminalSearch {
     }
 
     /// "3 of 12" for the find bar.
-    public var count: String { Search.count(current: current, total: matches.count, query: query) }
+    public var count: String {
+        Search.count(current: current, total: matches.count, query: query, complete: complete, problem: problem)
+    }
 
     /// What to highlight on each row of the viewport; nothing while the
     /// matches cannot be placed (`shift`).
@@ -138,9 +138,8 @@ public final class TerminalSearch {
         terminal.track(&currentStart, GridPoint(column: start.column, row: start.row + shift))
     }
 
-    /// Runs the search to the end of the output and reads its matches as
-    /// places in the whole screen. A match is a snapshot that the next
-    /// change of the terminal makes stale, so it is read at once.
+    /// Reads the text of the history and the screen, searches it and
+    /// places its matches in the whole screen.
     private func collect() {
         let clock = ContinuousClock()
         let started = clock.now
@@ -149,81 +148,74 @@ public final class TerminalSearch {
             cost = Double(took.seconds) + Double(took.attoseconds) * 1e-18
         }
         matches = []
+        complete = true
         width = terminal.columns
         if terminal.trackLastRow(&anchor), let row = anchor.flatMap(terminal.screenPoint(tracked:))?.row {
             anchorRow = row
         }
-        guard !query.isEmpty, ghostty_search_run(search) == GHOSTTY_SUCCESS else { return }
-        var buffer = GhosttySelectionBuffer(ptr: nil, cap: 0, len: 0)
-        let sized = ghostty_search_get(search, GHOSTTY_SEARCH_DATA_MATCHES, &buffer)
-        guard sized == GHOSTTY_OUT_OF_SPACE || sized == GHOSTTY_SUCCESS, buffer.len > 0 else { return }
-        var found = [GhosttySelection](repeating: GhosttySelection(), count: buffer.len)
-        let read = found.withUnsafeMutableBufferPointer { storage in
-            buffer = GhosttySelectionBuffer(ptr: storage.baseAddress, cap: storage.count, len: 0)
-            return ghostty_search_get(search, GHOSTTY_SEARCH_DATA_MATCHES, &buffer)
-        }
-        guard read == GHOSTTY_SUCCESS else { return }
-        // Smart case: one formatter reads every match's text.
-        let reader = Search.isCaseSensitive(query) ? TextReader(terminal) : nil
-        let needle = Array(query.utf8)
-        matches.reserveCapacity(buffer.len)
-        for selection in found.prefix(buffer.len) {
-            if let reader, !reader.reads(needle, in: selection) { continue }
-            guard let start = terminal.screenPoint(selection.start), let end = terminal.screenPoint(selection.end)
-            else { continue }
-            matches.append(SearchMatch(start: start, end: end))
-        }
-    }
-}
-
-/// Reads the text of selections as the program wrote it, a row that only
-/// wrapped joined to the next and nothing trimmed, with one formatter and
-/// one buffer for all of them.
-private final class TextReader {
-    private let formatter: GhosttyFormatter?
-    private var buffer: [UInt8] = []
-
-    init(_ terminal: Terminal) {
-        var made: GhosttyFormatter?
-        guard ghostty_formatter_terminal_new(nil, &made, terminal.terminal) == GHOSTTY_SUCCESS, let made else {
-            formatter = nil
-            return
-        }
-        var on = true
-        ghostty_formatter_set(made, GHOSTTY_FORMATTER_OPT_UNWRAP, &on)
-        // Trim is on by default: a query that ends in a space would not match.
-        var off = false
-        ghostty_formatter_set(made, GHOSTTY_FORMATTER_OPT_TRIM, &off)
-        formatter = made
-    }
-
-    deinit { ghostty_formatter_free(formatter) }
-
-    /// Whether the text of `selection` is `bytes`, byte for byte. Text
-    /// longer than `bytes` does not fit the buffer, so nothing longer is
-    /// read.
-    func reads(_ bytes: [UInt8], in selection: GhosttySelection) -> Bool {
-        guard let formatter else { return false }
-        var selection = selection
-        guard ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &selection) == GHOSTTY_SUCCESS else {
-            return false
-        }
-        if buffer.count != bytes.count { buffer = [UInt8](repeating: 0, count: bytes.count) }
-        var written = 0
-        let result = buffer.withUnsafeMutableBufferPointer { storage in
-            ghostty_formatter_format_buf(formatter, storage.baseAddress, storage.count, &written)
-        }
-        return result == GHOSTTY_SUCCESS && written == bytes.count && buffer == bytes
+        guard !pattern.findsNothing else { return }
+        (matches, complete) = terminal.find(pattern)
     }
 }
 
 extension Terminal {
-    /// Every match of `query` in the history and the screen, the newest
-    /// first, as the find bar finds them. The viewport does not move.
-    public func search(_ query: String) -> [SearchMatch] {
-        let search = TerminalSearch(self)
-        search.find(query)
-        return search.matches
+    /// Every match of `query` (a regular expression with `regex`) in the
+    /// history and the screen, the newest first, as the find bar finds
+    /// them. The viewport does not move.
+    public func search(_ query: String, regex: Bool = false) -> [SearchMatch] {
+        find(SearchQuery(query, regex: regex)).matches
+    }
+
+    /// The matches of `query` in the history and the screen, the newest
+    /// first, and whether the search read everything.
+    public func find(_ query: SearchQuery) -> (matches: [SearchMatch], complete: Bool) {
+        guard let text = SearchRows(self) else { return ([], true) }
+        let found = text.bytes.withUnsafeBufferPointer {
+            SearchText.find(
+                query, text: $0, rows: text.rows, wraps: text.wraps, budget: Control.Pattern.regexBudget)
+        }
+        var cells: [Int: [(column: Int, wide: Bool)]] = [:]
+        /// The cell of a scalar of a row: the scalar's place in an ASCII row,
+        /// else from the row's text when it is simple (`SearchCells`), else
+        /// read from the row's cells.
+        func cell(_ place: TextPlace) -> (column: Int, wide: Bool) {
+            guard !text.ascii[place.row] else { return (place.scalar, false) }
+            if cells[place.row] == nil {
+                let bytes = text.bytes[text.rows[place.row]]
+                cells[place.row] =
+                    SearchCells.columns(String(decoding: bytes, as: UTF8.self).unicodeScalars)
+                    ?? scalarCells(row: place.row)
+            }
+            let row = cells[place.row]!
+            return row.isEmpty ? (0, false) : row[min(place.scalar, row.count - 1)]
+        }
+        let matches = found.matches.map { match in
+            let first = cell(match.start)
+            let last = cell(match.end)
+            return SearchMatch(
+                start: GridPoint(column: first.column, row: match.start.row),
+                end: GridPoint(column: min(last.column + (last.wide ? 1 : 0), columns - 1), row: match.end.row))
+        }
+        return (matches, found.complete)
+    }
+
+    /// The cell of each scalar of a row's text, as the formatter writes it:
+    /// a blank cell is a space, and a wide character's spacer cells write
+    /// nothing.
+    func scalarCells(row: Int) -> [(column: Int, wide: Bool)] {
+        var out: [(column: Int, wide: Bool)] = []
+        for column in 0..<columns {
+            guard var ref = ref(GHOSTTY_POINT_TAG_SCREEN, column: column, row: row) else { break }
+            var cell: GhosttyCell = 0
+            var width = GHOSTTY_CELL_WIDE_NARROW
+            if ghostty_grid_ref_cell(&ref, &cell) == GHOSTTY_SUCCESS { ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &width) }
+            if width == GHOSTTY_CELL_WIDE_SPACER_TAIL || width == GHOSTTY_CELL_WIDE_SPACER_HEAD { continue }
+            var content = GHOSTTY_CELL_CONTENT_CODEPOINT
+            ghostty_cell_get(cell, GHOSTTY_CELL_DATA_CONTENT_TAG, &content)
+            let scalars = content == GHOSTTY_CELL_CONTENT_CODEPOINT_GRAPHEME ? max(graphemes(ref).unicodeScalars.count, 1) : 1
+            out.append(contentsOf: repeatElement((column, width == GHOSTTY_CELL_WIDE_WIDE), count: scalars))
+        }
+        return out
     }
 
     /// The row of the whole screen at the top of the viewport.
@@ -257,5 +249,91 @@ extension Terminal {
         guard ghostty_tracked_grid_ref_point(tracked, GHOSTTY_POINT_TAG_SCREEN, &coordinate) == GHOSTTY_SUCCESS
         else { return nil }
         return GridPoint(column: Int(coordinate.x), row: Int(coordinate.y))
+    }
+}
+
+/// The text of every row of the whole screen, as the library's formatter
+/// writes it with no unwrap and no trim: one line per row, a blank cell as
+/// a space, nothing after the last cell written, and the second half of a
+/// wide character as nothing. One formatter call reads it all.
+private struct SearchRows {
+    var bytes: [UInt8] = []
+    /// Each row's range of `bytes`, from row 0 of the whole screen.
+    var rows: [Range<Int>] = []
+    /// Whether each row goes on in the next.
+    var wraps: [Bool] = []
+    /// Whether each row's text is ASCII, so its scalars are its columns.
+    var ascii: [Bool] = []
+
+    init?(_ terminal: Terminal) {
+        var formatter: GhosttyFormatter?
+        guard ghostty_formatter_terminal_new(nil, &formatter, terminal.terminal) == GHOSTTY_SUCCESS, let formatter else {
+            return nil
+        }
+        defer { ghostty_formatter_free(formatter) }
+        var off = false
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &off)
+        ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &off)
+        var text: UnsafeMutablePointer<UInt8>?
+        var length = 0
+        guard ghostty_formatter_format_alloc(formatter, nil, &text, &length) == GHOSTTY_SUCCESS else { return nil }
+        defer { ghostty_free(nil, text, length) }
+        if let text { bytes = Array(UnsafeBufferPointer(start: text, count: length)) }
+        let total = terminal.historyRows + terminal.rowCount
+        var start = 0
+        var isASCII = true
+        for index in 0...bytes.count where rows.count < total {
+            guard index < bytes.count, bytes[index] != 0x0A else {
+                rows.append(start..<index)
+                ascii.append(isASCII)
+                start = index + 1
+                isASCII = true
+                continue
+            }
+            if bytes[index] >= 0x80 { isASCII = false }
+        }
+        wraps = rows.indices.map { row in
+            guard var first = terminal.ref(GHOSTTY_POINT_TAG_SCREEN, column: 0, row: row) else { return false }
+            var raw: GhosttyRow = 0
+            var wrapped = false
+            if ghostty_grid_ref_row(&first, &raw) == GHOSTTY_SUCCESS { ghostty_row_get(raw, GHOSTTY_ROW_DATA_WRAP, &wrapped) }
+            return wrapped
+        }
+    }
+}
+
+/// The cells of a row's text without reading them, for the scripts whose
+/// cells the text alone gives: Latin, Greek, Cyrillic, Hebrew, Arabic and
+/// Persian, with their marks and the zero-width joiners. There each scalar
+/// of width 1 takes a cell and each of width 0 joins the cell before, with
+/// grapheme clustering (mode 2027) on or off. Reading the cells costs far
+/// more, and a search of a long Persian history finds many rows.
+enum SearchCells {
+    /// The cell of each scalar; nil when a scalar is outside those scripts
+    /// (wide, an emoji, a prepend such as U+0600) or a mark starts the row.
+    static func columns(_ scalars: String.UnicodeScalarView) -> [(column: Int, wide: Bool)]? {
+        var out: [(column: Int, wide: Bool)] = []
+        var column = -1
+        for scalar in scalars {
+            guard isSimple(scalar.value) else { return nil }
+            if ghostty_unicode_codepoint_width(scalar.value) != 0 {
+                column += 1
+            } else if column < 0 {
+                return nil
+            }
+            out.append((column, false))
+        }
+        return out
+    }
+
+    private static func isSimple(_ value: UInt32) -> Bool {
+        switch value {
+        case 0x20...0x7E, 0xA0...0xAC, 0xAE...0x52F: true  // Latin, marks, Greek, Cyrillic; not the soft hyphen
+        case 0x591...0x5F4: true  // Hebrew
+        case 0x606...0x61B, 0x61D...0x6DC, 0x6DE...0x6FF: true  // Arabic: not the prepends or the letter mark
+        case 0x750...0x77F, 0xFB50...0xFDFF, 0xFE70...0xFEFE: true  // Arabic supplement and presentation forms
+        case 0x200C, 0x200D, 0x2010...0x2027: true  // the joiners, dashes, quotes and the ellipsis
+        default: false
+        }
     }
 }

@@ -61,12 +61,17 @@ public enum Search {
         query.contains { $0.isUppercase }
     }
 
-    /// The text of the find bar's count: "3 of 12", "No matches", or empty
-    /// when there is no query.
-    public static func count(current: Int?, total: Int, query: String) -> String {
+    /// The text of the find bar's count: "3 of 12", "3 of 12+" when a
+    /// regular expression ran out of time (`complete` false), "No matches",
+    /// "Not valid" for a regular expression with a `problem`, or empty when
+    /// there is no query.
+    public static func count(
+        current: Int?, total: Int, query: String, complete: Bool = true, problem: String? = nil
+    ) -> String {
         if query.isEmpty { return "" }
-        guard total > 0 else { return "No matches" }
-        return "\((current ?? 0) + 1) of \(total)"
+        if problem != nil { return "Not valid" }
+        guard total > 0 else { return complete ? "No matches" : "No matches yet" }
+        return "\((current ?? 0) + 1) of \(total)\(complete ? "" : "+")"
     }
 
     /// The milliseconds the find bar waits after output before it searches

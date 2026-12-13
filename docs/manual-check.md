@@ -12,6 +12,7 @@ The steps that prove by hand what no test can: real keys, real clicks, the Dock,
 ## Keys and the window
 
 - [ ] **Find:** ⌘F, type a word that is in the history, Return, ⇧⌘G, Escape. The bar takes the keys, the match moves, Escape gives the keys back to the terminal.
+- [ ] **Find with Persian and regex:** `printf 'كتاب\n'` (Arabic ك), then ⌘F and type `کتاب` with a Persian input source: the line is found. Click `.*` (or ⌥⌘R), type `\d+`: numbers are found; type `(`: the field turns red and says "Not valid".
 - [ ] **Cursor:** `printf '\e[2 q'`, `'\e[6 q'`, `'\e[4 q'`, then `'\e[1 q'`. Block, bar, underline, then a blinking block; the blink stops in a window behind.
 - [ ] **Folders and prompts:** `cd /tmp`, ⌘T opens in `/tmp`; print some commands, then ⌘↑ and ⌘↓ move between the prompts.
 - [ ] **Closed tabs:** close a tab, then ⇧⌘T opens it again in its folder.

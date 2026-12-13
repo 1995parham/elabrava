@@ -36,10 +36,10 @@ public enum Fuzzy {
     /// so "zoom in" also finds "Zoom In" and "zoomin" does too. An empty
     /// query matches every text with a score of 0.
     public static func match(_ query: String, in text: String) -> Match? {
-        let needle = query.filter { !$0.isWhitespace }.map(fold).filter { !$0.isEmpty }
+        let needle = query.filter { !$0.isWhitespace }.map { fold($0) }.filter { !$0.isEmpty }
         if needle.isEmpty { return Match(score: 0, positions: []) }
         let characters = Array(text)
-        let haystack = characters.map(fold)
+        let haystack = characters.map { fold($0) }
         let m = needle.count
         let n = haystack.count
         guard m <= n else { return nil }
@@ -113,10 +113,13 @@ public enum Fuzzy {
         return ranges
     }
 
-    /// One grapheme as it is compared.
-    static func fold(_ character: Character) -> String {
+    /// One grapheme as it is compared; with `keepingCase`, as find compares
+    /// it for a query with an upper-case letter (smart case).
+    static func fold(_ character: Character, keepingCase: Bool = false) -> String {
         var folded = String(character).folding(
-            options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            options: keepingCase
+                ? [.diacriticInsensitive, .widthInsensitive] : [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+            locale: nil)
         // The joiners, the tatweel and the marks that sit on a letter (the
         // harakat, which the diacritic folding leaves).
         folded.unicodeScalars.removeAll {
