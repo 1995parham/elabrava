@@ -178,6 +178,12 @@ import Testing
         #expect(opener.tab(for: .layout(path: "/l/gone.yaml")) == nil)
         let without = TmuxOpener(tmux: "/t/tmux", tmuxp: nil, layouts: [layout], session: "Main")
         #expect(without.tab(for: .layout(path: "/l/avee.yaml")) == nil)
+        // `[tmux] ssh_agent`: a host's command links a forwarded agent.
+        let agent = TmuxOpener(tmux: "/t/tmux", tmuxp: nil, layouts: [], session: "Main", sshAgent: true)
+        #expect(
+            agent.tab(for: .host("death-star.home"))! == (
+                SSHHosts.command(host: "death-star.home", session: "Main", agent: true), "death-star.home"
+            ))
     }
 }
 

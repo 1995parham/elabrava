@@ -20,8 +20,11 @@
 # Set before the line that sources this file:
 #     ELABRAVA_HOST=name   the name to report, instead of the host's own
 #     ELABRAVA_TITLE=0     leave the title to the shell's prompt or theme
+#     ELABRAVA_SSH_AGENT=0 never ask tmux for the ssh agent
 #
-# It needs nothing but the shell: no other program runs at a prompt. bash
+# It needs nothing but the shell: no other program runs at a prompt, but
+# tmux in a tmux pane whose ssh agent is gone (see _elabrava_remote_agent;
+# ELABRAVA_SSH_AGENT=0 turns that off). bash
 # 4.4 and later reports each command (PS0), with the line from its history
 # (a command kept out of it goes without its line); an older bash reports
 # only the prompt and the folder. Another shell, or a shell that is not
@@ -130,6 +133,30 @@ _elabrava_remote_command() {
     line=${line%%[[:space:]]*}
     case $line in *=*) line= ;; esac
     _elabrava_remote_title "$_elabrava_remote_host: $line"
+}
+
+# [tmux] ssh_agent: in a tmux pane whose agent is gone (the ssh connection
+# that forwarded it ended, or a client with no agent attached), take the
+# session's agent, else the server's, when that one is a socket. Elabrava's
+# ssh tabs give the session a link that each connection points again. tmux
+# runs only when SSH_AUTH_SOCK is not a socket, and when it is unset only at
+# the first prompt. ELABRAVA_SSH_AGENT=0 turns it off.
+_elabrava_remote_agent() {
+    if [ -z "${TMUX-}" ] || [ "${ELABRAVA_SSH_AGENT-}" = 0 ] || [ -S "${SSH_AUTH_SOCK-}" ]; then return 0; fi
+    if [ -z "${SSH_AUTH_SOCK-}" ] && [ -n "${_elabrava_remote_agent_tried-}" ]; then return 0; fi
+    _elabrava_remote_agent_tried=1
+    if _elabrava_remote_agent_from || _elabrava_remote_agent_from -g; then
+        SSH_AUTH_SOCK=$_elabrava_remote_agent_path
+        export SSH_AUTH_SOCK
+    fi
+}
+
+# 0 when tmux's SSH_AUTH_SOCK (show-environment with "$@") is a socket,
+# which is then _elabrava_remote_agent_path.
+_elabrava_remote_agent_from() {
+    _elabrava_remote_agent_path=$(command tmux show-environment "$@" SSH_AUTH_SOCK 2>/dev/null) || return 1
+    _elabrava_remote_agent_path=${_elabrava_remote_agent_path#SSH_AUTH_SOCK=}
+    case $_elabrava_remote_agent_path in /*) [ -S "$_elabrava_remote_agent_path" ] ;; *) return 1 ;; esac
 }
 
 # 0 behind tmux, where a sequence that tmux keeps for itself has to go in
@@ -290,6 +317,7 @@ if [ -n "${ZSH_VERSION-}" ]; then
             _elabrava_remote_running=0
         fi
         _elabrava_remote_report
+        _elabrava_remote_agent
         # The marks go in the prompt, so zsh writes them again each time it
         # draws it; a theme that sets PS1 again gets them again. This hook
         # moves itself last, after a theme's own.
@@ -331,6 +359,7 @@ else
             _elabrava_remote_ran=
         fi
         _elabrava_remote_report
+        _elabrava_remote_agent
         _elabrava_remote_history=${HISTCMD-}
         # The marks go in the prompt (readline draws it again on a resize).
         # This hook runs after the person's PROMPT_COMMAND, so a prompt

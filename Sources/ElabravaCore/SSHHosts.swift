@@ -224,9 +224,15 @@ public enum SSHHosts {
     /// zsh integration's `ssh` does the same, but a tab's command runs in
     /// a shell that has not read it). With `controlPath`, ssh is the master
     /// of a connection the app shares to run tmux on the host
-    /// (`RemoteTmux.masterOptions`).
-    public static func command(host: String, session: String, controlPath: String? = nil) -> String {
-        let tmux = "command -v tmux >/dev/null 2>&1 && exec tmux new-session -A -s \(TmuxTabs.quoted(session))"
+    /// (`RemoteTmux.masterOptions`). With `agent` (`[tmux] ssh_agent`), a
+    /// forwarded agent reaches the session through a link that each
+    /// connection points again (`SSHAgent.remote`).
+    public static func command(host: String, session: String, controlPath: String? = nil, agent: Bool = false) -> String {
+        let attach = "exec tmux new-session -A -s \(TmuxTabs.quoted(session))"
+        let keep = agent ? SSHAgent.remote(session: session) : nil
+        let tmux =
+            "command -v tmux >/dev/null 2>&1 && "
+            + (keep.map { "{ \($0.before)\(attach)\($0.after); }" } ?? attach)
         let shell = "\"${SHELL:-/bin/sh}\""
         let remote = "exec \(shell) -lc \(TmuxTabs.quoted("\(tmux) || exec \(shell) -l"))"
         let shared = controlPath.map { RemoteTmux.masterOptions(controlPath: $0).map(TmuxTabs.quoted) } ?? []

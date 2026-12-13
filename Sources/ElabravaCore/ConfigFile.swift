@@ -611,6 +611,15 @@ public struct ConfigFile: Sendable, Equatable {
         # when the network comes back or the Mac wakes, else after 2, 5, 10,
         # 30 and then every 60 seconds, for 30 minutes. "off": the tab closes.
         reconnect = "ask"
+        # The ssh agent keeps working in tmux. Here, a client with no agent
+        # (an ssh login into this Mac) no longer takes SSH_AUTH_SOCK from
+        # the sessions. On a host, when your ssh config forwards the agent
+        # (ForwardAgent), an ssh tab links ~/.ssh/elabrava/agent-<session>.sock
+        # on the host to the forwarded agent at each connection and gives
+        # the session that link, so panes keep the agent after a reconnect.
+        # A shell with the shell integration takes the session's agent again
+        # at a prompt when its own is gone. false changes nothing.
+        ssh_agent = true
 
         [images]
         # Show the images a program sends with the kitty graphics protocol,

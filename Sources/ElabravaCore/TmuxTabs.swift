@@ -32,11 +32,14 @@ public enum TmuxTabs {
         /// tmux's default server runs under the app's launch agent
         /// (`TmuxServer`), also with the tabs off.
         public var launchAgent: Bool
+        /// The ssh agent keeps working in the sessions' panes, here and on
+        /// an ssh tab's host (`SSHAgent`).
+        public var sshAgent: Bool
 
         public init(
             enabled: Bool, session: String, layout: String = "", follow: Bool = true, notify: Bool = true,
             reconnect: ReconnectMode = .ask, hostLayout: Bool = true, picker: [TmuxPicker.Rule] = [],
-            launchAgent: Bool = true
+            launchAgent: Bool = true, sshAgent: Bool = true
         ) {
             self.enabled = enabled
             self.session = session
@@ -47,6 +50,7 @@ public enum TmuxTabs {
             self.hostLayout = hostLayout
             self.picker = picker
             self.launchAgent = launchAgent
+            self.sshAgent = sshAgent
         }
     }
 

@@ -36,6 +36,8 @@ public enum ShellIntegration {
     /// The environment of `shell` with the integration in `folder` (the
     /// app's `shell-integration`), for a tab that runs `command` (nil: the
     /// interactive shell), and `sshTerminfo` sets `ELABRAVA_SSH_TERMINFO`.
+    /// `sshAgent` false (`[tmux] ssh_agent`) sets `ELABRAVA_SSH_AGENT=0`,
+    /// which turns off the prompt hook that takes tmux's agent again.
     ///
     /// - zsh: ZDOTDIR is `folder/zsh` and the person's own ZDOTDIR, when
     ///   they have one, goes in `ELABRAVA_ZSH_ZDOTDIR`, also for a command.
@@ -50,7 +52,8 @@ public enum ShellIntegration {
     /// Another shell, or a folder without the shell's files, keeps
     /// `environment` as it is.
     public static func environment(
-        _ environment: [String: String], shell: String, folder: URL?, sshTerminfo: Bool = false, command: String? = nil
+        _ environment: [String: String], shell: String, folder: URL?, sshTerminfo: Bool = false, sshAgent: Bool = true,
+        command: String? = nil
     ) -> [String: String] {
         guard let folder else { return environment }
         var changed = environment
@@ -81,6 +84,7 @@ public enum ShellIntegration {
             return environment
         }
         if sshTerminfo { changed[sshTerminfoVariable] = "1" }
+        if !sshAgent { changed[SSHAgent.variable] = "0" }
         return changed
     }
 
