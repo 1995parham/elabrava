@@ -31,7 +31,8 @@ public enum Control {
         case wait(tab: Int, pattern: Pattern, timeoutMilliseconds: Int)
         case close(tab: Int)
         /// Every match of `text`; `show` also opens the tab's find bar with it.
-        case search(tab: Int, text: String, show: Bool)
+        /// `regex`: `text` is a regular expression (`SearchQuery`).
+        case search(tab: Int, text: String, show: Bool, regex: Bool)
         case links(tab: Int)
         /// Reads the config file again and applies it to every window.
         case reload
@@ -83,7 +84,7 @@ public enum Control {
             case .status(.tab(let tab), _), .ask(.tab(let tab), _, _, _, _), .help(.tab(let tab)): tab
             case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply, .help: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
-                .search(let tab, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
+                .search(let tab, _, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
                 .palette(let tab, _, _), .color(let tab, _), .hints(let tab):
                 tab
             }
@@ -302,7 +303,9 @@ public enum Control {
             return .close(tab: try tab())
         case "search":
             guard let text = try string("text"), !text.isEmpty else { throw Failure(.badRequest, "`search` needs `text`.") }
-            return .search(tab: try tab(), text: text, show: try flag("show") ?? false)
+            let regex = try flag("regex") ?? false
+            if regex, let problem = SearchQuery(text, regex: true).problem { throw Failure(.badRequest, problem) }
+            return .search(tab: try tab(), text: text, show: try flag("show") ?? false, regex: regex)
         case "links":
             return .links(tab: try tab())
         case "hints":
@@ -583,11 +586,17 @@ public enum Control {
     /// newest first, and the rows of history above the screen. A row counts
     /// from the oldest row of the history, so `row - history` is the row
     /// in `screen`'s lines, and a negative one is in the history. Case is
-    /// ignored unless the text has an upper-case letter.
-    public static func search(_ text: String, matches: [SearchMatch], history: Int) -> JSON {
+    /// ignored unless the text has an upper-case letter, and the text is
+    /// folded as the find bar folds it (`SearchQuery`). `complete` is false
+    /// when a regular expression ran out of time: the matches are the
+    /// newest ones.
+    public static func search(
+        _ text: String, matches: [SearchMatch], history: Int, regex: Bool = false, complete: Bool = true
+    ) -> JSON {
         func place(_ point: GridPoint) -> JSON { ["row": .int(point.row), "column": .int(point.column)] }
         return [
-            "text": .string(text), "total": .int(matches.count), "history": .int(history),
+            "text": .string(text), "regex": .bool(regex), "complete": .bool(complete), "total": .int(matches.count),
+            "history": .int(history),
             "matches": .array(matches.map { ["start": place($0.start), "end": place($0.end)] }),
         ]
     }

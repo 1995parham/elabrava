@@ -28,6 +28,7 @@ public enum ControlCommand {
           Elabrava ctl wait tab=1 status=blocked timeout_ms=60000
           Elabrava ctl screen tab=1
           Elabrava ctl search tab=1 text=error show=true
+          Elabrava ctl search tab=1 'text=err(or)?s?' regex=true
           Elabrava ctl reload
           Elabrava ctl zoom tab=1 step=in
           Elabrava ctl quick action=status

@@ -215,10 +215,10 @@ import Testing
 
     @Test func theControlSocketSearches() throws {
         let call = try Control.parse(#"{"id":1,"method":"search","params":{"tab":2,"text":"سلام","show":true}}"#).get()
-        #expect(call.call == .search(tab: 2, text: "سلام", show: true))
+        #expect(call.call == .search(tab: 2, text: "سلام", show: true, regex: false))
         #expect(call.call.tab == 2)
         let plain = try Control.parse(#"{"id":1,"method":"search","params":{"tab":2,"text":"a"}}"#).get()
-        #expect(plain.call == .search(tab: 2, text: "a", show: false))
+        #expect(plain.call == .search(tab: 2, text: "a", show: false, regex: false))
         for bad in [
             #"{"id":1,"method":"search","params":{"tab":2}}"#, #"{"id":1,"method":"search","params":{"tab":2,"text":""}}"#,
             #"{"id":1,"method":"search","params":{"tab":2,"text":"a","show":"yes"}}"#,

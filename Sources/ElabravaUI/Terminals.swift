@@ -201,10 +201,14 @@ final class Terminals {
         case .close(let tab):
             entries[tab]!.window.close()
             answer([:])
-        case .search(let tab, let text, let show):
+        case .search(let tab, let text, let show, let regex):
             let view = entries[tab]!.view
-            if show { view.showFind(text) }
-            answer(Control.search(text, matches: view.terminal.search(text), history: view.terminal.historyRows))
+            if show { view.showFind(text, regex: regex) }
+            let found = view.terminal.find(SearchQuery(text, regex: regex))
+            answer(
+                Control.search(
+                    text, matches: found.matches, history: view.terminal.historyRows, regex: regex,
+                    complete: found.complete))
         case .links(let tab):
             answer(Control.links(entries[tab]!.view.terminal.activeLinks()))
         case .hints(let tab):
