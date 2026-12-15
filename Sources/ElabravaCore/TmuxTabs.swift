@@ -127,6 +127,24 @@ public enum TmuxTabs {
         return session?.isEmpty == false ? session : nil
     }
 
+    /// The pane (`%3`) whose tty is `tty` (`/dev/ttys012`); nil when no
+    /// pane of the server has it.
+    public static func pane(ofTTY tty: String, tmux: String, environment: [String: String], server: String? = nil) -> String? {
+        let lines = lines(
+            tmux: tmux, ["list-panes", "-a", "-F", "#{pane_tty} #{pane_id}"], environment: environment, server: server,
+            timeout: 2)
+        return lines.flatMap { pane(ofTTY: tty, in: $0) }
+    }
+
+    /// The pane of `tty` in the lines of `list-panes -a -F '#{pane_tty} #{pane_id}'`.
+    static func pane(ofTTY tty: String, in lines: [String]) -> String? {
+        for line in lines {
+            let parts = line.split(separator: " ")
+            if parts.count == 2, parts[0] == tty, parts[1].first == "%" { return String(parts[1]) }
+        }
+        return nil
+    }
+
     /// The lines tmux writes for `arguments`; empty when no server runs,
     /// nil when tmux fails otherwise or does not answer within `timeout`,
     /// so that a caller does not take a failure for a server with nothing.

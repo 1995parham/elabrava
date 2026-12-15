@@ -198,6 +198,9 @@ extension TerminalView: NSMenuItemValidation {
         if menuItem.action == #selector(copy(_:)) { return terminal.selectionRange != nil }
         if menuItem.action == #selector(copyWithColors(_:)) { return canCopyWithColors(menuItem) }
         if let enabled = validateCommandOutput(menuItem) { return enabled }
+        if menuItem.action == #selector(fillPassword(_:)) {
+            return onFillPassword != nil && settings.secrets.keychain && secretPanel == nil
+        }
         if menuItem.action == #selector(findNext(_:)) || menuItem.action == #selector(findPrevious(_:)) {
             return findBar?.search.matches.isEmpty == false
         }

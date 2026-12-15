@@ -40,6 +40,8 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
     lazy var claudePlugin = ClaudePluginInstaller(environment: ProcessInfo.processInfo.environment)
     /// The session across launches and the closed tabs (`ElabravaApp+Session.swift`).
     var session: SessionKeeper?
+    /// The secret panel's rules and the login keychain (`ElabravaApp+Secrets.swift`).
+    lazy var secretBroker = SecretBroker(store: KeychainStore(), check: DeviceOwnerCheck(), keychain: true)
     /// Secure keyboard entry (`ElabravaApp+SecureInput.swift`).
     var secureKeyboard: SecureKeyboard?
     /// The lines of ⌘T's tmux list that were opened, the latest first
@@ -89,6 +91,18 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         }
         if arguments.first == "mcp" {
             exit(MCPServer.run(environment: ProcessInfo.processInfo.environment))
+        }
+        // gpg-agent's pinentry and sudo's and ssh's askpass, through the
+        // scripts in Contents/Resources/bin (`docs/specs/secrets.md`).
+        if arguments.first == "pinentry" {
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+            exit(
+                PinentryCommand.run(
+                    arguments: Array(arguments.dropFirst()), environment: ProcessInfo.processInfo.environment,
+                    version: version))
+        }
+        if arguments.first == "askpass" {
+            exit(AskpassCommand.run(arguments: Array(arguments.dropFirst()), environment: ProcessInfo.processInfo.environment))
         }
         // The launch agent of `[tmux] launch_agent` runs the binary in this mode.
         if arguments.first == TmuxServer.mode { exit(runTmuxServer()) }
@@ -148,6 +162,7 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
             guard let self else { return then(nil) }
             tab(ofPane: pane, then: then)
         }
+        startSecrets()
         Self.showAgentItem(settings, in: NSApp.mainMenu)
         live.onChange = { [weak self] settings in self?.apply(settings, environment: environment) }
         live.onProblem = { [terminals] problem in (terminals.frontWindow as? TerminalWindow)?.showBanner(problem) }
@@ -389,6 +404,9 @@ public final class ElabravaApp: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: "Find Next", action: #selector(TerminalView.findNext(_:)), keyEquivalent: "g")
         edit.addItem(withTitle: "Find Previous", action: #selector(TerminalView.findPrevious(_:)), keyEquivalent: "G")
         edit.addItem(withTitle: "Hints", action: #selector(TerminalView.showHints(_:)), keyEquivalent: "H")
+        let fill = edit.addItem(
+            withTitle: "Fill Password…", action: #selector(TerminalView.fillPassword(_:)), keyEquivalent: "f")
+        fill.keyEquivalentModifierMask = [.command, .option]
         let view = NSMenu(title: "View")
         view.addItem(withTitle: "Bigger", action: #selector(TerminalView.increaseFontSize(_:)), keyEquivalent: "+")
         // ⌘= is ⌘+ without Shift, as in Safari and Terminal.

@@ -30,6 +30,8 @@ struct TerminalFactory {
             environment["ELABRAVA_SOCKET"] = control.path
             environment["ELABRAVA_TAB"] = String(tab)
         }
+        environment = AskpassCommand.environment(
+            environment, program: ElabravaApp.helper("elabrava-askpass"), enabled: settings.secrets.askpass)
         if settings.shellIntegration {
             environment = ShellIntegration.environment(
                 environment, shell: settings.shell, folder: ElabravaApp.shellIntegration, sshTerminfo: settings.sshTerminfo,
@@ -56,6 +58,7 @@ struct TerminalFactory {
                 app.agents.refresh()
             }
         }
+        view.onFillPassword = { [weak app] view in app?.fillPassword(in: view) }
         view.secureManual = { [weak secure] in secure?.manual ?? false }
         view.hasKeys = { [weak secure, weak view] in view != nil && secure?.keyed === view }
         view.onPasswordPrompt = { [weak secure] in secure?.refresh() }
