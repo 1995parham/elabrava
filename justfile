@@ -50,6 +50,8 @@ app: vt
     cp Support/LaunchAgents/*.plist {{ APP }}/Contents/Library/LaunchAgents/
     # The shell integration: zsh reads shell-integration/zsh as its ZDOTDIR, bash shell-integration/bash, fish shell-integration/fish through XDG_DATA_DIRS.
     cp -R Support/shell-integration {{ APP }}/Contents/Resources/
+    # gpg's pinentry and sudo's and ssh's askpass (docs/specs/secrets.md), which run the app's binary.
+    cp -R Support/bin {{ APP }}/Contents/Resources/
     # The terminfo entry, which a tab's TERMINFO names. macOS's own tic, so that macOS's ncurses (6.0) reads it too.
     /usr/bin/tic -x -o {{ APP }}/Contents/Resources/terminfo Support/xterm-elabrava.terminfo
     TERMINFO={{ APP }}/Contents/Resources/terminfo /usr/bin/infocmp -x xterm-elabrava > /dev/null

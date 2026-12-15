@@ -659,6 +659,18 @@ public struct ConfigFile: Sendable, Equatable {
         # line by line). A lock shows in the tab's title meanwhile.
         auto_secure_input = true
 
+        [secrets]
+        # gpg's pinentry (pinentry-elabrava), sudo's and ssh's askpass
+        # (elabrava-askpass) and Edit > Fill Password ask in a panel over
+        # the tab that needs the secret. Save a secret in the login keychain
+        # when you tick the panel's box, and use a saved one after Touch ID
+        # or your Mac's password. Off: nothing is saved or read, and Fill
+        # Password is not in the menu.
+        keychain = true
+        # Give each tab SUDO_ASKPASS and, when it has none, SSH_ASKPASS,
+        # both naming elabrava-askpass, so "sudo -A" asks in the panel.
+        askpass = true
+
         [tab_colors]
         # A colour for each tab, so you tell them apart at a glance. Each
         # rule is "kind:pattern colour", and the first that matches colours

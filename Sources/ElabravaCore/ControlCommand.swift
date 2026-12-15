@@ -48,6 +48,9 @@ public enum ControlCommand {
           Elabrava ctl reply pane=%3 host=death-star text="go on"
           Elabrava ctl color tab=1 color=#e5484d
           Elabrava ctl color tab=1 color=
+          Elabrava ctl secret description="Password for web1:" timeout_ms=60000
+          Elabrava ctl secret kind=confirm description="Deploy to production?"
+          Elabrava ctl forget key=gpg:n/0123ABCD
         """
 
     /// The request line for the arguments after `ctl`, or a message.
@@ -76,7 +79,7 @@ public enum ControlCommand {
                 params[key] = value
             }
         }
-        let tabless: Set = ["list", "open", "reload", "quick", "session", "agents", "reply"]
+        let tabless: Set = ["list", "open", "reload", "quick", "session", "agents", "reply", "forget"]
         // In a tmux pane `$ELABRAVA_TAB` is the tab that was there when the
         // pane started, which a restart of the app changes: `status` names
         // the pane, and the app finds its tab.
@@ -94,6 +97,7 @@ public enum ControlCommand {
 
     private static let textKeys: Set = [
         "text", "regex", "command", "directory", "title", "msg", "app", "id", "pane", "color", "host", "always",
+        "kind", "tty", "description", "prompt", "error", "repeat", "ok", "cancel", "not_ok", "key",
     ]
 
     public struct Usage: Error, Equatable {

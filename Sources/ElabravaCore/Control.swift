@@ -81,11 +81,18 @@ public enum Control {
         /// The whole history and screen of the tab, as plain text, HTML or
         /// VT (`Export`): in the answer, or written to the file `path`.
         case history(tab: Int, format: Export.Format, path: String?)
+        /// A secret, a confirmation or a message from the person, in the
+        /// secret panel over the tab that asks (`SecretRequest`); the answer
+        /// waits for the person or the request's time.
+        case secret(SecretRequest)
+        /// Deletes a request's saved secret (`SecretKey`).
+        case forget(SecretKey)
 
         public var tab: Int? {
             switch self {
             case .status(.tab(let tab), _), .ask(.tab(let tab), _, _, _, _), .help(.tab(let tab)): tab
-            case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply, .help: nil
+            // A secret's tab is a hint: a request for a closed tab goes to the tab in front.
+            case .list, .open, .reload, .quick, .session, .status, .ask, .agents, .reply, .help, .secret, .forget: nil
             case .send(let tab, _), .keys(let tab, _), .screen(let tab), .wait(let tab, _, _), .close(let tab),
                 .search(let tab, _, _, _), .links(let tab), .zoom(let tab, _), .output(let tab, _, _), .commands(let tab),
                 .palette(let tab, _, _), .color(let tab, _), .hints(let tab), .history(let tab, _, _):
@@ -417,6 +424,13 @@ public enum Control {
             return .ask(
                 target, report: report, id: try string("id") ?? "", always: try string("always").flatMap(askRule),
                 timeoutMilliseconds: timeout)
+        case "secret":
+            return .secret(try SecretRequest.parse(params))
+        case "forget":
+            guard let text = try string("key"), let key = SecretKey(text) else {
+                throw Failure(.badRequest, "`key` is gpg:<keyinfo> or askpass:<prompt>.")
+            }
+            return .forget(key)
         case "color":
             let text = try string("color") ?? ""
             guard text.isEmpty || TabColors.Color(text) != nil else {
@@ -488,7 +502,7 @@ public enum Control {
     public static let methods = [
         "list", "open", "send", "keys", "screen", "wait", "close", "search", "links", "reload", "zoom", "quick", "output",
         "commands", "palette", "help", "session", "status", "ask", "agents", "reply", "color", "hints",
-        "history",
+        "history", "secret", "forget",
     ]
 
     static var keyNames: String {

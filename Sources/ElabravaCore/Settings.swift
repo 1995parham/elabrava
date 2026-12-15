@@ -142,6 +142,8 @@ public struct Settings: Sendable, Equatable {
     public var hideWhileTyping = true
     /// Secure keyboard entry (`[security]`).
     public var security = Settings.securityDefaults
+    /// The secret panel, the keychain and the askpass (`[secrets]`).
+    public var secrets = Settings.secretsDefaults
     /// A colour for each tab, by rules (`[tab_colors]`).
     public var tabColors = TabColors.Options()
     /// A command of the person's own for every notice (`[notifications]
@@ -320,6 +322,9 @@ public struct Settings: Sendable, Equatable {
         security = SecureInput.Options(
             manual: take("security.secure_input", config.bool, else: secure.manual),
             automatic: take("security.auto_secure_input", config.bool, else: secure.automatic))
+        secrets = SecretOptions(
+            keychain: take("secrets.keychain", config.bool, else: fallback.secrets.keychain),
+            askpass: take("secrets.askpass", config.bool, else: fallback.secrets.askpass))
         // A rule that cannot be read is named with what is wrong with it.
         var rules = fallback.tabColors.rules
         if config["tab_colors.rules"] != nil {
@@ -434,4 +439,6 @@ public struct Settings: Sendable, Equatable {
     static let agentStatusDefaults = AgentStatusOptions(enabled: true, notify: true, menuBar: false, remindAfter: 0)
     /// `[security]`'s defaults, as the template writes them.
     static let securityDefaults = SecureInput.Options(manual: false, automatic: true)
+    /// `[secrets]`'s defaults, as the template writes them.
+    static let secretsDefaults = SecretOptions(keychain: true, askpass: true)
 }

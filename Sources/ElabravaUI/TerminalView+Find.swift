@@ -72,6 +72,7 @@ extension TerminalView {
         placeFindBar()
         placePalette()
         placeNotificationsBanner()
+        placeSecretPanels()
     }
 
     /// The highlights of a row of the viewport, in the search colours: the

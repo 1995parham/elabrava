@@ -1,0 +1,6 @@
+#!/bin/sh
+# gpg-agent's pinentry-program: Elabrava's panel over the tab that runs gpg,
+# or another pinentry when Elabrava is not running (docs/specs/secrets.md).
+# A link to this file works too: the path is resolved first.
+here=$(/usr/bin/dirname "$(/bin/realpath "$0")")
+exec "$here/../../MacOS/Elabrava" pinentry "$@"

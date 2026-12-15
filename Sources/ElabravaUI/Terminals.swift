@@ -57,6 +57,11 @@ final class Terminals {
     /// The control socket's `reply`, answered when tmux has taken the text
     /// or failed; the app delegate sets it (`AgentsController`).
     var onReply: ((String, String?, String, @escaping (Result<JSON, Control.Failure>) -> Void) -> Void)?
+    /// The control socket's `secret`, answered when the person has; the
+    /// app delegate sets it (`ElabravaApp+Secrets`).
+    var onSecret: ((SecretRequest, @escaping (Result<SecretRequest.Answer, Control.Failure>) -> Void) -> Void)?
+    /// The control socket's `forget`; the app delegate sets it.
+    var onForget: ((SecretKey, @escaping (Bool) -> Void) -> Void)?
     /// What macOS lets the notifications do, for `list` (`NotificationPermission.report`);
     /// the app delegate sets it.
     var notifications: (() -> String)?
@@ -306,6 +311,17 @@ final class Terminals {
         case .color(let tab, let color):
             entries[tab]!.view.choose(color)
             answer(info(tab))
+        case .secret(let request):
+            guard let onSecret else { return fail(.badRequest, "Elabrava cannot ask for a secret now.") }
+            onSecret(request) { result in
+                switch result {
+                case .success(let secret): answer(secret.json)
+                case .failure(let failure): reply(Control.Response(id: id, error: failure))
+                }
+            }
+        case .forget(let key):
+            guard let onForget else { return fail(.badRequest, "Elabrava cannot forget a secret now.") }
+            onForget(key) { answer(["forgotten": .bool($0)]) }
         }
     }
 
@@ -331,6 +347,14 @@ final class Terminals {
 
     /// The view of tab `tab`; nil when it closed.
     func view(ofTab tab: Int) -> TerminalView? { entries[tab]?.view }
+
+    /// The tab whose pty is `tty` (`/dev/ttys004`); nil when none is.
+    func tab(ofTTY tty: String) -> Int? {
+        entries.first { $0.value.view.pty?.terminalName == tty }?.key
+    }
+
+    /// The window of tab `tab`; nil when it closed.
+    func window(ofTab tab: Int) -> NSWindow? { entries[tab]?.window }
 
     private func info(_ tab: Int) -> JSON {
         let view = entries[tab]!.view

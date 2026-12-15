@@ -1,0 +1,5 @@
+#!/bin/sh
+# SUDO_ASKPASS and SSH_ASKPASS: Elabrava's panel over the tab that asks
+# (docs/specs/secrets.md). A link to this file works too.
+here=$(/usr/bin/dirname "$(/bin/realpath "$0")")
+exec "$here/../../MacOS/Elabrava" askpass "$@"

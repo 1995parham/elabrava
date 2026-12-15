@@ -143,6 +143,10 @@ public final class TerminalView: NSView {
     var keyBindings = KeyBindingState()
     /// The scroll indicator at the right edge (`TerminalView+ScrollIndicator`).
     var scrolling = ScrollIndicatorState()
+    /// The secret panel's waiting requests (`TerminalView+Secrets`).
+    var secrets = SecretPanelState()
+    /// Edit › Fill Password; the app delegate sets it.
+    var onFillPassword: ((TerminalView) -> Void)?
 
     /// A terminal with the shell, or with `command` run by the shell
     /// (`-c`), in `directory` (the home folder when nil).
@@ -466,6 +470,7 @@ public final class TerminalView: NSView {
     /// Hangs up on the program, as when the window closes.
     func hangUp() {
         endAsks()
+        cancelSecrets()
         reconnect.stop()
         pty?.terminate()
         leaveWindow()
