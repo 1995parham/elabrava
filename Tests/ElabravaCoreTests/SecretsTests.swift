@@ -177,6 +177,18 @@ import Testing
         #expect(PinentryCommand.fallback(environment: [:], runs: { _ in false }) == nil)
     }
 
+    /// gpg-agent closed the pipe while the panel waited: the answer fails,
+    /// and the pinentry does not end with an exception (a crash on 2026-12-16).
+    @Test func aWriteToAClosedPipeFailsAndDoesNotCrash() throws {
+        var fds: [Int32] = [0, 0]
+        try #require(pipe(&fds) == 0)
+        defer { close(fds[1]) }
+        _ = fcntl(fds[1], F_SETNOSIGPIPE, 1)
+        #expect(StandardStream.write("OK\n", to: fds[1]))
+        close(fds[0])
+        #expect(!StandardStream.write("D secret\nOK\n", to: fds[1]))
+    }
+
     // MARK: The broker
 
     private func gpgRequest() -> SecretRequest {

@@ -72,36 +72,64 @@ public enum PinentryCommand {
         let path = Control.socketPath(environment: environment)
         guard SecretClient.running(path: path) else {
             guard let fallback = fallback(environment: environment) else {
-                FileHandle.standardError.write(
-                    Data("pinentry-elabrava: Elabrava is not running, and no other pinentry was found.\n".utf8))
+                StandardStream.write(
+                    "pinentry-elabrava: Elabrava is not running, and no other pinentry was found.\n", to: STDERR_FILENO)
                 return 1
             }
             let argv = ([fallback] + arguments).map { strdup($0) } + [nil]
             execv(fallback, argv)
-            FileHandle.standardError.write(Data("pinentry-elabrava: \(fallback): \(String(cString: strerror(errno)))\n".utf8))
+            StandardStream.write("pinentry-elabrava: \(fallback): \(String(cString: strerror(errno)))\n", to: STDERR_FILENO)
             return 1
         }
+        // gpg-agent can close the pipe while the panel waits (its client
+        // was stopped): the answer then has nobody to read it, and the
+        // pinentry ends with an error, never with SIGPIPE or an exception.
+        signal(SIGPIPE, SIG_IGN)
         var pinentry = Pinentry(version: version, pid: getpid(), user: (getuid(), getgid()))
-        write([pinentry.greeting])
+        guard write([pinentry.greeting]) else { return 1 }
         while let line = readLine(strippingNewline: true) {
+            let written: Bool
             switch pinentry.handle(line) {
             case .reply(let lines):
-                write(lines)
+                written = write(lines)
             case .end(let lines):
-                write(lines)
-                return 0
+                return write(lines) ? 0 : 1
             case .forget(let key):
                 SecretClient.forget(key, path: path)
-                write(["OK"])
+                written = write(["OK"])
             case .ask(let request, let pending):
-                write(pinentry.answer(SecretClient.ask(request, path: path), for: pending))
+                written = write(pinentry.answer(SecretClient.ask(request, path: path), for: pending))
             }
+            guard written else { return 1 }
         }
         return 0
     }
 
-    private static func write(_ lines: [String]) {
-        FileHandle.standardOutput.write(Data(lines.map { $0 + "\n" }.joined().utf8))
+    private static func write(_ lines: [String]) -> Bool {
+        StandardStream.write(lines.map { $0 + "\n" }.joined(), to: STDOUT_FILENO)
+    }
+}
+
+/// Writes to stdout and stderr with `write(2)`. `FileHandle.write(_:)`
+/// raises an Objective-C exception when the reader closed the pipe, and
+/// that ends the process with SIGABRT.
+enum StandardStream {
+    /// Whether all of `text` was written to `fd`.
+    @discardableResult
+    static func write(_ text: String, to fd: Int32) -> Bool {
+        let data = Data(text.utf8)
+        return data.withUnsafeBytes { buffer in
+            var offset = 0
+            while offset < buffer.count {
+                let written = Darwin.write(fd, buffer.baseAddress! + offset, buffer.count - offset)
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    return false
+                }
+                offset += written
+            }
+            return true
+        }
     }
 }
 
@@ -150,13 +178,14 @@ public enum AskpassCommand {
     public static func run(arguments: [String], environment: [String: String]) -> Int32 {
         let path = Control.socketPath(environment: environment)
         guard SecretClient.running(path: path) else {
-            FileHandle.standardError.write(
-                Data("elabrava-askpass: Elabrava is not running (no control socket at \(path)).\n".utf8))
+            StandardStream.write(
+                "elabrava-askpass: Elabrava is not running (no control socket at \(path)).\n", to: STDERR_FILENO)
             return 1
         }
         let request = request(arguments: arguments, environment: environment, tty: SecretClient.controllingTerminal())
         let (text, code) = output(SecretClient.ask(request, path: path))
-        if let text { FileHandle.standardOutput.write(Data(text.utf8)) }
+        signal(SIGPIPE, SIG_IGN)
+        if let text, !StandardStream.write(text, to: STDOUT_FILENO) { return 1 }
         return code
     }
 }
