@@ -49,7 +49,7 @@ struct TerminalFactory {
                 DesktopNotice(kind: DesktopNotice.Kind(state), title: title, body: body, tab: tab, pane: pane), ask: ask,
                 offersAlways: offersAlways)
         }
-        view.onAskEnded = { [notices] ask in notices.notifier.remove(ask: ask) }
+        view.onAskEnded = { [notices] ask in notices.notifier.remove(ask) }
         view.onDenial = { [weak view, folderGuard] in folderGuard.check(from: view?.window) }
         view.status.onChange = { [weak app] in
             app?.dock.refresh()

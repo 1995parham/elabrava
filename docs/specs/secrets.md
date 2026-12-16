@@ -57,7 +57,7 @@ Each secret is one item of the platform's store: on macOS a generic password of 
 | `save` | The panel may offer "Save in Keychain" (default false). |
 | `timeout_ms` | 1000 to 600000, default 300000. The panel closes after it, and the answer is the error `timeout`. |
 
-The tab: the tab whose pty is `tty`; else the tmux tab whose client shows the session of the pane whose tty is `tty`; else the tab `tab`; else the selected tab of the window in front; else a new window. The app shows the tab, comes in front and opens the panel over it. One panel at a time per tab: a second request for the same tab waits.
+The tab: the tab whose pty is `tty`; else the tmux tab whose client shows the session of the pane whose tty is `tty`; else the tab `tab`; else the selected tab of the window in front; else a new window. The app shows the tab, comes in front and opens the panel over it. When the app is still not active a moment later (macOS lets the app in front keep its place), the Dock icon bounces until the app comes forward and, with desktop notifications on, a notification names the request; a click on it shows the tab. Both go when the panel ends. One panel at a time per tab: a second request for the same tab waits.
 
 The answer of a `pin`: `{"secret":"…","from_store":true|false}`, or `{"canceled":true}`. Of a `confirm`: `{"confirmed":true|false}` (false for `not_ok`), or `{"canceled":true}`. Of a `message`: `{}`. A request that the person closes with Escape is canceled.
 

@@ -33,8 +33,12 @@ extension ElabravaApp {
             guard let self else { return reply(.success(.canceled)) }
             Task {
                 let answer = await self.secretBroker.answer(request) { [weak self] request, offersSave, done in
-                    guard let self, let view = showSecretTab(tab) else { return done(.canceled) }
-                    view.askSecret(request, offersSave: offersSave, done: done)
+                    guard let self, let (shown, view) = showSecretTab(tab) else { return done(.canceled) }
+                    let called = callPerson(request, tab: shown)
+                    view.askSecret(request, offersSave: offersSave) { result in
+                        called.end()
+                        done(result)
+                    }
                 }
                 reply(answer)
             }
@@ -62,21 +66,44 @@ extension ElabravaApp {
     }
 
     /// Shows tab `tab` in front, with the app active, or a new window when
-    /// it is nil or closed; its view.
-    private func showSecretTab(_ tab: Int?) -> TerminalView? {
+    /// it is nil or closed; the tab shown and its view.
+    private func showSecretTab(_ tab: Int?) -> (Int, TerminalView)? {
+        let shown: Int
         let window: NSWindow
         let view: TerminalView
         if let tab, let found = terminals.window(ofTab: tab), let tabView = terminals.view(ofTab: tab) {
-            window = found
-            view = tabView
+            (shown, window, view) = (tab, found, tabView)
         } else {
-            guard let (_, opened, openedView) = terminals.open() else { return nil }
-            window = opened
-            view = openedView
+            guard let opened = terminals.open() else { return nil }
+            (shown, window, view) = opened
         }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
-        return view
+        return (shown, view)
+    }
+
+    /// A request for a password while the app stays behind: macOS may keep
+    /// the app in front where it is (cooperative activation), so the panel
+    /// waits unseen. When the app is still not active a moment after the
+    /// request, the Dock icon bounces until the app comes forward, and a
+    /// notification (with `[notifications] desktop`) shows the tab on a
+    /// click. Both go when the panel ends.
+    private func callPerson(_ request: SecretRequest, tab: Int) -> SecretCall {
+        let call = SecretCall(notifier: notifier)
+        let desktop = live?.settings.desktopNotifications ?? false
+        Task { @MainActor [weak call] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let call, !call.ended, !NSApp.isActive else { return }
+            call.bounce = NSApp.requestUserAttention(.criticalRequest)
+            guard desktop else { return }
+            let lines = [request.description, request.prompt].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            call.notice = "secret-\(UUID().uuidString)"
+            notifier.show(
+                title: request.title.isEmpty ? "A password is asked for" : request.title,
+                body: lines.first { !$0.isEmpty } ?? "Elabrava asks for a password.",
+                place: Agents.Place(tab: tab), identifier: call.notice)
+        }
+        return call
     }
 
     /// Edit › Fill Password over `view`.
@@ -108,5 +135,24 @@ extension ElabravaApp {
                 break
             }
         }
+    }
+}
+
+/// The Dock bounce and the notification of one password request that came
+/// while the app was behind (`ElabravaApp.callPerson`).
+@MainActor
+final class SecretCall {
+    private let notifier: Notifier
+    var bounce: Int?
+    var notice: String?
+    private(set) var ended = false
+
+    init(notifier: Notifier) { self.notifier = notifier }
+
+    /// The panel ended: the bounce stops and the notification goes.
+    func end() {
+        ended = true
+        if let bounce { NSApp.cancelUserAttentionRequest(bounce) }
+        if let notice { notifier.remove(notice) }
     }
 }

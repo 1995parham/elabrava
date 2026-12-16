@@ -99,10 +99,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// `place` is the tab and pane of a program status notice, kept in the
     /// notification for a click (`onOpen`); with an `ask` the notice has
     /// Allow and Deny (`onDecide`), and Always Allow with `offersAlways`,
-    /// and the ask's token is its identifier. `kind` goes to `onRefused`.
+    /// and the ask's token is its identifier. `identifier` names any other
+    /// notice that `remove` takes away later. `kind` goes to `onRefused`.
     func show(
         title: String, body: String, kind: DesktopNotice.Kind = .program, place: Agents.Place? = nil,
-        offersAlways: Bool = false
+        offersAlways: Bool = false, identifier: String? = nil
     ) {
         guard let center else { return }
         let content = UNMutableNotificationContent()
@@ -113,7 +114,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         if place?.ask != nil {
             content.categoryIdentifier = offersAlways ? PermissionAsks.alwaysCategory : PermissionAsks.category
         }
-        let request = UNNotificationRequest(identifier: place?.ask ?? UUID().uuidString, content: content, trigger: nil)
+        let request = UNNotificationRequest(
+            identifier: place?.ask ?? identifier ?? UUID().uuidString, content: content, trigger: nil)
         let log = log
         log.info("a program asks for a notification: \(content.title, privacy: .private)")
         Task {
@@ -143,10 +145,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         onDecide?(place, ask, .none)
     }
 
-    /// A permission request ended without a click: its notice goes.
-    func remove(ask: String) {
-        center?.removeDeliveredNotifications(withIdentifiers: [ask])
-        center?.removePendingNotificationRequests(withIdentifiers: [ask])
+    /// The notice of `identifier` goes: a permission request (its ask's
+    /// token) or a password request that ended without a click.
+    func remove(_ identifier: String) {
+        center?.removeDeliveredNotifications(withIdentifiers: [identifier])
+        center?.removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
     /// A program asks for a notification while its window is in front too
