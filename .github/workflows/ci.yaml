@@ -40,6 +40,7 @@ jobs:
   # results go to the repository's Security tab; they do not fail the job.
   # Swift waits until CodeQL supports Swift 6.4 (it reads 5.4 to 6.3).
   codeql:
+    if: github.ref_type != 'tag'
     runs-on: macos-latest
     permissions:
       contents: read
@@ -56,7 +57,11 @@ jobs:
       - run: clang -c -I Sources/CPty/include -o "$RUNNER_TEMP/cpty.o" Sources/CPty/cpty.c
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
 
+  # A tag runs no tests and builds no test app: `just release` pushes the
+  # commit to main with the tag, and the main run tests that commit. The
+  # `tested` job waits for it.
   test:
+    if: github.ref_type != 'tag'
     runs-on: xcode-27
     permissions:
       contents: read
@@ -76,16 +81,29 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
         with:
           just-version: 1.60.0
-      # The Zig that Ghostty's build.zig.zon asks for, checked by its SHA-256.
-      - run: scripts/zig.sh
       # libghostty-vt takes about two minutes to build; it changes only with
       # Support/ghostty.commit. This job publishes nothing, and the release
       # job builds libghostty-vt from source, so a poisoned cache reaches no
       # release.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+      - id: vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
           path: build/vt
           key: vt-${{ hashFiles('Support/ghostty.commit', 'scripts/vt.sh') }}
+      # The Zig that Ghostty's build.zig.zon asks for, checked by its SHA-256;
+      # only scripts/vt.sh uses it.
+      - if: steps.vt.outputs.cache-hit != 'true'
+        run: scripts/zig.sh
+      # SwiftPM's debug build, from the last run with the same Swift: only the
+      # files that changed build again. A checkout and a restore give each
+      # file a new mtime, so `just test` below compares contents
+      # (-enable-incremental-file-hashing); without it every module builds
+      # again. A change of the key clears the cache.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: .build
+          key: swiftpm-debug-xcode-27.2-${{ hashFiles('Package.swift', 'Sources/**', 'Tests/**') }}
+          restore-keys: swiftpm-debug-xcode-27.2-
       # tmux for the tests that run a private tmux server (the agents' pane
       # options, the Claude Code plugin's hook); without it they are skipped.
       - name: tmux
@@ -93,13 +111,71 @@ jobs:
           command -v tmux >/dev/null || brew install --quiet tmux
           tmux -V
       - run: just lint
-      - run: just test
-      # The real release artifact on every push, not only the debug build.
+      - run: just test -Xswiftc -enable-incremental-file-hashing
+
+  # The real release artifact on every push, not only the debug build, beside
+  # the tests on a runner of its own. A release build optimises the whole
+  # module, so a cache of .build would not make it faster.
+  app:
+    if: github.ref_type != 'tag'
+    runs-on: xcode-27
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode 27.2
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          swift --version
+          swift --version 2>&1 | grep -q 'Swift version 6\.4' || { echo "::error::Xcode 27.2 does not give Swift 6.4"; exit 1; }
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: 1.60.0
+      - id: vt
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
+        with:
+          path: build/vt
+          key: vt-${{ hashFiles('Support/ghostty.commit', 'scripts/vt.sh') }}
+      - if: steps.vt.outputs.cache-hit != 'true'
+        run: scripts/zig.sh
       - run: just app
+
+  # A tag waits for the ci run of the push to main with the same commit, and
+  # fails when that run failed or does not exist. Push the commit to main
+  # before its tag, as `just release` does.
+  tested:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+    steps:
+      - name: The main run of this commit passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 240); do
+            state=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci --event push --branch main --commit "$GITHUB_SHA" \
+              --json databaseId,status,conclusion -q '.[0:1][] | "\(.databaseId) \(.status) \(.conclusion)"' || true)
+            read -r run status conclusion <<< "$state"
+            if [ -z "$state" ]; then
+              # The main run starts within seconds of the push.
+              [ "$i" -lt 12 ] || { echo "::error::no ci run on main for $GITHUB_SHA; push the commit to main first"; exit 1; }
+            elif [ "$status" = completed ]; then
+              echo "run $run on main: $conclusion"
+              [ "$conclusion" = success ] || { echo "::error::the ci run $run on main for $GITHUB_SHA ended with $conclusion"; exit 1; }
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::the ci run on main for $GITHUB_SHA did not end in an hour"
+          exit 1
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [zizmor, gitleaks, test]
+    needs: [zizmor, gitleaks, tested]
     runs-on: xcode-27
     permissions:
       contents: write

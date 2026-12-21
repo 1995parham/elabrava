@@ -12,9 +12,9 @@ vt:
 build: vt
     swift build
 
-# every test
-test: vt
-    swift test
+# every test; arguments go to swift test
+test *ARGS: vt
+    swift test {{ ARGS }}
 
 # swift-format, strict
 lint:
