@@ -34,7 +34,7 @@ icon:
     done
     iconutil -c icns -o Support/AppIcon.icns build/AppIcon.iconset
 
-# build/Elabrava.app, signed with the "Elabrava Signing" identity when the keychain has it, else ad hoc
+# build/Elabrava.app, signed with the "Elabrava Firma 2026" identity when the keychain has it, else ad hoc
 app: vt
     swift build -c release --arch arm64
     rm -rf {{ APP }}
@@ -57,7 +57,7 @@ app: vt
     TERMINFO={{ APP }}/Contents/Resources/terminfo /usr/bin/infocmp -x xterm-elabrava > /dev/null
     sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
     # A stable identity keeps the macOS folder grants from build to build; an ad-hoc signature is a new app to macOS each time.
-    identity="$(security find-identity -p codesigning | awk '/"Elabrava Signing"/ { print $2; exit }')"; \
+    identity="$(security find-identity -p codesigning | awk '/"Elabrava Firma 2026"/ { print $2; exit }')"; \
         codesign --force --sign "${identity:--}" {{ APP }}
     @echo "{{ APP }} {{ VERSION }}"
 
@@ -67,10 +67,14 @@ try: app
     test -f build/try/elabrava/config.toml || {{ APP }}/Contents/MacOS/Elabrava --print-config > build/try/elabrava/config.toml
     open -n --env XDG_CONFIG_HOME="$PWD/build/try" --env ELABRAVA_STATE="$PWD/build/try/state" {{ APP }} --args -ApplePersistenceIgnoreState YES
 
-# write VERSION, commit it alone, tag it and push: CI builds the release
+# write VERSION, commit it alone, tag it and push: CI builds the release as a draft, and `just sign` publishes it
 release version:
     test -z "$(git status --porcelain)" || { echo "the tree is not clean"; exit 1; }
     echo "{{ version }}" > VERSION
     git commit -qm "release {{ version }}" VERSION
     git tag -a "v{{ version }}" -m "Elabrava {{ version }}"
     git push --follow-tags
+
+# sign the draft release that CI built with "Elabrava Firma 2026" from the login keychain, and publish it
+sign version:
+    scripts/sign.sh {{ version }}

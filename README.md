@@ -551,7 +551,7 @@ just app    # build/Elabrava.app
 just try    # start a second copy with a test config in build/try
 ```
 
-`just app` signs with a code-signing identity named "Elabrava Signing" when your keychain has one, and ad hoc when it does not. macOS keeps a folder permission for a signing identity, so with one the permissions stay from build to build; with an ad-hoc signature each build is a new app to macOS, which asks again.
+`just app` signs with a code-signing identity named "Elabrava Firma 2026" when your keychain has one, and ad hoc when it does not. macOS keeps a folder permission for a signing identity, so with one the permissions stay from build to build; with an ad-hoc signature each build is a new app to macOS, which asks again.
 
 ## License
 
