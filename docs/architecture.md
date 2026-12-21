@@ -25,6 +25,7 @@ integrations/{codex,gemini-cli,copilot-cli,grok-build}/  status hooks for other 
 integrations/amp/  the Amp plugin `elabrava.ts`, which maps Amp's events and runs `elabrava-status.sh` with the state as arguments
 scripts/vt.sh          builds libghostty-vt and packs it as an xcframework
 scripts/zig.sh         CI only: Zig from ziglang.org, checked by a pinned SHA-256
+scripts/gitleaks.sh    CI only: gitleaks from its release, checked by a pinned SHA-256, over every commit
 scripts/signing.sh     CI only: the signing identity from the secrets, in a keychain of its own
 docs/specs/            the rules shared with the Linux app
 docs/history.md        the stories behind the rules here

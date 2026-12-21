@@ -1,0 +1,14 @@
+# Dependabot moves the actions' commit SHAs in .github/workflows. A new
+# release waits seven days first, so a release that is withdrawn for malware
+# is gone before it reaches CI.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
