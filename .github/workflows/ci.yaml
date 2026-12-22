@@ -142,9 +142,11 @@ jobs:
         run: scripts/zig.sh
       - run: just app
 
-  # A tag waits for the ci run of the push to main with the same commit, and
-  # fails when that run failed or does not exist. Push the commit to main
-  # before its tag, as `just release` does.
+  # A tag waits for the test and app jobs of the ci run of the push to main
+  # with the same commit, and fails when one of them failed or the run does
+  # not exist. Push the commit to main before its tag, as `just release` does.
+  # The other jobs of that run do not count: codeql can wait long for a macOS
+  # runner, and the tag run has its own zizmor and gitleaks.
   tested:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -152,25 +154,30 @@ jobs:
     permissions:
       actions: read
     steps:
-      - name: The main run of this commit passed
+      - name: The tests of this commit passed on main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for i in $(seq 1 240); do
-            state=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci --event push --branch main --commit "$GITHUB_SHA" \
-              --json databaseId,status,conclusion -q '.[0:1][] | "\(.databaseId) \(.status) \(.conclusion)"' || true)
-            read -r run status conclusion <<< "$state"
-            if [ -z "$state" ]; then
+            run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci --event push --branch main --commit "$GITHUB_SHA" \
+              --json databaseId -q '.[0:1][] | .databaseId' || true)
+            if [ -z "$run" ]; then
               # The main run starts within seconds of the push.
               [ "$i" -lt 12 ] || { echo "::error::no ci run on main for $GITHUB_SHA; push the commit to main first"; exit 1; }
-            elif [ "$status" = completed ]; then
-              echo "run $run on main: $conclusion"
-              [ "$conclusion" = success ] || { echo "::error::the ci run $run on main for $GITHUB_SHA ended with $conclusion"; exit 1; }
-              exit 0
+            else
+              jobs=$(gh run view "$run" -R "$GITHUB_REPOSITORY" --json jobs \
+                -q '.jobs[] | select(.name == "test" or .name == "app") | "\(.name) \(.status) \(.conclusion)"' || true)
+              passed=0
+              while read -r name status conclusion; do
+                [ "$status" = completed ] || continue
+                [ "$conclusion" = success ] || { echo "::error::$name in the ci run $run on main for $GITHUB_SHA ended with $conclusion"; exit 1; }
+                passed=$((passed + 1))
+              done <<< "$jobs"
+              [ "$passed" -lt 2 ] || { echo "test and app passed in run $run on main"; exit 0; }
             fi
             sleep 15
           done
-          echo "::error::the ci run on main for $GITHUB_SHA did not end in an hour"
+          echo "::error::test and app of the ci run on main for $GITHUB_SHA did not end in an hour"
           exit 1
 
   release:
