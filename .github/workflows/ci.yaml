@@ -231,6 +231,13 @@ jobs:
           # A create that made the release and then failed is not made twice.
           draft() { gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --verify-tag --title "$tag" --generate-notes; }
           retry draft
+          # A second run of a tag must not put an unsigned zip on a release
+          # that people download.
+          case "$(retry gh release view "$tag" --json isDraft -q .isDraft | tail -n 1)" in
+            true) ;;
+            false) echo "$tag is published already; nothing to do"; exit 0 ;;
+            *) echo "::error::GitHub did not say whether $tag is a draft"; exit 1 ;;
+          esac
           retry gh release upload "$tag" "$zip" --clobber
           # What is on the release is what was built.
           want=$(shasum -a 256 "$zip" | cut -d' ' -f1)
