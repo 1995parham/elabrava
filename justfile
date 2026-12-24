@@ -1,5 +1,7 @@
 VERSION := `cat VERSION`
 APP := "build/Elabrava.app"
+# outside ~/Documents, private to the user, and short enough for a socket
+TRY := trim_end_match(env("TMPDIR", "/tmp"), "/") / "elabrava-try"
 
 default:
     @just --list
@@ -61,11 +63,13 @@ app: vt
         codesign --force --sign "${identity:--}" {{ APP }}
     @echo "{{ APP }} {{ VERSION }}"
 
-# a second copy of the app with a test config and session in build/try, never your own
+# a second copy of the app with a test config and session in build/try, a control socket and a tmux server of its own, never yours
 try: app
     mkdir -p build/try/elabrava
+    mkdir -p -m 700 {{ TRY }}/tmux
     test -f build/try/elabrava/config.toml || {{ APP }}/Contents/MacOS/Elabrava --print-config > build/try/elabrava/config.toml
-    open -n --env XDG_CONFIG_HOME="$PWD/build/try" --env ELABRAVA_STATE="$PWD/build/try/state" {{ APP }} --args -ApplePersistenceIgnoreState YES
+    open -n --env XDG_CONFIG_HOME="$PWD/build/try" --env ELABRAVA_STATE="$PWD/build/try/state" --env ELABRAVA_SOCKET={{ TRY }}/control.sock --env TMUX_TMPDIR={{ TRY }}/tmux {{ APP }} --args -ApplePersistenceIgnoreState YES
+    @echo "in the shell of your checks: unset TMUX TMUX_PANE; export ELABRAVA_SOCKET={{ TRY }}/control.sock TMUX_TMPDIR={{ TRY }}/tmux"
 
 # write VERSION, commit it alone, tag it and push: CI builds the release as a draft, and `just sign` publishes it
 release version:

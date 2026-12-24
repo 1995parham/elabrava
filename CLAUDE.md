@@ -20,7 +20,8 @@ just format  # swift format in place
 just icon    # Support/AppIcon.icns from Support/Logo/elabrava.svg (needs rsvg-convert)
 just app     # build/Elabrava.app, ad-hoc signed
 just try     # a second copy of the app with the test config in build/try
-just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI publishes
+just release 0.2.0  # write VERSION, commit, tag v0.2.0, push; CI leaves a draft
+just sign 0.2.0     # on Parham's Mac: sign the draft and publish it
 ```
 
 ## Layout

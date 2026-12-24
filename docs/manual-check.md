@@ -4,10 +4,10 @@ The steps that prove by hand what no test can: real keys, real clicks, the Dock,
 
 ## Before you start
 
-1. Run `just app`, then `just try`: a second copy of the app with the test config in `build/try`. Never use your own config, and never copy a test build into `/Applications` (the launch agent's checks are the exception, with the release build).
+1. Run `just app`, then `just try`: a second copy of the app with the test config in `build/try`. It has a control socket and a tmux server of its own. `just try` ends with a line of exports: run it in the shell where you type the checks, or `Elabrava ctl` and `tmux` reach your own app and your own server. Never use your own config, and never copy a test build into `/Applications` (the launch agent's checks are the exception, with the release build).
 2. Save your pasteboard first, and put it back at the end.
-3. Keep a tmux server of its own for the checks: `env -u TMUX TMUX_TMPDIR=$PWD/build/try/tmux tmux new-session -d -s check`.
-4. Write down the version (`Elabrava ctl list` gives it) and the date for the results.
+3. Keep a tmux server of its own for the checks: in that shell, `tmux new-session -d -s check`.
+4. Write down the version (`plutil -extract CFBundleShortVersionString raw build/Elabrava.app/Contents/Info.plist` gives it) and the date for the results.
 
 ## Keys and the window
 
