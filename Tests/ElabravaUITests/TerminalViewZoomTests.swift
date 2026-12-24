@@ -47,4 +47,15 @@ import Testing
         for _ in 0..<60 { view.zoom(.smaller) }
         #expect(view.fontSize == 6)
     }
+
+    @Test func aNewSizeInTheConfigIsWhereTheNextStepStarts() {
+        var settings = Settings.standard
+        settings.fontSize = 14
+        let view = TerminalView(settings: settings, environment: [:])
+        settings.fontSize = 18
+        view.apply(settings)
+        #expect(view.fontSize == 18)
+        view.zoom(.larger)
+        #expect(view.fontSize == 20)
+    }
 }
