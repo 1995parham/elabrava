@@ -220,4 +220,19 @@ import Testing
         let tool = try #require(MCPServer.tools.first { $0.name == "elabrava_search" })
         #expect(tool.properties["regex"] != nil)
     }
+
+    @Test func aRegexThatRunsPastItsLineHidesNoMatchInsideALine() {
+        // `a\\s*b` first matches over the line end, which is no match.
+        #expect(find("a\\s*b|b", regex: true, in: ["a", "b"]) == [match(1, 0, 0)])
+        #expect(find("o\\s+", regex: true, in: ["foo  ", "bar", "o x"]) == [match(2, 0, 1), match(0, 2, 4)])
+        // `^` and `$` are still the ends of the lines.
+        #expect(find("^\\s*b$|x$", regex: true, in: ["", "b", "ax"]) == [match(2, 1, 1), match(1, 0, 0)])
+    }
+
+    @Test func aMatchInALongWrappedLineHasItsRow() {
+        let rows = ["abc", "", "xabcx", "ab"]
+        #expect(
+            find("abc", in: rows, wraps: [true, true, true, false])
+                == [TextMatch(start: place(2, 1), end: place(2, 3)), match(0, 0, 2)])
+    }
 }

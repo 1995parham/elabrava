@@ -174,18 +174,25 @@ public enum SearchText {
                 units.append(0x0A)
             }
             let string = units.withUnsafeBufferPointer { NSString(characters: $0.baseAddress!, length: $0.count) }
+            let text = string as String
             var found: [TextMatch] = []
             var late = false
-            expression.enumerateMatches(
-                in: string as String, options: [.reportProgress], range: NSRange(location: 0, length: string.length)
-            ) { result, _, stop in
-                if ProcessInfo.processInfo.systemUptime > deadline {
-                    late = true
-                    stop.pointee = true
+            var crossed = false
+            /// The matches in `range`; false from `take` stops.
+            func search(_ range: NSRange, take: (NSRange) -> Bool) {
+                expression.enumerateMatches(
+                    in: text, options: [.reportProgress, .withTransparentBounds, .withoutAnchoringBounds], range: range
+                ) { result, _, stop in
+                    if ProcessInfo.processInfo.systemUptime > deadline {
+                        late = true
+                        stop.pointee = true
+                    }
+                    guard let range = result?.range, range.length > 0, range.location != NSNotFound else { return }
+                    if !take(range) { stop.pointee = true }
                 }
-                guard let range = result?.range, range.length > 0, range.location != NSNotFound else { return }
-                // The line the match starts on; one that goes past its line
-                // is not a match.
+            }
+            search(NSRange(location: 0, length: string.length)) { range in
+                // The line the match starts on.
                 var low = 0
                 var high = offsets.count - 1
                 while low < high {
@@ -193,8 +200,21 @@ public enum SearchText {
                     if offsets[middle] <= range.location { low = middle } else { high = middle - 1 }
                 }
                 let local = (range.location - offsets[low])..<(NSMaxRange(range) - offsets[low])
-                guard local.upperBound <= piece[low].units.count else { return }
-                found.append(piece[low].match(local))
+                crossed = local.upperBound > piece[low].units.count
+                if !crossed { found.append(piece[low].match(local)) }
+                return !crossed
+            }
+            // A match went past the end of its line, which is no match, and
+            // it can hide one inside a line. The piece is searched again a
+            // line at a time, which costs more, so only then.
+            if crossed, !late {
+                found = []
+                for (line, offset) in zip(piece, offsets) where !late {
+                    search(NSRange(location: offset, length: line.units.count)) { range in
+                        found.append(line.match((range.location - offset)..<(NSMaxRange(range) - offset)))
+                        return true
+                    }
+                }
             }
             // A piece that ran out of time is left out, so the matches are
             // every match of the newest lines, with no gap. Within a piece
@@ -229,8 +249,14 @@ private struct Folded {
     }
 
     private func place(_ scalar: Int) -> TextPlace {
-        var row = rowStarts.count - 1
-        while row > 0, rowStarts[row] > scalar { row -= 1 }
+        // The last row that starts at or before the scalar; a long wrapped
+        // line has many rows and many matches, so by halves.
+        var row = 0
+        var high = rowStarts.count - 1
+        while row < high {
+            let middle = (row + high + 1) / 2
+            if rowStarts[middle] <= scalar { row = middle } else { high = middle - 1 }
+        }
         return TextPlace(row: firstRow + row, scalar: scalar - rowStarts[row])
     }
 }

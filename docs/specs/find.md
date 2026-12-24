@@ -14,7 +14,7 @@ macOS: Edit › Find (⌘F) opens the find bar at the top right of the terminal.
 
 ## Which text is searched
 
-All the rows of the history and of the screen that shows (the primary or the alternate screen), as the program wrote them: a blank cell is a space, nothing comes after the last cell written on a row, and the second cell of a wide character adds nothing. The rows of one logical line (joined by the wrap flag) are one text. A match never goes past the end of its logical line: a regular expression with `\s` or `\n` does not join two lines.
+All the rows of the history and of the screen that shows (the primary or the alternate screen), as the program wrote them: a blank cell is a space, nothing comes after the last cell written on a row, and the second cell of a wide character adds nothing. The rows of one logical line (joined by the wrap flag) are one text. A match never goes past the end of its logical line: a regular expression with `\s` or `\n` does not join two lines, and a try that runs over the end of a line does not hide a match inside one.
 
 ## Folding
 
@@ -66,7 +66,7 @@ Output, a resize and a full history that drops rows do not close the bar. The ba
 5. Smart case: `Café` finds only the second word of `café Café CAFE`; `café` finds `CAFÉ`.
 6. Order: `ab` in rows `ab ab` and `ab` gives row 1, then row 0 at 3, then row 0 at 0; `aa` in `aaaa` gives two matches.
 7. Rows `costa bra` (wraps) and `va`: `brava` is one match from row 0 to row 1; with no wrap it finds nothing, and `a.v` and `a\s*v` find nothing either.
-8. Regular expressions: `err(or)?\b` in `err error errors` gives `error`, then `err`; `\d+` in `a 12 b 345` gives `345`, then `12`; `ك.اب` finds `کِتاب`; `^ok$` finds rows 0 and 2 of `ok`, `not ok`, `ok`; `x*` finds nothing.
+8. Regular expressions: `err(or)?\b` in `err error errors` gives `error`, then `err`; `\d+` in `a 12 b 345` gives `345`, then `12`; `ك.اب` finds `کِتاب`; `^ok$` finds rows 0 and 2 of `ok`, `not ok`, `ok`; `x*` finds nothing; `a\s*b|b` in the rows `a`, `b` finds the `b`.
 9. `(error` as a regular expression has a problem and finds nothing; as text it finds `(error`; a pattern of 1001 characters has a problem.
 10. A regular expression with no time left gives no matches and `complete` false.
 11. Cells (20 columns): `کتاب` in `hola كتاب` is columns 5 to 8; `محمد` in `نام مُحَمَّد x` is columns 4 to 7; `میخواهم` in `می‌خواهم بروم` is columns 0 to 6; `テスト` in `日本語 テスト ok` is columns 7 to 12, and the regular expression `本.` is columns 2 to 5.
