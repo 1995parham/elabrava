@@ -588,4 +588,46 @@ import Testing
             keywords: Palette.keywords(forMenuTitle: "Agents…"))
         #expect(Palette.rank([line], query: "program status").map(\.item.title) == ["Agents…"])
     }
+
+    @Test func aReplyNeverGoesToAnotherQuestion() async throws {
+        agents.capture = Captures().work
+        let sends = Sends()
+        agents.send = sends.work
+        let main = paneTab([
+            ("%3", "state=blocked:kind=question:app=claude-code:msg=\(base64("One?"))"), ("%4", "state=working:app=codex"),
+        ])
+        agents.show(over: main.view)
+        let palette = try #require(main.view.commandPalette)
+        #expect(palette.perform(#selector(NSResponder.insertTab(_:))))
+        palette.field.stringValue = "yes"
+        // A click on another line while the person types changes nothing.
+        palette.layoutSubtreeIfNeeded()
+        let line = palette.table.rect(ofRow: 1)
+        palette.table.mouseDown(
+            with: try #require(
+                NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: palette.table.convert(NSPoint(x: line.midX, y: line.midY), to: nil),
+                    modifierFlags: [], timestamp: 1, windowNumber: main.window.windowNumber, context: nil, eventNumber: 0,
+                    clickCount: 1, pressure: 1)))
+        #expect(palette.selected == 0)
+        // Another question took the place of the first.
+        main.view.terminal.write(
+            "\u{1b}]7502;pane=%3\u{07}" + osc("state=blocked:kind=question:app=claude-code:msg=\(base64("Two?"))"))
+        #expect(palette.perform(#selector(NSResponder.insertNewline(_:))))
+        #expect(sends.sent.isEmpty)
+        #expect(palette.asking != nil)
+        #expect(palette.field.stringValue == "yes")
+        #expect(palette.preview.stringValue == AgentReply.changed)
+    }
+
+    @Test func aReplyToAWorkingAgentStopsOnlyForAQuestion() throws {
+        agents.capture = Captures().work
+        let main = paneTab([("%4", "state=working:app=codex:msg=\(base64("a"))")])
+        let agent = try #require(agents.agents.first)
+        main.view.terminal.write("\u{1b}]7502;pane=%4\u{07}" + osc("state=working:app=codex:msg=\(base64("b"))"))
+        #expect(AgentReply.isCurrent(agent, in: agents.agents))
+        main.view.terminal.write("\u{1b}]7502;pane=%4\u{07}" + osc("state=blocked:kind=permission:app=codex"))
+        #expect(!AgentReply.isCurrent(agent, in: agents.agents))
+        #expect(!AgentReply.isCurrent(agent, in: []))
+    }
 }

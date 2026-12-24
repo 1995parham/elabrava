@@ -120,6 +120,7 @@ final class CommandPalette: GlassPanel, NSTextFieldDelegate, NSTableViewDataSour
         table.onClick = { [weak self] row in
             // The prompt keeps its line: a click does nothing until it ends.
             guard let self, asking == nil else { return }
+            select(row)
             pick(row)
         }
         scroll.documentView = table
@@ -395,7 +396,7 @@ final class PaletteTable: NSTableView {
     override func mouseDown(with event: NSEvent) {
         let row = row(at: convert(event.locationInWindow, from: nil))
         guard row >= 0 else { return }
-        selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        // The palette selects the line, or not: a prompt keeps its own.
         onClick?(row)
     }
 }

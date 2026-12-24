@@ -268,6 +268,11 @@ final class AgentsController: NSObject, NSMenuDelegate {
         }
         palette.ask(AgentReply.placeholder(agent)) { [weak self, weak palette] text in
             guard let self, let text = AgentReply.cleaned(text) else { return false }
+            // The field keeps the text, so the person can copy it.
+            guard AgentReply.isCurrent(agent, in: agents) else {
+                palette?.showPreview([AgentReply.changed])
+                return false
+            }
             let done: @MainActor (Bool) -> Void = { [weak self, weak palette] sent in
                 guard let self else { return }
                 replied(agent, key: key, sent: sent)
@@ -446,7 +451,8 @@ final class AgentsController: NSObject, NSMenuDelegate {
     /// says so, and a record that tmux took a reply for gets no reminder.
     private func replied(_ agent: Agents.Agent, key: String, sent: Bool) {
         replies[key] = sent
-        guard sent else { return }
+        // A question that came while the reply went keeps its reminder.
+        guard sent, AgentReply.isCurrent(agent, in: agents) else { return }
         terminals.tabs.first { $0.id == agent.tab }?.view.agentReplied(pane: agent.pane, id: agent.report.id)
     }
 

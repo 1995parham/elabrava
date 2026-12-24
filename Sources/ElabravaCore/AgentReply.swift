@@ -95,6 +95,25 @@ public enum AgentReply {
         ].joined(separator: "\u{1F}")
     }
 
+    /// What the view says when the record changed while the person typed.
+    public static let changed = "The agent's question changed. Nothing was sent."
+
+    /// Whether a reply written for `agent` may still go to its pane, from
+    /// the records of now: its record is there, and when it was or is
+    /// blocked, it is the same question (`key`). So an answer never goes to
+    /// another question, and a "continue" never answers a permission that
+    /// came while the person typed. The message of a working agent changes
+    /// all the time and does not count.
+    public static func isCurrent(_ agent: Agents.Agent, in agents: [Agents.Agent]) -> Bool {
+        guard
+            let now = agents.first(where: {
+                $0.tab == agent.tab && $0.pane == agent.pane && $0.host == agent.host && $0.report.id == agent.report.id
+            })
+        else { return false }
+        guard agent.report.state == .blocked || now.report.state == .blocked else { return true }
+        return key(now) == key(agent)
+    }
+
     /// The view's lines (`Agents.items` of `agents`) with "answered" or
     /// "not sent" on the right of each line whose record has a reply in
     /// `replies` (by `key`: true when tmux took it).
