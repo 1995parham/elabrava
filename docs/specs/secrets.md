@@ -87,7 +87,9 @@ The answer of a `pin`: `{"secret":"…","from_store":true|false}`, or `{"cancele
 
 ## Fill Password
 
-Edit › Fill Password… (⌥⌘F) opens the panel over the tab in front with the names of the saved `fill:` items, newest first. Picking one and Fill (Return) checks who the person is, then writes the password and a carriage return to that tab's pty only: never to the other tabs of a broadcast, never in a bracketed paste, never into the scrollback (the program decides whether it echoes). The panel also saves a new item (a name and the password, twice) and removes the picked one. When the tab is not at a password prompt as the app sees it (see [secure input](secure-input.md)), the panel says so before Fill: over ssh and in a tmux pane on a host the app cannot see the prompt.
+Edit › Fill Password… (⌥⌘F) opens the panel over the tab in front with the names of the saved `fill:` items, newest first. Picking one and Fill (Return) checks who the person is, then writes the password and a carriage return to that tab's pty only: never to the other tabs of a broadcast, never in a bracketed paste, never into the scrollback (the program decides whether it echoes). The panel also saves a new item (a name and the password, twice) and removes the picked one. A name that is saved already is replaced only after the person presses Replace, and Remove asks first; Return presses neither. A save or a removal that the store refuses is said in the panel. When the tab is not at a password prompt as the app sees it (see [secure input](secure-input.md)), the panel says so before Fill: over ssh and in a tmux pane on a host the app cannot see the prompt.
+
+**The target is checked again after the person's check,** which takes seconds, so the password never reaches a shell that came back meanwhile. The panel notes at its start whether the tab was at a prompt and the terminal's foreground process group. With a prompt then, a prompt of the same group must still be there; with none, the same group must be in front, or a prompt show now. Else, or with the panel closed, nothing is typed; an open panel says that the program changed. Another pane or program inside the same tmux client or ssh is not seen.
 
 ## Over ssh
 
@@ -114,7 +116,7 @@ Edit › Fill Password… (⌥⌘F) opens the panel over the tab in front with t
 8. `secret`: a `kind` that is not one of the three, a `key` that is not `gpg:` or `askpass:`, a `timeout_ms` outside its range and a text longer than 2048 characters are bad requests.
 9. The store: a saved `pin:` item is read only after the check succeeds; a failed check opens the panel; the socket's `key` `fill:x` is refused; `forget` deletes; the box is off when the panel opens.
 10. The tab: the pty's tty, else a tmux pane's tty, else `tab`, else the front tab.
-11. Fill Password writes the secret and `\r` to its tab's pty, and nothing to another tab of a broadcast window.
+11. Fill Password writes the secret and `\r` to its tab's pty, and nothing to another tab of a broadcast window. With a prompt at group 7 when the panel opened: no prompt, or a prompt of group 8, types nothing; with none seen at group 7: group 7 types, group 8 only at a prompt. A closed panel types nothing. A saved name needs Replace, Remove asks first, and Return twice replaces nothing.
 12. The environment: `SUDO_ASKPASS` and `SSH_ASKPASS` with `askpass` on; a person's own `SSH_ASKPASS` kept; neither with it off.
 
 ## Where it stands

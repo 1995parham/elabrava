@@ -191,7 +191,7 @@ import Testing
         #expect(terminals.broadcaster.broadcasts(in: first.window))
         first.view.showFillPanel([SecretItem(account: .fill("web1"), name: "web1", modified: .now)]) { _ in }
         #expect(first.view.fillPanel != nil)
-        first.view.typeSecret("s3cret")
+        first.view.typeSecret("s3cret", from: try #require(first.view.fillPanel))
         #expect(recorder.typed[first.id] == "s3cret\r")
         #expect(recorder.typed[second.id] == nil)
         #expect(first.view.fillPanel == nil)
@@ -225,5 +225,62 @@ import Testing
         #expect(fill.keyEquivalentModifierMask == [.command, .option])
         // No other item has ⌥⌘F.
         #expect(items.filter { $0.keyEquivalent == "f" && $0.keyEquivalentModifierMask == [.command, .option] }.count == 1)
+    }
+
+    private let web1 = SecretItem(account: .fill("web1"), name: "web1", modified: .now)
+
+    @Test func nothingIsTypedWhenThePromptOrThePanelIsGone() throws {
+        let recorder = Recorder()
+        let terminals = terminals(recorder)
+        let (id, window, view) = try #require(terminals.open())
+        defer { window.close() }
+        // The panel opened at a prompt; `cat` shows none now.
+        let panel = FillPanel(items: [web1], target: FillTarget(prompt: true, group: nil), settings: .standard)
+        view.addSubview(panel)
+        view.typeSecret("s3cret", from: panel)
+        #expect(recorder.typed[id] == nil)
+        #expect(view.fillPanel === panel)
+        #expect(!panel.problem.isHidden)
+        #expect(!panel.target.prompt)
+        // Closed while the person proved who they are.
+        view.closePanel(panel)
+        view.typeSecret("s3cret", from: panel)
+        #expect(recorder.typed[id] == nil)
+    }
+
+    @Test func aSavedPasswordIsReplacedOnlyWhenThePersonSaysSo() throws {
+        var actions: [FillPanel.Action] = []
+        let panel = FillPanel(items: [web1], target: FillTarget(prompt: true, group: nil), settings: .standard)
+        panel.onAction = { actions.append($0) }
+        panel.add(nil)
+        panel.nameField.stringValue = "web1"
+        panel.field.stringValue = "new"
+        panel.repeatField.stringValue = "new"
+        // Return, twice.
+        panel.save(nil)
+        panel.save(nil)
+        #expect(actions.isEmpty)
+        #expect(panel.saveButton.title == "Replace")
+        #expect(panel.saveButton.keyEquivalent.isEmpty)
+        // Another name saves.
+        panel.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: panel.nameField))
+        #expect(panel.saveButton.title == "Save")
+        panel.save(nil)
+        panel.saveButton.performClick(nil)
+        #expect(actions == [.save(name: "web1", secret: "new")])
+    }
+
+    @Test func removeAsksFirst() {
+        var actions: [FillPanel.Action] = []
+        let panel = FillPanel(items: [web1], target: FillTarget(prompt: true, group: nil), settings: .standard)
+        panel.onAction = { actions.append($0) }
+        panel.remove(nil)
+        #expect(panel.removing == "web1")
+        panel.cancelOperation(nil)
+        #expect(panel.removing == nil)
+        #expect(actions.isEmpty)
+        panel.remove(nil)
+        panel.confirmRemove(nil)
+        #expect(actions == [.remove("web1")])
     }
 }

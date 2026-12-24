@@ -54,8 +54,7 @@ extension TerminalView {
     func showFillPanel(_ items: [SecretItem], action: @escaping (FillPanel.Action) -> Void) {
         guard secretPanel == nil else { return }
         fillPanel.map(closePanel)
-        checkPasswordPrompt()
-        let panel = FillPanel(items: items, promptShown: passwordPrompt, settings: settings)
+        let panel = FillPanel(items: items, target: fillTarget(), settings: settings)
         panel.onAction = { [weak self, weak panel] picked in
             guard let self, let panel else { return }
             if case .close = picked { closePanel(panel) }
@@ -68,10 +67,21 @@ extension TerminalView {
     }
 
     /// Types a filled password and Return into this tab only: never to
-    /// the other tabs of a broadcast, never as a paste.
-    func typeSecret(_ secret: String) {
-        fillPanel.map(closePanel)
+    /// the other tabs of a broadcast, never as a paste. Only while `panel`,
+    /// where it was picked, is open, and only into the program it was
+    /// picked for (`FillTarget`); else nothing is typed and the panel says so.
+    func typeSecret(_ secret: String, from panel: FillPanel) {
+        guard fillPanel === panel else { return }
+        let now = fillTarget()
+        guard panel.target.takesSecret(now: now) else { return panel.targetChanged(to: now) }
+        closePanel(panel)
         send(Data((secret + "\r").utf8))
+    }
+
+    /// What a filled password would reach now.
+    private func fillTarget() -> FillTarget {
+        checkPasswordPrompt()
+        return FillTarget(prompt: passwordPrompt, group: pty?.foregroundGroup)
     }
 
     func closePanel(_ panel: GlassPanel) {

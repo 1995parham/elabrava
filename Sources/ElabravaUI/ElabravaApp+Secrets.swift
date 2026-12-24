@@ -120,16 +120,23 @@ extension ElabravaApp {
     }
 
     private func fill(_ action: FillPanel.Action, in view: TerminalView) {
+        let panel = view.fillPanel
         Task {
             switch action {
             case .fill(let name):
-                guard let secret = await secretBroker.saved(.fill(name)) else { return }
-                view.typeSecret(secret)
+                guard let panel, let secret = await secretBroker.saved(.fill(name)) else { return }
+                view.typeSecret(secret, from: panel)
             case .save(let name, let secret):
-                _ = await secretBroker.saveFill(secret, name: name)
+                guard await secretBroker.saveFill(secret, name: name) else {
+                    panel?.say("The keychain did not save the password.")
+                    return
+                }
                 fillPassword(in: view)
             case .remove(let name):
-                _ = await secretBroker.deleteFill(name)
+                guard await secretBroker.deleteFill(name) else {
+                    panel?.say("The keychain did not remove the password.")
+                    return
+                }
                 fillPassword(in: view)
             case .close:
                 break

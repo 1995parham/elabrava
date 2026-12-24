@@ -22,18 +22,22 @@ final class FillPanel: GlassPanel, NSTextFieldDelegate {
     /// What the person picked.
     var onAction: ((Action) -> Void)?
     private let stack = NSStackView()
-    private let promptShown: Bool
+    /// What the panel opened over.
+    private(set) var target: FillTarget
     private let settings: Settings
     /// The form for a new password shows.
     private(set) var adding = false
+    /// The item the panel asks about before it removes it; nil else.
+    private(set) var removing: String?
+    /// Save, or Replace when an item has the name already.
+    let saveButton = NSButton(title: "Save", target: nil, action: nil)
 
     static let width: CGFloat = 400
     static let radius: CGFloat = 12
 
-    /// `promptShown`: the tab is at a password prompt as the app sees it.
-    init(items: [SecretItem], promptShown: Bool, settings: Settings) {
+    init(items: [SecretItem], target: FillTarget, settings: Settings) {
         self.items = items
-        self.promptShown = promptShown
+        self.target = target
         self.settings = settings
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: 100), radius: Self.radius, settings: settings)
         stack.orientation = .vertical
@@ -98,8 +102,10 @@ final class FillPanel: GlassPanel, NSTextFieldDelegate {
 
     private func showPick() {
         adding = false
+        removing = nil
+        problem.isHidden = true
         var rows: [NSView] = [label("Fill Password", bold: true), names]
-        if !promptShown {
+        if !target.prompt {
             rows.append(
                 label(
                     "Elabrava sees no password prompt in this tab. Over ssh, and in tmux on a server, it cannot see one.",
@@ -109,9 +115,10 @@ final class FillPanel: GlassPanel, NSTextFieldDelegate {
         fill.keyEquivalent = "\r"
         let close = NSButton(title: "Cancel", target: self, action: #selector(close(_:)))
         close.keyEquivalent = "\u{1b}"
+        rows.append(problem)
         rows.append(
             row([
-                NSButton(title: "Remove", target: self, action: #selector(remove(_:))),
+                NSButton(title: "Remove…", target: self, action: #selector(remove(_:))),
                 NSButton(title: "New…", target: self, action: #selector(add(_:))), close, fill,
             ]))
         show(rows)
@@ -120,14 +127,14 @@ final class FillPanel: GlassPanel, NSTextFieldDelegate {
     private func showAdd() {
         adding = true
         problem.isHidden = true
-        let save = NSButton(title: "Save", target: self, action: #selector(save(_:)))
-        save.keyEquivalent = "\r"
+        saveButton.target = self
+        offersReplace = false
         let back = NSButton(title: "Cancel", target: self, action: #selector(back(_:)))
         back.keyEquivalent = "\u{1b}"
         show([
             label("New Password", bold: true),
             label("Saved in the login keychain. Elabrava asks for Touch ID or your password before it fills it."),
-            nameField, field, repeatField, problem, row([back, save]),
+            nameField, field, repeatField, problem, row([back, saveButton]),
         ])
         window?.makeFirstResponder(nameField)
     }
@@ -137,9 +144,59 @@ final class FillPanel: GlassPanel, NSTextFieldDelegate {
         onAction?(.fill(name))
     }
 
+    /// Asks first: a removed password does not come back. Neither button
+    /// is Return's.
     @objc func remove(_ sender: Any?) {
         guard let name = names.titleOfSelectedItem else { return }
-        onAction?(.remove(name))
+        removing = name
+        problem.isHidden = true
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(keep(_:)))
+        cancel.keyEquivalent = "\u{1b}"
+        let remove = NSButton(title: "Remove", target: self, action: #selector(confirmRemove(_:)))
+        remove.hasDestructiveAction = true
+        show([
+            label("Remove “\(name)”?", bold: true), label("Its password is deleted from the login keychain."), problem,
+            row([cancel, remove]),
+        ])
+    }
+
+    @objc func keep(_ sender: Any?) {
+        showPick()
+        window?.makeFirstResponder(names)
+    }
+
+    @objc func confirmRemove(_ sender: Any?) {
+        guard let removing else { return }
+        onAction?(.remove(removing))
+    }
+
+    /// The tab's program changed while the person proved who they are:
+    /// nothing was typed, and the next Fill is for what is there now.
+    func targetChanged(to now: FillTarget) {
+        target = now
+        showPick()
+        window?.makeFirstResponder(names)
+        say("The program in this tab changed. Nothing was typed.")
+    }
+
+    /// Shows `text` as the problem, in any of the forms.
+    func say(_ text: String) {
+        problem.stringValue = text
+        problem.isHidden = false
+        stack.layoutSubtreeIfNeeded()
+        setFrameSize(NSSize(width: Self.width, height: stack.fittingSize.height))
+        onResize?()
+    }
+
+    /// The form's button replaces a saved password. Return does not press
+    /// it then, so a second Return cannot replace one.
+    private var offersReplace = false {
+        didSet {
+            saveButton.title = offersReplace ? "Replace" : "Save"
+            saveButton.action = offersReplace ? #selector(replace(_:)) : #selector(save(_:))
+            saveButton.keyEquivalent = offersReplace ? "" : "\r"
+            saveButton.hasDestructiveAction = offersReplace
+        }
     }
 
     @objc func add(_ sender: Any?) { showAdd() }
@@ -151,22 +208,23 @@ final class FillPanel: GlassPanel, NSTextFieldDelegate {
 
     @objc func close(_ sender: Any?) { onAction?(.close) }
 
-    @objc func save(_ sender: Any?) {
+    @objc func save(_ sender: Any?) { save(replacing: false) }
+
+    @objc func replace(_ sender: Any?) { save(replacing: true) }
+
+    private func save(replacing: Bool) {
         let name = SecretAccount.fillName(nameField.stringValue)
         let problemText: String? =
             if name == nil {
                 "Give it a name of one line, at most \(SecretAccount.longestName) characters."
             } else if field.stringValue.isEmpty { "The password is empty." } else if field.stringValue != repeatField.stringValue
             { "The two entries are not the same." } else { nil }
-        if let problemText {
-            problem.stringValue = problemText
-            problem.isHidden = false
-            stack.layoutSubtreeIfNeeded()
-            setFrameSize(NSSize(width: Self.width, height: stack.fittingSize.height))
-            onResize?()
-            return
-        }
+        if let problemText { return say(problemText) }
         guard let name else { return }
+        if !replacing, items.contains(where: { $0.account == .fill(name) }) {
+            offersReplace = true
+            return say("“\(name)” is saved already. Replace its password?")
+        }
         let secret = field.stringValue
         clearFields()
         onAction?(.save(name: name, secret: secret))
@@ -177,7 +235,16 @@ final class FillPanel: GlassPanel, NSTextFieldDelegate {
         repeatField.stringValue = ""
     }
 
-    override func cancelOperation(_ sender: Any?) { adding ? back(sender) : close(sender) }
+    override func cancelOperation(_ sender: Any?) {
+        if removing != nil { keep(sender) } else if adding { back(sender) } else { close(sender) }
+    }
+
+    /// Another name is another item: the button saves again.
+    func controlTextDidChange(_ notification: Notification) {
+        guard offersReplace, notification.object as? NSTextField === nameField else { return }
+        offersReplace = false
+        problem.isHidden = true
+    }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {

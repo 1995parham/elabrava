@@ -14,6 +14,28 @@ public struct SecretOptions: Sendable, Equatable {
     }
 }
 
+/// What Fill Password's panel opened over: whether the tab was at a
+/// password prompt as the app sees it, and the terminal's foreground
+/// process group (nil when it cannot be read).
+public struct FillTarget: Sendable, Equatable {
+    public var prompt: Bool
+    public var group: pid_t?
+
+    public init(prompt: Bool, group: pid_t?) {
+        self.prompt = prompt
+        self.group = group
+    }
+
+    /// Whether a password picked for this target may be typed into `now`:
+    /// the person's check takes seconds, and the program can end meanwhile.
+    /// A prompt must still be there, of the same program. With none seen
+    /// (over ssh), the same program must be in front, or a prompt show now.
+    public func takesSecret(now: FillTarget) -> Bool {
+        let same = group == nil || group == now.group
+        return prompt ? now.prompt && same : now.prompt || same
+    }
+}
+
 /// The rules between a request, the store and the panel
 /// (`docs/specs/secrets.md`): a saved secret goes out only after the
 /// person's check; a check that fails opens the panel; a secret is saved

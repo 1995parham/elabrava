@@ -323,4 +323,17 @@ import Testing
         #expect(bad.secrets.keychain)
         #expect(bad.refused.contains("secrets.keychain"))
     }
+
+    @Test func aFilledPasswordStaysWithItsProgram() {
+        let prompt = FillTarget(prompt: true, group: 7)
+        #expect(prompt.takesSecret(now: prompt))
+        #expect(!prompt.takesSecret(now: FillTarget(prompt: false, group: 7)))
+        #expect(!prompt.takesSecret(now: FillTarget(prompt: true, group: 8)))
+        // Over ssh the app sees no prompt: ssh must still be in front.
+        let ssh = FillTarget(prompt: false, group: 7)
+        #expect(ssh.takesSecret(now: ssh))
+        #expect(!ssh.takesSecret(now: FillTarget(prompt: false, group: 8)))
+        #expect(!ssh.takesSecret(now: FillTarget(prompt: false, group: nil)))
+        #expect(ssh.takesSecret(now: FillTarget(prompt: true, group: 8)))
+    }
 }
