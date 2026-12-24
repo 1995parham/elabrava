@@ -85,7 +85,7 @@ public enum FolderAccess {
 /// so a `find` that prints it a thousand times asks once.
 public struct DenialWatch: Sendable {
     public var interval: Double
-    private var tail = ""
+    private var tail = Data()
     private var last: Double?
 
     public init(interval: Double = 10) {
@@ -95,14 +95,22 @@ public struct DenialWatch: Sendable {
     /// True when `output` ends a denial and the last one was more than
     /// `interval` seconds before `time`.
     public mutating func feed(_ output: Data, at time: Double) -> Bool {
-        let text = tail + String(decoding: output, as: UTF8.self)
+        // The bytes are searched as they are: decoding every output to a
+        // String took most of the time of a long one.
+        let bytes = tail + output
         // Enough of the end to hold the start of a denial cut in half.
-        tail = String(text.suffix(FolderAccess.denial.count - 1))
-        guard text.contains(FolderAccess.denial) else { return false }
+        tail = Data(bytes.suffix(Self.denial.count - 1))
+        guard Self.holdsDenial(bytes) else { return false }
         // The same denial must not count again with the next read.
-        tail = ""
+        tail = Data()
         if let last, time - last < interval { return false }
         last = time
         return true
+    }
+
+    private static let denial = Array(FolderAccess.denial.utf8)
+
+    private static func holdsDenial(_ bytes: Data) -> Bool {
+        bytes.withUnsafeBytes { memmem($0.baseAddress, $0.count, denial, denial.count) != nil }
     }
 }
