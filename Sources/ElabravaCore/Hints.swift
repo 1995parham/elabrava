@@ -200,14 +200,22 @@ public enum Hints {
         return Array(labels[next..<(next + count)])
     }
 
-    /// The hints with their labels: equal matches (the same kind and
-    /// value) share one, and the matches nearest the cursor's row get the
+    /// The hints with their labels: equal matches (the same kind, value
+    /// and URL) share one, and the matches nearest the cursor's row get the
     /// shortest; on the same distance, the lower row and then the later
     /// column first, since the newest output is below.
     public static func labelled(_ hints: [Hint], cursorRow: Int, alphabet: String = alphabet) -> [Hint] {
         struct Key: Hashable {
             var kind: Hint.Kind
             var value: String
+            /// Two OSC 8 links may show one text and open two URLs.
+            var url: String?
+
+            init(_ hint: Hint) {
+                kind = hint.kind
+                value = hint.value
+                url = hint.url
+            }
         }
         func distance(_ hint: Hint) -> (Int, Int, Int) {
             let row = hint.spans.map(\.row).min { abs($0 - cursorRow) < abs($1 - cursorRow) } ?? 0
@@ -216,7 +224,7 @@ public enum Hints {
         var order: [Key] = []
         var best: [Key: (Int, Int, Int)] = [:]
         for hint in hints {
-            let key = Key(kind: hint.kind, value: hint.value)
+            let key = Key(hint)
             let place = distance(hint)
             if let known = best[key] {
                 if place < known { best[key] = place }
@@ -229,7 +237,7 @@ public enum Hints {
         let labels = Dictionary(uniqueKeysWithValues: zip(order, Self.labels(count: order.count, alphabet: alphabet)))
         return hints.map { hint in
             var hint = hint
-            hint.label = labels[Key(kind: hint.kind, value: hint.value)] ?? ""
+            hint.label = labels[Key(hint)] ?? ""
             return hint
         }
     }

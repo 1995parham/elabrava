@@ -29,7 +29,7 @@ The rows of the viewport, what the person sees, on the primary or the alternate 
 
 ## The labels
 
-Equal matches (the same kind and the same value) share one label. The labels are prefix-free: none is the start of another. They come from the alphabet, the shortest first: start with the alphabet's letters; while there are fewer than needed, replace the first label left by itself followed by each letter. The match nearest the cursor's row (by its nearest row) gets the first label; on the same distance, the lower row, then the later column, comes first, since the newest output is below. With no match, no hints show.
+Equal matches (the same kind, the same value and, for a URL, the same URL) share one label: two OSC 8 links that show one text and open two URLs have a label each. The labels are prefix-free: none is the start of another. They come from the alphabet, the shortest first: start with the alphabet's letters; while there are fewer than needed, replace the first label left by itself followed by each letter. The match nearest the cursor's row (by its nearest row) gets the first label; on the same distance, the lower row, then the later column, comes first, since the newest output is below. With no match, no hints show.
 
 ## The keys
 
@@ -73,7 +73,7 @@ Output that reaches the screen keeps hints while every labelled match is still t
 5. `commit 3f2a9c1` gives the hash; `1234567 deadbeef abc12 3F2A9C1` gives nothing; `ping 10.0.0.1, then 192.168.1.255.` gives two addresses; `version 1.2.3.4.5 and 300.1.1.1` nothing; `fe80::1`, `2001:db8::8a2e:370:7334` and `::ffff:192.0.2.1` are addresses; `12:30 std::io Vec::new ::` gives nothing.
 6. The pattern `[A-Z]+-\d+` gives `ABC-123` in `fixes ABC-123`, but not in `/tmp/ABC-1`, which is a path; `sha256:([a-z]+)` gives the group.
 7. Rows `see /tmp/long/pa` (wraps) and `th/file.txt ok` give one path with spans on both rows; a match on a last row that wraps is dropped.
-8. Labels of `asd`: 3 give `a s d`, 4 give `s d aa as`; for counts 1, 9, 10, 81, 82 and 200 of the default alphabet they are unique, prefix-free and the shortest first. With the cursor on row 3 of `/tmp/a`, `/tmp/b`, `/tmp/a`, `/tmp/c`, the labels are `s d s a`.
+8. Labels of `asd`: 3 give `a s d`, 4 give `s d aa as`; for counts 1, 9, 10, 81, 82 and 200 of the default alphabet they are unique, prefix-free and the shortest first. Two OSC 8 links `docs` with two URLs have two labels, with one URL one. With the cursor on row 3 of `/tmp/a`, `/tmp/b`, `/tmp/a`, `/tmp/c`, the labels are `s d s a`.
 9. Keys: `a` then Shift-`s` picks `as` to open; `s` picks to copy; `f` leaves.
 10. Picks with Shift, the editor `nvim +{line} {file}` and the folder `/w` where only `/w/src/a.rs` and `/etc/hosts` are there: `src/a.rs:3:2` edits `/w/src/a.rs` at 3; with no editor the file manager shows it; with no local folder, or for `src/b.rs:3`, it pastes; `/etc/hosts` shows; a URL opens; a hash pastes; without Shift each copies.
 11. The socket's `hints` on the alternate screen lists only that screen's matches.

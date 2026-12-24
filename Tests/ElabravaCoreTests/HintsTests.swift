@@ -167,4 +167,13 @@ import Testing
         #expect(try Control.parse(#"{"id":1,"method":"hints","params":{"tab":2}}"#).get().call == .hints(tab: 2))
         #expect(Control.methods.contains("hints"))
     }
+
+    @Test func twoLinksWithOneTextHaveLabelsOfTheirOwn() {
+        let span = [Link.Span(row: 0, columns: 0...3)]
+        func label(_ urls: [String]) -> [String] {
+            Hints.labelled(urls.map { Hint(kind: .url, text: "docs", url: $0, spans: span) }, cursorRow: 0).map(\.label)
+        }
+        #expect(Set(label(["https://one.example/", "https://two.example/"])).count == 2)
+        #expect(Set(label(["https://one.example/", "https://one.example/"])).count == 1)
+    }
 }

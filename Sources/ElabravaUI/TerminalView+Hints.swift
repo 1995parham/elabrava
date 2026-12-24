@@ -50,7 +50,9 @@ extension TerminalView {
     func hintsOutput() {
         guard let session = hints.session else { return }
         let now = terminal.hints(settings.hints)
-        let kept = session.hints.allSatisfy { hint in now.contains { $0.text == hint.text && $0.spans == hint.spans } }
+        let kept = session.hints.allSatisfy { hint in
+            now.contains { $0.text == hint.text && $0.url == hint.url && $0.spans == hint.spans }
+        }
         if !kept { leaveHints() }
     }
 
