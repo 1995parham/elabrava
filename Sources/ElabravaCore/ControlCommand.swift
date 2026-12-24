@@ -72,7 +72,7 @@ public enum ControlCommand {
                 let text = String(argument[argument.index(after: equals)...])
                 var value = JSON(line: text) ?? .string(text)
                 // A text key keeps `42` as text; only a quoted string is read.
-                if textKeys.contains(key), value.string == nil { value = .string(text) }
+                if isText(key, of: method), value.string == nil { value = .string(text) }
                 if key == "keys", case .string(let names) = value {
                     value = .array(names.split(separator: ",").map { .string(String($0)) })
                 }
@@ -96,9 +96,15 @@ public enum ControlCommand {
     }
 
     private static let textKeys: Set = [
-        "text", "regex", "command", "directory", "title", "msg", "app", "id", "pane", "color", "host", "always",
+        "text", "name", "layout", "command", "directory", "title", "msg", "app", "id", "pane", "color", "host", "always",
         "kind", "tty", "description", "prompt", "error", "repeat", "ok", "cancel", "not_ok", "key",
     ]
+
+    /// Whether `method` takes `key` as text: `regex` is the pattern of
+    /// `wait`, and true or false for `search`.
+    private static func isText(_ key: String, of method: String) -> Bool {
+        textKeys.contains(key) || (key == "regex" && method == "wait")
+    }
 
     public struct Usage: Error, Equatable {
         public var message: String

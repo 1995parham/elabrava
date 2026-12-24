@@ -40,4 +40,19 @@ import Testing
         #expect(ControlCommand.exitCode(response: #"{"id":1,"result":{}}"#) == 0)
         #expect(ControlCommand.exitCode(response: #"{"error":{"code":"timeout","message":"x"},"id":1}"#) == 1)
     }
+
+    @Test func regexIsAFlagOfSearchAndATextOfWait() throws {
+        let search = try ControlCommand.request(["search", "tab=1", "text=error", "regex=true"]).get()
+        #expect(JSON(line: search)?["params"]?["regex"] == .bool(true))
+        _ = try Control.parse(search).get()
+        let wait = try ControlCommand.request(["wait", "tab=1", "regex=42"]).get()
+        #expect(JSON(line: wait)?["params"]?["regex"] == .string("42"))
+        _ = try Control.parse(wait).get()
+    }
+
+    @Test func aSessionsNameMayBeANumber() throws {
+        for key in ["name", "layout", "host"] {
+            _ = try Control.parse(try ControlCommand.request(["session", "\(key)=0"]).get()).get()
+        }
+    }
 }
