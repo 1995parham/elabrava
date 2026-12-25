@@ -379,7 +379,9 @@ import Testing
         let over = view.convert(NSPoint(x: palette.frame.midX, y: palette.frame.midY), to: nil)
         view.mouseMoved(with: move(to: over, in: view))
         #expect(sent.isEmpty)
-        let beside = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.maxY - 20), to: nil)
+        let lastRow = view.rowRect(view.rows - 1)
+        #expect(!palette.frame.intersects(lastRow))
+        let beside = view.convert(NSPoint(x: lastRow.midX, y: lastRow.midY), to: nil)
         view.mouseMoved(with: move(to: beside, in: view))
         #expect(!sent.isEmpty)
     }

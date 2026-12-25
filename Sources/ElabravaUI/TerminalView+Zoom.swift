@@ -20,8 +20,7 @@ extension TerminalView {
         let size = FontZoom.apply(step, to: fontSize, configured: settings.fontSize)
         guard size != fontSize else { return }
         fontSize = size
-        fonts = TerminalFonts(settings, size: CGFloat(size))
-        cell = fonts.cell
+        makeFonts()
         // The grid, the terminal's pixels and the pty's size, as a resize does.
         setFrameSize(frame.size)
         inputContext?.invalidateCharacterCoordinates()

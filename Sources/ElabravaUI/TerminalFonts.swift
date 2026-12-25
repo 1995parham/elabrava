@@ -12,8 +12,12 @@ struct TerminalFonts {
     let bold: NSFont
     let italic: NSFont
     let boldItalic: NSFont
-    /// The size of one cell, from the regular face and `font.line_height`.
+    /// The size of one cell in points, from the regular face and
+    /// `font.line_height`: whole device pixels of a display of `scale`, so
+    /// on a Retina display it can be half a point.
     let cell: CGSize
+    /// The device pixels to the point that `cell` and `inset` are made for.
+    let scale: CGFloat
     /// The space above the text in a cell: half of what `font.line_height`
     /// adds, so the text sits in the middle of a taller cell.
     let inset: CGFloat
@@ -27,21 +31,26 @@ struct TerminalFonts {
     /// Vazir Code at the size of the text, for the letters it covers.
     private let persian: CTFont
 
-    /// The fonts of `settings` (`[font]`) at `size`, which zoom changes.
-    init(_ settings: Settings, size: CGFloat) {
+    /// The fonts of `settings` (`[font]`) at `size`, which zoom changes, for a
+    /// display of `scale`.
+    init(_ settings: Settings, size: CGFloat, scale: CGFloat = 2) {
         self.init(
             family: settings.fontFamily, size: size, style: settings.fontStyle, lineHeight: settings.lineHeight,
-            features: settings.fontFeatures)
+            features: settings.fontFeatures, scale: scale)
     }
 
-    init(family configured: String, size: CGFloat, style: String = "", lineHeight: Double = 1, features: [FontFeature] = []) {
+    init(
+        family configured: String, size: CGFloat, style: String = "", lineHeight: Double = 1, features: [FontFeature] = [],
+        scale: CGFloat = 2
+    ) {
+        self.scale = scale
         let family = Typeface.family(configured, installed: Self.installed)
         let main = Self.font(family: family, style: style, size: size)
         let mainAdvance = Self.advance(of: "M", in: main)
-        let natural = ceil(CTFontGetAscent(main) + CTFontGetDescent(main) + CTFontGetLeading(main))
+        let natural = ceil((CTFontGetAscent(main) + CTFontGetDescent(main) + CTFontGetLeading(main)) * scale)
         let height = Typeface.cellHeight(natural: Double(natural), lineHeight: lineHeight)
-        cell = CGSize(width: ceil(mainAdvance), height: CGFloat(height.height))
-        inset = CGFloat(height.inset)
+        cell = CGSize(width: ceil(mainAdvance * scale) / scale, height: CGFloat(height.height) / scale)
+        inset = CGFloat(height.inset) / scale
         let settings = Typeface.featureSettings(features).map { feature -> [CFString: Any] in
             [kCTFontOpenTypeFeatureTag: feature.tag, kCTFontOpenTypeFeatureValue: feature.value]
         }
@@ -52,7 +61,7 @@ struct TerminalFonts {
         // Persian letters, so the scale stayed 1.
         let persian = Self.font(family: Typeface.persian, size: size)
         self.persian = persian
-        let scale = Typeface.persianScale(
+        let persianScale = Typeface.persianScale(
             cellWidth: cell.width, advance: Self.advance(of: "\u{0627}", in: persian), mainAdvance: mainAdvance)
         let symbols = Self.font(family: Typeface.symbols, size: size)
         symbolEm = (
@@ -68,7 +77,7 @@ struct TerminalFonts {
                 var attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: name]
                 var matrix: CGAffineTransform?
                 if name == Typeface.persian {
-                    let m = Typeface.persianMatrix(scale: scale, italic: italic)
+                    let m = Typeface.persianMatrix(scale: persianScale, italic: italic)
                     matrix = CGAffineTransform(a: m.a, b: m.b, c: m.c, d: m.d, tx: 0, ty: 0)
                 } else if name == Typeface.symbols {
                     matrix = CGAffineTransform(scaleX: symbolScale, y: symbolScale)

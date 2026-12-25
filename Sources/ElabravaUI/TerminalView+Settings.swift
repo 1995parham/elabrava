@@ -16,8 +16,7 @@ extension TerminalView {
         {
             // ⌘+ and ⌘− go on from the size that shows.
             fontSize = new.fontSize
-            fonts = TerminalFonts(new, size: CGFloat(fontSize))
-            cell = fonts.cell
+            makeFonts()
         }
         if new.theme != old.theme { terminal.apply(new.theme) }
         terminal.apply(new.colorScheme)

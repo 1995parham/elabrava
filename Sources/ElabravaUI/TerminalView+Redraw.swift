@@ -38,8 +38,10 @@ extension TerminalView {
         if let row = terminal.cursorRow { rows.append(row) }
         // A letter may reach out of its row (Persian marks, a tall glyph):
         // the old one's overhang goes too, and `drawsRow` draws the next rows
-        // again inside the margin.
-        return Set(rows).sorted().map { rowRect($0).insetBy(dx: 0, dy: -cell.height / 2) }
+        // again inside the margin. The margin is whole device pixels: a
+        // rectangle that ends inside a pixel leaves that pixel half drawn.
+        let margin = ceil(cell.height / 2 * fonts.scale) / fonts.scale
+        return Set(rows).sorted().map { rowRect($0).insetBy(dx: 0, dy: -margin) }
     }
 
     /// Whether the screen shows an image, which can cover many rows.

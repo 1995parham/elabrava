@@ -29,7 +29,7 @@ Mode 2048 (`CSI ? 2048 h`) sends one report at once when it is set, and one afte
 
 ## How it is shown on each platform
 
-- **macOS.** The scale is the window's `backingScaleFactor` (2 on a Retina display; 2 when the view has no window, as in the tests). `viewDidChangeBackingProperties` resizes on a move to another display.
+- **macOS.** The scale is the window's `backingScaleFactor` (2 on a Retina display; 2 when the view has no window, as in the tests). `viewDidChangeBackingProperties` makes the cell again (see [font options](font-options.md)) and resizes on a move to a display of another scale.
 - **Linux.** The scale is `gtk_widget_get_scale_factor`, or the fractional scale of the surface (`gdk_surface_get_scale`) when the app draws at fractional scale; the cell is rounded to whole device pixels the same way. A change of scale (the `notify::scale-factor` signal) resizes.
 
 ## The tests every app must have

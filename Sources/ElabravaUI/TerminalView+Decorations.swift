@@ -24,7 +24,7 @@ extension TerminalView {
     func drawBox(_ item: ElabravaCore.Cell, in rect: CGRect, color: NSColor) -> Bool {
         guard BoxDrawing.handles(item.text) else { return false }
         guard !item.invisible else { return true }
-        let scale = backingScale
+        let scale = fonts.scale
         draw(
             BoxDrawing.pieces(item.text, width: rect.width * scale, height: rect.height * scale), in: rect, color: color)
         return true
@@ -82,12 +82,10 @@ extension TerminalView {
 
     // MARK: Pieces in device pixels
 
-    private var backingScale: CGFloat { window?.backingScaleFactor ?? 2 }
-
     /// The font's lines in one cell, in device pixels.
     var lineMetrics: Decoration.Metrics {
         let font = fonts.regular
-        let scale = Double(backingScale)
+        let scale = Double(fonts.scale)
         return Decoration.Metrics(
             width: cell.width * scale, height: cell.height * scale, baseline: (fonts.inset + font.ascender) * scale,
             underline: -font.underlinePosition * scale, strikethrough: font.xHeight / 2 * scale,
@@ -97,7 +95,7 @@ extension TerminalView {
 
     func draw(_ pieces: [BoxDrawing.Piece], in rect: CGRect, color: NSColor) {
         guard !pieces.isEmpty, let context = NSGraphicsContext.current?.cgContext else { return }
-        let scale = 1 / backingScale
+        let scale = 1 / fonts.scale
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: rect)

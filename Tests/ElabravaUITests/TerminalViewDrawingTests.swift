@@ -60,9 +60,37 @@ import Testing
         let tall = inkBox("M", font: "family = \"Maple Mono\"\nline_height = 1.5\n")
         let (low, high) = (try #require(plain.box), try #require(tall.box))
         #expect(tall.cell.height > plain.cell.height)
-        let inset = ((tall.cell.height - plain.cell.height) / 2).rounded(.down)
+        // In whole device pixels; a view with no window has two to the point.
+        let inset = (tall.cell.height - plain.cell.height).rounded(.down) / 2
         #expect(abs(high.minY - low.minY - inset) < 0.01)
         #expect(abs(high.height - low.height) < 0.01)
+    }
+
+    /// The rows below the first one start at half a point when the cell has
+    /// an odd number of device pixels: each kind of glyph must still land on
+    /// the same pixels of its cell as in the first row.
+    @Test(arguments: ["Mgx", "\u{1b}[4;9mline", "│┼█▀", "سلام", "\u{1b}[1mسلام", "\u{F121}\u{E0B0}", "e\u{301}\u{4E2D}", "😀"])
+    func aRowAtHalfAPointDrawsTheSamePixels(_ text: String) throws {
+        let settings = Settings(config: ConfigFile(text: "[font]\nfamily = \"Maple Mono\"\nsize = 11.0\nline_height = 1.1\n"))
+        let view = TerminalView(settings: settings, environment: [:])
+        #expect(view.cell.height == 16.5)
+        view.setFrameSize(NSSize(width: 100, height: 100))
+        view.terminal.write("\(text)\r\n\(text)")
+        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try #require(rep.pixelsWide == 200)
+        let top = settings.padding * 2
+        var differ = 0
+        var inked = 0
+        for y in top..<(top + 33) {
+            for x in 0..<rep.pixelsWide {
+                let color = rep.colorAt(x: x, y: y)
+                if color != rep.colorAt(x: x, y: y + 33) { differ += 1 }
+                if color != rep.colorAt(x: 0, y: 0) { inked += 1 }
+            }
+        }
+        #expect(inked > 0)
+        #expect(differ == 0, "\(differ) pixels differ between the rows")
     }
 
     @Test func theFeaturesChangeTheDrawnLetters() throws {

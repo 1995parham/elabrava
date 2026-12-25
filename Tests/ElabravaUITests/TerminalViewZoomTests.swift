@@ -58,4 +58,36 @@ import Testing
         view.zoom(.larger)
         #expect(view.fontSize == 20)
     }
+
+    /// A window on a display of the scale the test sets.
+    private final class ScaledWindow: NSWindow {
+        var scale: CGFloat = 2
+        override var backingScaleFactor: CGFloat { scale }
+    }
+
+    @Test func aDisplayOfAnotherScaleMakesTheCellAgain() {
+        // In a window the view starts its program.
+        var settings = Settings.standard
+        settings.shell = "/bin/cat"
+        let view = view(settings)
+        defer { view.hangUp() }
+        let (columns, width) = (view.columns, view.cell.width)
+        #expect(width == 8.5 && view.pixelCell.width == 17)
+        let window = ScaledWindow(
+            contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.scale = 1
+        window.contentView = view
+        #expect(view.cell.width == 9 && view.pixelCell.width == 9)
+        #expect(view.terminal.cellWidth == 9 && view.columns < columns)
+        // Zoom and a new config keep the display's scale.
+        view.zoom(.larger)
+        view.zoom(.reset)
+        #expect(view.cell.width == 9)
+        window.scale = 2
+        view.viewDidChangeBackingProperties()
+        #expect(view.cell.width == 8.5 && view.terminal.cellWidth == 17)
+        #expect(view.columns == columns)
+        window.contentView = nil
+    }
 }

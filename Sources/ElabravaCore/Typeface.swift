@@ -35,8 +35,8 @@ public enum Typeface {
     public static let lineHeights = 1.0...2.0
 
     /// A cell's height for `font.line_height` and the space above its text:
-    /// `natural` (the font's ascent, descent and leading, in whole points)
-    /// grows by the factor to whole points, and the text sits in the middle,
+    /// `natural` (the font's ascent, descent and leading, in whole
+    /// device pixels) grows by the factor to whole pixels, and the text sits in the middle,
     /// so the extra space is half above and half below it.
     public static func cellHeight(natural: Double, lineHeight: Double) -> (height: Double, inset: Double) {
         let height = max(natural, (natural * lineHeight).rounded(.up))

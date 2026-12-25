@@ -197,6 +197,7 @@ public final class TerminalView: NSView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        followScale()
         updateBlink()
         watchWindow()
         guard window != nil, pty == nil, !reconnect.waits else { return }

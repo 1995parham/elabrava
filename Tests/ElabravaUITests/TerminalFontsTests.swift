@@ -47,7 +47,7 @@ import Testing
         #expect(fonts.bold.fontName == "JetBrainsMono-Bold")
         #expect(fonts.italic.fontName == "JetBrainsMono-Italic")
         #expect(fonts.boldItalic.fontName == "JetBrainsMono-BoldItalic")
-        #expect(fonts.cell.width == 9)
+        #expect(fonts.cell.width == 8.5)
     }
 
     @Test func mapleMonoIsCarriedWithItsFourFaces() {
@@ -56,8 +56,9 @@ import Testing
         #expect(fonts.bold.fontName == "MapleMono-Bold")
         #expect(fonts.italic.fontName == "MapleMono-Italic")
         #expect(fonts.boldItalic.fontName == "MapleMono-BoldItalic")
-        // 0.6 em, as JetBrains Mono: 8.4 points across at 14, a cell of 9.
-        #expect(fonts.cell.width == 9)
+        // 0.6 em, as JetBrains Mono: 8.4 points across at 14, a cell of 8.5 on
+        // a Retina display.
+        #expect(fonts.cell.width == 8.5)
         #expect(faces(for: "\u{0633}\u{0644}\u{0627}\u{0645}", in: fonts.regular) == ["Vazir-Code-WOL"])
     }
 
@@ -76,8 +77,22 @@ import Testing
         let tall = TerminalFonts(family: "Maple Mono", size: 14, lineHeight: 1.1)
         #expect(plain.inset == 0)
         #expect(tall.cell.width == plain.cell.width)
-        #expect(tall.cell.height == ceil(plain.cell.height * 1.1))
-        #expect(tall.inset == floor((tall.cell.height - plain.cell.height) / 2))
+        // In device pixels, two to the point: whole ones.
+        #expect(tall.cell.height * 2 == ceil(plain.cell.height * 2 * 1.1))
+        #expect(tall.inset * 2 == floor(tall.cell.height - plain.cell.height))
+    }
+
+    /// The cell is the letter's advance (0.6 em) and the font's height (1.32
+    /// em) rounded up to whole device pixels, not to whole points.
+    @Test(arguments: [
+        (9.0, 2.0, 5.5, 12.0), (10, 2, 6, 13.5), (11, 2, 7, 15), (12, 2, 7.5, 16), (14, 2, 8.5, 18.5),
+        (9, 1, 6, 12), (10, 1, 6, 14), (12, 1, 8, 16), (14, 1, 9, 19),
+    ])
+    func theCellIsWholeDevicePixels(size: Double, scale: Double, width: Double, height: Double) {
+        for family in ["JetBrains Mono", "Maple Mono"] {
+            let fonts = TerminalFonts(family: family, size: size, scale: scale)
+            #expect(fonts.cell == CGSize(width: width, height: height), "\(family)")
+        }
     }
 
     @Test func theShaperAppliesTheConfiguredFeatures() throws {

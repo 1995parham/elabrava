@@ -32,7 +32,7 @@ extension TerminalView {
         let color = screen.cursorColor ?? settings.cursor
         guard shape == .block else {
             NSColor(color).setFill()
-            let scale = window?.backingScaleFactor ?? 2
+            let scale = fonts.scale
             var metrics = lineMetrics
             metrics.width = Double(place.width * scale)
             for piece in shape.pieces(metrics, rightToLeft: screen.cursorRightToLeft) {
