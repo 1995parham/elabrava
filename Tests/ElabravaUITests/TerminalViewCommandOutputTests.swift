@@ -61,7 +61,7 @@ import Testing
 
     /// The colour in the middle of the mark at `row`, as (red, green, blue).
     private func mark(_ view: TerminalView, row: Int) -> [Double] {
-        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let bitmap = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: bitmap)
         let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
         let x = (CGFloat(view.settings.padding) - PromptMarkStyle.gap - PromptMarkStyle.width / 2) * scale

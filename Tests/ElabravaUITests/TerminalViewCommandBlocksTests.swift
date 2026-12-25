@@ -64,7 +64,7 @@ import Testing
     }
 
     private func picture(_ view: TerminalView) -> NSBitmapImageRep {
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let rep = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep
     }
@@ -147,7 +147,7 @@ import Testing
 
     /// Draws only `rect` of `view` onto `picture` at its place.
     private func paint(_ view: TerminalView, _ rect: CGRect, onto picture: NSBitmapImageRep) {
-        let part = view.bitmapImageRepForCachingDisplay(in: rect)!
+        let part = view.bitmap(in: rect)
         view.cacheDisplay(in: rect, to: part)
         let scale = CGFloat(picture.pixelsWide) / view.bounds.width
         let left = Int((rect.minX * scale).rounded()), top = Int((rect.minY * scale).rounded())

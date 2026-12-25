@@ -147,7 +147,7 @@ import Testing
     @Test func theStripIsDrawn() throws {
         let (view, _) = try view(["title:* #e5484d"])
         view.terminal.write("\u{1b}]2;zsh\u{07}")
-        let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        let picture = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: picture)
         let scale = CGFloat(picture.pixelsWide) / view.bounds.width
         func color(atY y: CGFloat) throws -> NSColor {

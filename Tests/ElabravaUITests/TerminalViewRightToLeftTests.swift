@@ -18,7 +18,7 @@ import Testing
         let padding = CGFloat(Settings.standard.padding)
         view.setFrameSize(NSSize(width: 20 * view.cell.width + 2 * padding, height: 3 * view.cell.height + 2 * padding))
         view.terminal.write(text)
-        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let bitmap = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: bitmap)
         return view
     }
@@ -130,7 +130,7 @@ import Testing
         view.setFrameSize(NSSize(width: 400, height: 200))
         view.terminal.write("سال 1403 است")
         #expect(view.drawnLayouts(row: 0, texts: (0..<view.terminal.columns).map { _ in "" }).isEmpty)
-        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let bitmap = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: bitmap)
         let texts = view.terminal.screen().rows[0].map(\.text)
         #expect(view.drawnLayouts(row: 0, texts: texts).count == 1)

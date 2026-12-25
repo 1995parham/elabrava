@@ -21,7 +21,7 @@ import Testing
         view.setFrameSize(NSSize(width: 10 * view.cell.width + 2 * padding, height: 2 * view.cell.height + 2 * padding))
         view.terminal.write(text)
         prepare(view)
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let rep = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: rep)
         return (view, rep)
     }

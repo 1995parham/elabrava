@@ -56,7 +56,7 @@ import Testing
 
     @Test func aFullScreenFrameFitsTheBudget() {
         let view = fullView()
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let rep = view.bitmap(in: view.bounds)
         if let loop = ProcessInfo.processInfo.environment["ELABRAVA_SPEED_LOOP"].flatMap(Int.init) {
             for _ in 0..<loop { view.cacheDisplay(in: view.bounds, to: rep) }
         }
@@ -93,9 +93,9 @@ import Testing
         let rows = try #require(view.commandLog.shownBlock(view.blocks.hovered!, in: view.terminal)?.rows)
         #expect(rows.count >= 59)
         let strip = view.blockBarRect(rows)
-        let rep = view.bitmapImageRepForCachingDisplay(in: strip)!
+        let rep = view.bitmap(in: strip)
         let bar = milliseconds(50) { view.cacheDisplay(in: strip, to: rep) }
-        let full = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let full = view.bitmap(in: view.bounds)
         let frame = milliseconds(15) { view.cacheDisplay(in: view.bounds, to: full) }
         if ProcessInfo.processInfo.environment["ELABRAVA_SPEED"] != nil {
             print(
@@ -115,12 +115,12 @@ import Testing
         let settings = Settings(
             config: ConfigFile(text: "[font]\nfamily = \"Maple Mono\"\nfeatures = [\"calt\", \"cv04\"]\n"))
         var view = fullView(settings)
-        var rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        var rep = view.bitmap(in: view.bounds)
         var first = Double.infinity
         for run in 0..<3 {
             if run > 0 {
                 view = fullView(settings)
-                rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+                rep = view.bitmap(in: view.bounds)
             }
             let start = ContinuousClock.now
             view.cacheDisplay(in: view.bounds, to: rep)

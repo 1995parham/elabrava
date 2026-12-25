@@ -17,7 +17,7 @@ import Testing
     }
 
     private func full(_ view: TerminalView) -> NSBitmapImageRep {
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let rep = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep
     }
@@ -26,7 +26,7 @@ import Testing
     /// `picture`, as a partial redraw updates the window: `cacheDisplay`
     /// puts a rectangle at the bitmap's corner.
     private func paint(_ view: TerminalView, _ rect: CGRect, onto picture: NSBitmapImageRep) {
-        let part = view.bitmapImageRepForCachingDisplay(in: rect)!
+        let part = view.bitmap(in: rect)
         view.cacheDisplay(in: rect, to: part)
         let scale = CGFloat(picture.pixelsWide) / view.bounds.width
         let left = Int((rect.minX * scale).rounded()), top = Int((rect.minY * scale).rounded())
@@ -92,7 +92,7 @@ import Testing
         view.setFrameSize(NSSize(width: 400, height: 200))
         view.terminal.write("the whole frame")
         let picture = { () -> Data? in
-            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+            let rep = view.bitmap(in: view.bounds)
             view.cacheDisplay(in: view.bounds, to: rep)
             return rep.tiffRepresentation
         }

@@ -36,7 +36,7 @@ import Testing
         view.showFind("دنیا")
         let bar = try! #require(view.findBar)
         #expect(bar.count.stringValue == "1 of 1")
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let rep = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: rep)
         for column in 5...8 { #expect(isCurrent(rep, view, column: column, row: 4), "column \(column)") }
         for column in [4, 9, 10, 13] { #expect(!isCurrent(rep, view, column: column, row: 4), "column \(column)") }

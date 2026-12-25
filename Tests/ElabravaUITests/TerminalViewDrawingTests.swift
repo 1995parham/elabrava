@@ -27,7 +27,7 @@ import Testing
         let padding = CGFloat(settings.padding)
         view.setFrameSize(NSSize(width: 10 * view.cell.width + 2 * padding, height: 2 * view.cell.height + 2 * padding))
         view.terminal.write(text)
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let rep = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: rep)
         let background = rep.colorAt(x: 0, y: 0)!
         let scale = Double(rep.pixelsWide) / Double(view.bounds.width)
@@ -76,7 +76,7 @@ import Testing
         #expect(view.cell.height == 16.5)
         view.setFrameSize(NSSize(width: 100, height: 100))
         view.terminal.write("\(text)\r\n\(text)")
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let rep = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: rep)
         try #require(rep.pixelsWide == 200)
         let top = settings.padding * 2

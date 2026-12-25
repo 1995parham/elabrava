@@ -24,7 +24,7 @@ import Testing
     private func picture(_ view: TerminalView, cursor: Bool, name: String) -> NSBitmapImageRep {
         view.drawsCursor = true
         view.cursorBlink.on = cursor
-        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let bitmap = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: bitmap)
         if let folder = ProcessInfo.processInfo.environment["ELABRAVA_TEST_PICTURES"], !folder.isEmpty {
             try? bitmap.representation(using: .png, properties: [:])?

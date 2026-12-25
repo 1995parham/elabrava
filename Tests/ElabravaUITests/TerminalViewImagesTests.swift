@@ -20,7 +20,7 @@ import Testing
         let padding = CGFloat(Settings.standard.padding)
         view.setFrameSize(NSSize(width: 10 * view.cell.width + 2 * padding, height: 4 * view.cell.height + 2 * padding))
         view.terminal.write(text)
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let rep = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: rep)
         return (rep, view)
     }

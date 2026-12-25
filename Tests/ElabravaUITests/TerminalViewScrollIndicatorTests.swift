@@ -210,7 +210,7 @@ import Testing
     @Test func theSnapshotShowsTheKnobInThePadding() throws {
         let view = view(lines: 20, config: "[window]\nscrollbar = \"always\"\n")
         let bar = try indicator(view)
-        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        let rep = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: rep)
         let scale = CGFloat(rep.pixelsWide) / view.bounds.width
         let knob = try #require(bar.knob)

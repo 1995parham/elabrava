@@ -21,7 +21,7 @@ import Testing
         let padding = CGFloat(settings.padding)
         view.setFrameSize(NSSize(width: 30 * view.cell.width + 2 * padding, height: 4 * view.cell.height + 2 * padding))
         view.terminal.write("\u{1b}]133;A\u{07}$ \u{1b}]133;B\u{07}\(input)")
-        let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        let bitmap = view.bitmap(in: view.bounds)
         view.cacheDisplay(in: view.bounds, to: bitmap)
         let typed = Typed()
         view.typedOutput = { typed.text += String(decoding: $0, as: UTF8.self) }

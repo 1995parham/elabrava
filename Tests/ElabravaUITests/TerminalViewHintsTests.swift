@@ -92,7 +92,7 @@ import Testing
     @Test func theLabelsAndTheMatchesAreDrawn() {
         let (view, _) = view(text)
         func bitmap() -> NSBitmapImageRep {
-            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+            let rep = view.bitmap(in: view.bounds)
             view.cacheDisplay(in: view.bounds, to: rep)
             return rep
         }
