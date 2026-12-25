@@ -72,7 +72,7 @@ public final class SecretBroker {
     /// The answer to `request`: from the store after the check, else from
     /// the panel.
     public func answer(_ request: SecretRequest, panel: Panel) async -> Result<SecretRequest.Answer, Control.Failure> {
-        if keychain, request.readsStore, let key = request.key, let secret = await saved(.pin(key)) {
+        if keychain, request.readsStore, let key = request.key, let secret = await saved(.pin(key), asker: request.asker) {
             return .success(.secret(secret, fromStore: true))
         }
         let offersSave = keychain && request.offersSave
@@ -102,13 +102,13 @@ public final class SecretBroker {
 
     /// The item's secret once the person passed the check; nil when there
     /// is no item, the check failed, or the keychain is off.
-    public func saved(_ account: SecretAccount) async -> String? {
+    public func saved(_ account: SecretAccount, asker: SecretAsker? = nil) async -> String? {
         guard keychain else { return nil }
         let store = store
         guard let item = await Task.detached(operation: { store.item(account) }).value else { return nil }
         let check = check
         let passed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-            check.check(reason: SecretReason.use(item)) { continuation.resume(returning: $0) }
+            check.check(reason: SecretReason.use(item, asker: asker)) { continuation.resume(returning: $0) }
         }
         guard passed else { return nil }
         return await Task.detached { store.secret(account) }.value

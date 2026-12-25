@@ -53,6 +53,22 @@ import Testing
         #expect(stat(folder + "/state", &status) == 0 && status.st_mode & 0o777 == 0o700)
     }
 
+    /// The server names the programs behind a `secret` from the kernel:
+    /// this process is its own client, so its parent asks.
+    @Test func aSecretRequestSaysWhoAsks() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let path = folder + "/control.sock"
+        var askers: [SecretAsker?] = []
+        let server = try ControlServer(path: path) { request, reply in
+            if case .secret(let secret) = request.call { askers.append(secret.asker) }
+            reply(Control.Response(id: request.id, result: [:]))
+        }
+        defer { server.stop() }
+        _ = try await call(path, #"{"id":1,"method":"secret","params":{"kind":"pin"}}"#)
+        #expect(askers.map { $0?.steps.last?.pid } == [getppid()])
+    }
+
     @Test func aStaleSocketIsReplacedAndALiveOneIsNot() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(atPath: folder) }

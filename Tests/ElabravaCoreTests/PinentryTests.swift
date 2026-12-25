@@ -63,6 +63,16 @@ import Testing
         #expect(none.key == nil)
     }
 
+    @Test func theOwnerIsTheProgramThatAsks() throws {
+        var pinentry = pinentry()
+        let (request, _) = try #require(ask(&pinentry, ["OPTION owner=4711/501 host.example", "GETPIN"]))
+        #expect(request.pid == 4711)
+        for bad in ["OPTION owner=0/501 host", "OPTION owner=x", "OPTION owner="] {
+            let (request, _) = try #require(ask(&pinentry, [bad, "GETPIN"]))
+            #expect(request.pid == nil)
+        }
+    }
+
     @Test func aSecondTryHasItsErrorAndDoesNotReadTheStore() throws {
         var pinentry = pinentry()
         let (request, pending) = try #require(

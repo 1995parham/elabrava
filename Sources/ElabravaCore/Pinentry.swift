@@ -56,6 +56,8 @@ public struct Pinentry: Sendable {
     private var defaultCancel = ""
     private var defaultPrompt = ""
     private var externalCache = false
+    /// The program that asked gpg-agent (`owner=<pid>/<uid> <host>`).
+    private var owner: Int?
 
     // What the SET commands gave, which `RESET` clears.
     private var settings = Settings()
@@ -169,6 +171,7 @@ public struct Pinentry: Sendable {
         case "default-cancel": defaultCancel = Self.label(Self.unescaped(value))
         case "default-prompt": defaultPrompt = Self.label(Self.unescaped(value))
         case "allow-external-password-cache": externalCache = true
+        case "owner": owner = Int32(value.prefix { $0 != "/" }).flatMap { $0 > 0 ? Int($0) : nil }
         default: break
         }
     }
@@ -188,6 +191,7 @@ public struct Pinentry: Sendable {
     private func request(_ kind: SecretRequest.Kind) -> SecretRequest {
         var request = SecretRequest(kind: kind)
         request.tty = ttyname
+        request.pid = owner
         request.title = Self.label(settings.title)
         request.description = settings.description
         request.prompt = settings.prompt.isEmpty ? defaultPrompt : settings.prompt

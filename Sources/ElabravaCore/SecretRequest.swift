@@ -19,6 +19,12 @@ public struct SecretRequest: Sendable, Equatable {
     public var tty: String?
     /// A tab id, when `tty` names none.
     public var tab: Int?
+    /// The program that asks, as gpg-agent named it to the pinentry; the
+    /// app believes it only from its own pinentry (`SecretAsker`).
+    public var pid: Int?
+    /// The programs behind the request: the control socket sets it from
+    /// the kernel, never the params.
+    public var asker: SecretAsker?
     public var title = ""
     public var description = ""
     public var prompt = ""
@@ -92,6 +98,7 @@ public struct SecretRequest: Sendable, Equatable {
         ]
         if let tty { params["tty"] = .string(tty) }
         if let tab { params["tab"] = .int(tab) }
+        if let pid { params["pid"] = .int(pid) }
         if let repeatPrompt { params["repeat"] = .string(repeatPrompt) }
         if let notOK { params["not_ok"] = .string(notOK) }
         if let key { params["key"] = .string(key.text) }
@@ -121,6 +128,12 @@ public struct SecretRequest: Sendable, Equatable {
         if let value = params["tab"], value != .null {
             guard let tab = value.int else { throw Control.Failure(.badRequest, "`tab` is an integer.") }
             request.tab = tab
+        }
+        if let value = params["pid"], value != .null {
+            guard let pid = value.int, pid > 0, pid <= Int(Int32.max) else {
+                throw Control.Failure(.badRequest, "`pid` is a process id.")
+            }
+            request.pid = pid
         }
         request.title = try text("title") ?? ""
         request.description = try text("description") ?? ""

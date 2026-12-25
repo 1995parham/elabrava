@@ -80,13 +80,17 @@ public struct DeviceOwnerCheck: SecretCheck {
     }
 }
 
-/// The reason the check shows: the app's own words and the item's name,
-/// never a request's text.
+/// The reason the check shows: the app's own words, the item's name and
+/// the programs that ask as the kernel names them, never a request's text.
 public enum SecretReason {
-    public static func use(_ item: SecretItem) -> String {
-        switch item.account {
-        case .pin(let key) where key.source == .gpg: "use the saved passphrase for “\(item.name)”"
-        case .pin, .fill: "use the saved password “\(item.name)”"
+    public static func use(_ item: SecretItem, asker: SecretAsker? = nil) -> String {
+        use(item.account, name: item.name) + (asker.map { ", asked by \($0.text)" } ?? "")
+    }
+
+    private static func use(_ account: SecretAccount, name: String) -> String {
+        switch account {
+        case .pin(let key) where key.source == .gpg: "use the saved passphrase for “\(name)”"
+        case .pin, .fill: "use the saved password “\(name)”"
         }
     }
 }

@@ -67,6 +67,29 @@ import Testing
         #expect(recorder.typed.isEmpty)
     }
 
+    @Test func thePanelSaysWhoAsks() throws {
+        let terminals = terminals(Recorder())
+        let (_, window, view) = try #require(terminals.open())
+        defer { window.close() }
+        view.askSecret(request(), offersSave: false) { _ in }
+        // Not known: no line.
+        #expect(try #require(view.secretPanel).asker.superview == nil)
+        view.cancelSecrets()
+
+        var asked = request()
+        asked.asker = SecretAsker(steps: [
+            .init(pid: 10, name: "zsh", path: "/bin/zsh"), .init(pid: 11, name: "git", path: "/usr/bin/git"),
+            .init(pid: 12, name: "gpg", path: nil),
+        ])
+        view.askSecret(asked, offersSave: false) { _ in }
+        let panel = try #require(view.secretPanel)
+        #expect(panel.asker.superview != nil)
+        #expect(panel.asker.stringValue == "Asked by git › gpg")
+        #expect(panel.asker.toolTip == "10  /bin/zsh\n11  /usr/bin/git\n12  gpg")
+        #expect(panel.frame.width == SecretPanel.width)
+        view.cancelSecrets()
+    }
+
     @Test func noBoxWhenSavingIsNotOffered() throws {
         let terminals = terminals(Recorder())
         let (_, window, view) = try #require(terminals.open())

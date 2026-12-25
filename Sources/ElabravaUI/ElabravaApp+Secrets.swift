@@ -100,7 +100,10 @@ extension ElabravaApp {
             call.notice = "secret-\(UUID().uuidString)"
             notifier.show(
                 title: request.title.isEmpty ? "A password is asked for" : request.title,
-                body: lines.first { !$0.isEmpty } ?? "Elabrava asks for a password.",
+                body: [
+                    lines.first { !$0.isEmpty } ?? "Elabrava asks for a password.",
+                    request.asker.map { "Asked by \($0.text)" },
+                ].compactMap(\.self).joined(separator: "\n"),
                 place: Agents.Place(tab: tab), identifier: call.notice)
         }
         return call

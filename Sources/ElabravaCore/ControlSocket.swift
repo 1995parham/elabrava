@@ -112,6 +112,14 @@ public final class ControlServer {
         clients = [:]
     }
 
+    /// The process at the other end of a client's socket.
+    private static func peer(of fd: Int32) -> pid_t? {
+        var pid = pid_t()
+        var size = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 0 else { return nil }
+        return pid
+    }
+
     private func accept() {
         let fd = Darwin.accept(listener, nil, nil)
         guard fd >= 0 else { return }
@@ -127,7 +135,11 @@ public final class ControlServer {
             switch Control.parse(line) {
             case .failure(let response):
                 connection.send(response.line)
-            case .success(let request):
+            case .success(var request):
+                if case .secret(var secret) = request.call {
+                    secret.asker = Self.peer(of: fd).flatMap { SecretAsker(peer: $0, claimed: secret.pid.map(pid_t.init)) }
+                    request.call = .secret(secret)
+                }
                 guard connection.pending < limits.pending else {
                     let failure = Control.Failure(
                         .badRequest, "At most \(limits.pending) requests wait for their answers on one connection.")

@@ -14,6 +14,8 @@ final class SecretPanel: GlassPanel, NSTextFieldDelegate {
     let repeatField = NSSecureTextField()
     let saveBox = NSButton(checkboxWithTitle: "Save in Keychain", target: nil, action: nil)
     let problem = NSTextField(labelWithString: "")
+    /// The programs that ask; not in the panel when they are not known.
+    let asker = NSTextField(labelWithString: "")
     /// The person's answer, once.
     var onDone: ((SecretBroker.PanelResult) -> Void)?
     private var timer: Timer?
@@ -31,6 +33,16 @@ final class SecretPanel: GlassPanel, NSTextFieldDelegate {
         title.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         title.textColor = foreground
         rows.append(title)
+        if let programs = request.asker {
+            asker.stringValue = "Asked by \(programs.text)"
+            asker.toolTip = programs.details
+            asker.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            asker.textColor = foreground.withAlphaComponent(0.7)
+            // The program that asks is the last one, so the start is cut.
+            asker.lineBreakMode = .byTruncatingHead
+            asker.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            rows.append(asker)
+        }
         if !request.description.isEmpty { rows.append(wrapping(request.description, color: foreground)) }
         if !request.error.isEmpty {
             let error = wrapping(request.error, color: .systemRed)

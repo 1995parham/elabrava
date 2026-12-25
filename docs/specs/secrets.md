@@ -32,7 +32,7 @@ Each secret is one item of the platform's store: on macOS a generic password of 
 | `fill:<name>` | Fill Password's panel | Fill Password only |
 
 - **A secret leaves the store only after the person proves who they are**, each time: Touch ID or the login password on macOS (`LAPolicy.deviceOwnerAuthentication`). Any process of the person can reach the control socket, so the socket's consent is not enough; a failed or canceled check opens the panel instead.
-- **The check's reason is the app's own text** with the item's label, which was fixed when it was saved: "Elabrava wants to use the saved passphrase for “Parham <…>”". Text from the request never goes into it.
+- **The check's reason is the app's own text** with the item's label, which was fixed when it was saved, and the programs that ask ([Who asks](#who-asks)): "Elabrava wants to use the saved passphrase for “Parham <…>”, asked by git › gpg". Text from the request never goes into it.
 - **The socket never reaches a `fill:` item.** A request names only its key (`gpg:` and its keyinfo, or `askpass:` and its prompt); the app adds `pin:`. Fill Password reads `fill:` items only.
 - **A secret is saved only when the person ticks "Save in Keychain"** in the panel. The box is off each time the panel opens. The pinentry offers it only when gpg-agent allows an external cache (`OPTION allow-external-password-cache`) and gave a `SETKEYINFO`; never for a new passphrase (`SETREPEAT`).
 - **A wrong saved passphrase is forgotten:** gpg-agent sends `CLEARPASSPHRASE <keyinfo>` when the passphrase it got from the cache does not unlock the key, and the app deletes `pin:gpg:<keyinfo>`. A request with an error text (`SETERROR`, a second try) never reads the store.
@@ -50,6 +50,7 @@ Each secret is one item of the platform's store: on macOS a generic password of 
 | `kind` | `pin` (a secret), `confirm` (OK, Cancel and, with `not_ok`, a third button) or `message` (OK only). Default `pin`. |
 | `tty` | The terminal of the program that asks (`/dev/ttys004`), to find its tab. |
 | `tab` | A tab id, when `tty` names none. |
+| `pid` | The program that asks, as gpg-agent named it; see [Who asks](#who-asks). |
 | `title`, `description`, `prompt`, `error` | The panel's text. `error` is the reason for a second try. Each is at most 2048 characters, with its control characters but the line feed removed. |
 | `repeat` | The label of a second field for a new secret; the two must be the same. |
 | `ok`, `cancel`, `not_ok` | The buttons' labels. |
@@ -63,6 +64,15 @@ The answer of a `pin`: `{"secret":"…","from_store":true|false}`, or `{"cancele
 
 `forget` takes `key` as above and deletes its item: `{"forgotten":true|false}`.
 
+## Who asks
+
+The panel, the person's check and the notification name the programs behind a request: "Asked by claude › git › gpg", the program that asks last. The panel's tooltip gives every one with its process id and path.
+
+- **The names come from the operating system,** never from the request's texts: the process at the other end of the socket, and its parents up to the app or the system's first process. A name is the binary's file name, without control and format characters and at most 32 characters; a binary named as a version (`claude/versions/2.1.0`) has the name of the folder above it.
+- **The app's own pinentry and askpass speak for the program that started them:** the askpass for its parent (sudo, ssh), the pinentry for `pid`, which gpg-agent gives it as `OPTION owner=<pid>/<uid> <host>`, else for its parent. Any other program speaks for itself, and its `pid` is ignored.
+- **The line leaves out** tmux and the shell that the tab started with, unless nothing else is left, and shows at most the last four, with `… ›` before them.
+- **It is a help, not a proof:** a program can have any file name, and one that runs the app's pinentry itself can name another program. When nothing is known, the line is not there.
+
 ## The pinentry
 
 `pinentry-elabrava` (macOS: `Elabrava.app/Contents/Resources/bin/pinentry-elabrava`; it runs the app's binary as `Elabrava pinentry`):
@@ -70,7 +80,7 @@ The answer of a `pin`: `{"secret":"…","from_store":true|false}`, or `{"cancele
 - **Without a running app,** before it answers anything, it runs `$ELABRAVA_PINENTRY_FALLBACK`, else the first of `pinentry-mac`, `pinentry-curses`, `pinentry-tty` and `pinentry` in Homebrew's and the system's folders, with the same arguments, standard input and output. So gpg never fails because the app is closed.
 - **The greeting** is `OK Pleased to meet you, process <pid>`. Each command line ends with a line feed, is at most 1000 bytes, and its text is percent-escaped (`%0A`, `%25`, any `%XX`; a `+` stays a `+`).
 - **The commands:** `OPTION`, `SETDESC`, `SETPROMPT`, `SETTITLE`, `SETOK`, `SETCANCEL`, `SETNOTOK`, `SETERROR`, `SETREPEAT`, `SETREPEATERROR`, `SETREPEATOK`, `SETKEYINFO`, `SETTIMEOUT`, `SETQUALITYBAR`, `SETQUALITYBAR_TT`, `SETGENPIN`, `SETGENPIN_TT` answer `OK`. `RESET` clears them all (not the options) and answers `OK`. `NOP` answers `OK`, `BYE` answers `OK closing connection` and ends.
-- **`OPTION ttyname=…`** names the tab; `default-ok`, `default-cancel` and `default-prompt` are labels when no `SET` command gave one, with gpg's `_` accelerator marks removed.
+- **`OPTION ttyname=…`** names the tab; `default-ok`, `default-cancel` and `default-prompt` are labels when no `SET` command gave one, with gpg's `_` accelerator marks removed. `owner=<pid>/<uid> <host>` gives the request's `pid`.
 - **`GETPIN`** sends `secret` with `kind` `pin`. A secret: `S PASSWORD_FROM_CACHE` first when it came from the store, `S PIN_REPEATED` first when `SETREPEAT` was given, then `D ` and the secret with `%`, CR, LF and every byte below 0x20 as `%XX`, in lines of at most 1000 bytes, then `OK`. A cancel: `ERR 83886179 Operation cancelled <Pinentry>`. A timeout: `ERR 83886142 Timeout <Pinentry>`. No app any more: `ERR 83886179 Operation cancelled <Pinentry>`.
 - **`CONFIRM`** sends `confirm` (with `--one-button`: `message`): `OK`; `not_ok` gives `ERR 83886194 Not confirmed <Pinentry>`, a cancel `ERR 83886179 Operation cancelled <Pinentry>`. **`MESSAGE`** sends `message` and answers `OK`.
 - **`GETINFO`** `version` (`D` and the app's version), `pid`, `flavor` (`D elabrava`) and `ttyinfo` (`D <ttyname or -> <ttytype or -> - - <uid>/<gid> -`), each then `OK`; another argument: `ERR 83886360 IPC parameter error <Pinentry>`.
@@ -118,7 +128,8 @@ Edit › Fill Password… (⌥⌘F) opens the panel over the tab in front with t
 10. The tab: the pty's tty, else a tmux pane's tty, else `tab`, else the front tab.
 11. Fill Password writes the secret and `\r` to its tab's pty, and nothing to another tab of a broadcast window. With a prompt at group 7 when the panel opened: no prompt, or a prompt of group 8, types nothing; with none seen at group 7: group 7 types, group 8 only at a prompt. A closed panel types nothing. A saved name needs Replace, Remove asks first, and Return twice replaces nothing.
 12. The environment: `SUDO_ASKPASS` and `SSH_ASKPASS` with `askpass` on; a person's own `SSH_ASKPASS` kept; neither with it off.
+13. Who asks: `tmux`, `zsh`, `git`, `gpg` shows `git › gpg`; more than four show the last four after `… ›`; `OPTION owner=4711/501 host` gives `pid` 4711; a program that is not the app's own binary is named itself, whatever its `pid` says; the check's reason ends with `, asked by git › gpg`.
 
 ## Where it stands
 
-macOS has it (`Pinentry.swift`, `Askpass.swift`, `SecretRequest.swift`, `SecretStore.swift`, `SecretPanel.swift`, `ElabravaApp+Secrets.swift`), not proven with a real gpg-agent and Touch ID; Linux not started.
+macOS has it (`Pinentry.swift`, `Askpass.swift`, `SecretRequest.swift`, `SecretAsker.swift`, `SecretStore.swift`, `SecretPanel.swift`, `ElabravaApp+Secrets.swift`), not proven with a real gpg-agent and Touch ID; Linux not started.
