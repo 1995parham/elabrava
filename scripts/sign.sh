@@ -3,7 +3,8 @@
 # CI builds the app from source and leaves the release as a draft with
 # Elabrava-<version>-unsigned.zip; this script waits for that zip, checks it
 # against the digest GitHub keeps, signs the app with "Elabrava Firma 2026"
-# from the login keychain, checks the signature, puts Elabrava-<version>.zip
+# from the login keychain and the hardened runtime (scripts/codesign.sh),
+# checks the signature, puts Elabrava-<version>.zip
 # in place of the unsigned zip and publishes the release. The key never
 # leaves the Mac; its backup is the 1Password item of the same name.
 set -eu
@@ -44,8 +45,7 @@ app="$work/Elabrava.app"
 [ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version" ] ||
     { echo "the app in $unsigned is not $version" >&2; exit 1; }
 
-codesign --force --sign "$identity" "$app"
-codesign --verify --strict "$app"
+"$(dirname "$0")/codesign.sh" "$app" "$identity"
 codesign -d -r- "$app" 2>&1 | grep -q "certificate root = H\"$root\"" ||
     { echo "the app is not signed with $identity" >&2; exit 1; }
 

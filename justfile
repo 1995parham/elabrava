@@ -60,7 +60,7 @@ app: vt
     sed 's/VERSION/{{ VERSION }}/g' Support/Info.plist > {{ APP }}/Contents/Info.plist
     # A stable identity keeps the macOS folder grants from build to build; an ad-hoc signature is a new app to macOS each time.
     identity="$(security find-identity -p codesigning | awk '/"Elabrava Firma 2026"/ { print $2; exit }')"; \
-        codesign --force --sign "${identity:--}" {{ APP }}
+        scripts/codesign.sh {{ APP }} "${identity:--}"
     @echo "{{ APP }} {{ VERSION }}"
 
 # a second copy of the app with a test config and session in build/try, a control socket and a tmux server of its own, never yours
