@@ -61,6 +61,16 @@ import Testing
         #expect(!at(false, false, nil, point(2, 5)))
     }
 
+    @Test func runAgainAsksWithTheWholeCommand() {
+        #expect(CommandBlock.runQuestion("make test\n").preview == "make test")
+        #expect(CommandBlock.runQuestion("for x in a\ndo echo $x\ndone").lines == 3)
+        // A character that hides or turns text shows as its code.
+        #expect(CommandBlock.runQuestion("ls \u{202E}x\u{200B}y").preview == "ls <U+202E>x<U+200B>y")
+        let long = CommandBlock.runQuestion(String(repeating: "x", count: 2001))
+        #expect(long.preview.count == 2001 && long.preview.hasSuffix("…"))
+        #expect(long.message.contains("2001 characters"))
+    }
+
     @Test func runAgainTypesTheLineAsAPasteThenReturn() {
         let paste = { (text: String) in Data("[\(text)]".utf8) }
         #expect(CommandBlock.runAgain("make test", paste: paste) == Data("[make test]\r".utf8))

@@ -84,6 +84,28 @@ public struct CommandBlock: Sendable, Equatable {
         return paste(line) + Data("\r".utf8)
     }
 
+    /// The most characters of a command that Run Again asks about.
+    static let askedLength = 2000
+
+    /// What Run Again asks before it types: the whole command, because a
+    /// program's output can hold the marks of a command that never ran
+    /// (OSC 133), and a hidden character as its code. A command too long
+    /// to show says so.
+    public static func runQuestion(_ command: String) -> PasteProtection.Question {
+        let line = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        var shown = ""
+        for scalar in line.prefix(askedLength).unicodeScalars {
+            let hidden = scalar.properties.generalCategory == .format && scalar != "\u{200C}" && scalar != "\u{200D}"
+            shown += hidden ? "<U+\(String(scalar.value, radix: 16, uppercase: true))>" : String(scalar)
+        }
+        let cut = line.count > askedLength
+        return PasteProtection.Question(
+            title: "Run this command again?",
+            message: "A program’s output can name a command that you did not run. Read it first."
+                + (cut ? " It is too long to show whole: \(line.count) characters." : ""),
+            preview: shown + (cut ? "…" : ""), lines: line.split(separator: "\n").count)
+    }
+
     /// The colour of a block's bar under the pointer: the theme's green
     /// (palette 2) when it succeeded, its red (palette 1) when it failed;
     /// the foreground for a palette too short.

@@ -44,10 +44,18 @@ extension TerminalView {
 
     /// Edit › Run Last Command Again, and a block's Run Again: types its
     /// command line and Return, only while the shell waits at its prompt
-    /// with nothing typed.
+    /// with nothing typed, and after the person saw the command and agreed.
     @objc func runCommandAgain(_ sender: Any?) {
-        guard let data = runAgainData(sender) else { return }
-        if let input = blocks.input { input(data) } else { send(data) }
+        guard !pasteGuard.asking, runAgainData(sender) != nil,
+            let command = commandIndex(sender).flatMap({ commandLog.command($0, in: terminal) })?.command
+        else { return }
+        askToPaste(CommandBlock.runQuestion(command), button: "Run") { [weak self] in
+            // The command that was shown, and only if the prompt still waits.
+            guard let self, commandLog.atPrompt(in: terminal),
+                let data = CommandBlock.runAgain(command, paste: terminal.pasteData)
+            else { return }
+            if let input = blocks.input { input(data) } else { send(data) }
+        }
     }
 
     /// Edit › Ask Agent About Last Command, and a block's Ask Agent: a new

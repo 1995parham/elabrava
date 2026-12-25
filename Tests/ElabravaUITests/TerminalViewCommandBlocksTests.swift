@@ -224,6 +224,25 @@ import Testing
         #expect(run("Copy as Markdown")?.hasSuffix("```text\na.txt\nسلام.txt\n```\n") == true)
         _ = run("Select Output")
         #expect(view.terminal.selectedText == "a.txt\nسلام.txt")
+        // Run Again shows the command first; a no types nothing.
+        var asked: [String] = []
+        var agrees = false
+        view.pasteGuard.ask = { question, answer in
+            asked.append(question.preview)
+            answer(agrees)
+        }
+        _ = run("Run Again")
+        #expect(asked == ["ls"])
+        #expect(recorder.typed.isEmpty)
+        agrees = true
+        _ = run("Run Again")
+        #expect(recorder.typed == Data("ls\r".utf8))
+        // Something typed while the question shows: nothing runs.
+        view.pasteGuard.ask = { _, answer in
+            view.terminal.write("y")
+            answer(true)
+            view.terminal.write("\u{8} \u{8}")
+        }
         _ = run("Run Again")
         #expect(recorder.typed == Data("ls\r".utf8))
 

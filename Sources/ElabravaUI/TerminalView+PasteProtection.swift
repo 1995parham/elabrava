@@ -51,7 +51,7 @@ extension TerminalView {
 
     /// Shows `question` and calls `paste` when the person pastes; one
     /// question at a time.
-    func askToPaste(_ question: PasteProtection.Question, then paste: @escaping () -> Void) {
+    func askToPaste(_ question: PasteProtection.Question, button: String = "Paste", then paste: @escaping () -> Void) {
         let answer = { [weak self] (allowed: Bool) in
             guard let self else { return }
             pasteGuard.asking = false
@@ -63,20 +63,20 @@ extension TerminalView {
         }
         guard let window else { return }
         pasteGuard.asking = true
-        Self.pasteAlert(question).beginSheetModal(for: window) { answer($0 == .alertSecondButtonReturn) }
+        Self.pasteAlert(question, button: button).beginSheetModal(for: window) { answer($0 == .alertSecondButtonReturn) }
     }
 
     /// The sheet: the title, why, and the text's first lines, with Cancel
     /// first, so Return cancels (and Escape, through `PastePreview`), and
-    /// Paste marked as a risky action.
-    static func pasteAlert(_ question: PasteProtection.Question) -> NSAlert {
+    /// Paste (or `button`: Run Again asks here too) marked as a risky action.
+    static func pasteAlert(_ question: PasteProtection.Question, button: String = "Paste") -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = question.title
         alert.informativeText = question.message
         let cancel = alert.addButton(withTitle: "Cancel")
         cancel.keyEquivalent = "\r"
-        let paste = alert.addButton(withTitle: "Paste")
+        let paste = alert.addButton(withTitle: button)
         paste.keyEquivalent = ""
         paste.hasDestructiveAction = true
         alert.accessoryView = PastePreview(question.preview, cancel: cancel)
