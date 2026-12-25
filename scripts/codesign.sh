@@ -13,6 +13,13 @@ codesign --force --options runtime --entitlements "$here/../Support/Elabrava.ent
 codesign --verify --strict "$app"
 codesign -d -v "$app" 2>&1 | grep -q 'flags=0x[0-9a-f]*(.*runtime.*)' ||
     { echo "$app has no hardened runtime" >&2; exit 1; }
+# macOS keeps this rule only with System Integrity Protection, which is off on
+# GitHub's runners: there the app only has to run.
+if ! csrutil status | grep -q 'status: enabled'; then
+    echo "$app: System Integrity Protection is not on, so no proof that foreign code stays out" >&2
+    "$app/Contents/MacOS/Elabrava" --print-config > /dev/null || { echo "$app does not run" >&2; exit 1; }
+    exit 0
+fi
 # The proof: a library that the environment names is not loaded.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
