@@ -6,7 +6,8 @@ import ElabravaCore
 /// sudo's and ssh's askpass, or any program through the control socket's
 /// `secret`. The field is an `NSSecureTextField`, which turns on secure
 /// input while it has the keys. Return is OK, Escape is Cancel; the panel
-/// closes by itself when the request's time runs out.
+/// closes by itself when the request's time runs out. It opens while the
+/// person may be typing, so it takes no key until they pause (`quiet`).
 @MainActor
 final class SecretPanel: GlassPanel, NSTextFieldDelegate {
     let request: SecretRequest
@@ -19,6 +20,13 @@ final class SecretPanel: GlassPanel, NSTextFieldDelegate {
     /// The person's answer, once.
     var onDone: ((SecretBroker.PanelResult) -> Void)?
     private var timer: Timer?
+    /// The pause in the typing after which the panel takes keys.
+    static let quiet: TimeInterval = 0.5
+    /// The panel takes keys and OK: the keys of what the person typed when
+    /// it opened neither answer it nor go into the field.
+    private(set) var ready = true
+    private var quietTimer: Timer?
+    private var okButton: NSButton?
 
     static let width: CGFloat = 420
     static let radius: CGFloat = 12
@@ -116,6 +124,7 @@ final class SecretPanel: GlassPanel, NSTextFieldDelegate {
     private func buttons() -> NSStackView {
         let ok = NSButton(title: request.ok.isEmpty ? "OK" : request.ok, target: self, action: #selector(ok(_:)))
         ok.keyEquivalent = "\r"
+        okButton = ok
         var buttons: [NSView] = [NSView()]
         if request.kind != .message {
             let cancel = NSButton(
@@ -137,11 +146,49 @@ final class SecretPanel: GlassPanel, NSTextFieldDelegate {
     /// The view that gets the keys when the panel opens.
     var firstField: NSView { request.kind == .pin ? field : self }
 
-    override var acceptsFirstResponder: Bool { request.kind != .pin }
+    override var acceptsFirstResponder: Bool { request.kind != .pin || !ready }
+
+    /// Takes the keys, and drops them until `quiet` passed without one.
+    func holdKeys() {
+        setReady(false)
+        window?.makeFirstResponder(self)
+        waitForQuiet()
+    }
+
+    private func waitForQuiet() {
+        quietTimer?.invalidate()
+        quietTimer = Timer.scheduledTimer(withTimeInterval: Self.quiet, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.takeKeys() }
+        }
+    }
+
+    /// The person paused: the field gets the keys, when the panel has them.
+    func takeKeys() {
+        quietTimer?.invalidate()
+        quietTimer = nil
+        guard !ready else { return }
+        setReady(true)
+        if window?.firstResponder === self { window?.makeFirstResponder(firstField) }
+    }
+
+    private func setReady(_ now: Bool) {
+        ready = now
+        for control in [field, repeatField, okButton] as [NSControl?] { control?.isEnabled = now }
+    }
+
+    /// Return and Escape are the buttons' keys: dropped too.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard !ready, event.type == .keyDown, [36, 76, 53].contains(event.keyCode) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        waitForQuiet()
+        return true
+    }
 
     /// Return and Escape while the panel itself has the keys (a
     /// confirmation or a message has no field).
     override func keyDown(with event: NSEvent) {
+        guard ready else { return waitForQuiet() }
         switch event.keyCode {
         case 36, 76: ok(nil)
         case 53: cancel(nil)
@@ -182,6 +229,8 @@ final class SecretPanel: GlassPanel, NSTextFieldDelegate {
     func finish(_ result: SecretBroker.PanelResult) {
         timer?.invalidate()
         timer = nil
+        quietTimer?.invalidate()
+        quietTimer = nil
         guard let onDone else { return }
         self.onDone = nil
         onDone(result)

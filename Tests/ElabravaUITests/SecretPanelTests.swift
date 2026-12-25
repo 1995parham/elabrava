@@ -67,6 +67,41 @@ import Testing
         #expect(recorder.typed.isEmpty)
     }
 
+    /// The keys of what the person typed when the panel opened answer
+    /// nothing and go into no field, until they pause.
+    @Test func keysTypedWhenThePanelOpensAreDropped() throws {
+        let recorder = Recorder()
+        let terminals = terminals(recorder)
+        let (_, window, view) = try #require(terminals.open())
+        defer { window.close() }
+        func key(_ code: UInt16, _ text: String) throws -> NSEvent {
+            try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+        }
+        var results: [SecretBroker.PanelResult] = []
+        view.askSecret(request(.confirm), offersSave: false) { results.append($0) }
+        var panel = try #require(view.secretPanel)
+        #expect(!panel.ready && window.firstResponder === panel)
+        panel.keyDown(with: try key(36, "\r"))
+        #expect(panel.performKeyEquivalent(with: try key(36, "\r")))
+        #expect(panel.performKeyEquivalent(with: try key(53, "\u{1b}")))
+        #expect(results.isEmpty && view.secretPanel === panel)
+        panel.takeKeys()
+        panel.keyDown(with: try key(36, "\r"))
+        #expect(results == [.confirmed(true)])
+
+        view.askSecret(request(), offersSave: false) { results.append($0) }
+        panel = try #require(view.secretPanel)
+        panel.keyDown(with: try key(0, "a"))
+        #expect(!panel.field.isEnabled && panel.field.stringValue.isEmpty)
+        panel.takeKeys()
+        #expect(panel.field.isEnabled && panel.field.currentEditor() != nil)
+        #expect(recorder.typed.isEmpty)
+        view.cancelSecrets()
+    }
+
     @Test func thePanelSaysWhoAsks() throws {
         let terminals = terminals(Recorder())
         let (_, window, view) = try #require(terminals.open())

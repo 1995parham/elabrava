@@ -34,7 +34,7 @@ extension TerminalView {
         }
         addSubview(panel)
         placeSecretPanels()
-        window?.makeFirstResponder(panel.firstField)
+        panel.holdKeys()
     }
 
     /// Ends every panel and every waiting request as canceled: the tab closes.

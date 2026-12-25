@@ -58,7 +58,7 @@ Each secret is one item of the platform's store: on macOS a generic password of 
 | `save` | The panel may offer "Save in Keychain" (default false). |
 | `timeout_ms` | 1000 to 600000, default 300000. The panel closes after it, and the answer is the error `timeout`. |
 
-The tab: the tab whose pty is `tty`; else the tmux tab whose client shows the session of the pane whose tty is `tty`; else the tab `tab`; else the selected tab of the window in front; else a new window. The app shows the tab, comes in front and opens the panel over it. When the app is still not active a moment later (macOS lets the app in front keep its place), the Dock icon bounces until the app comes forward and, with desktop notifications on, a notification names the request; a click on it shows the tab. Both go when the panel ends. One panel at a time per tab: a second request for the same tab waits.
+The tab: the tab whose pty is `tty`; else the tmux tab whose client shows the session of the pane whose tty is `tty`; else the tab `tab`; else the selected tab of the window in front; else a new window. The app shows the tab, comes in front and opens the panel over it. When the app is still not active a moment later (macOS lets the app in front keep its place), the Dock icon bounces until the app comes forward and, with desktop notifications on, a notification names the request; a click on it shows the tab. Both go when the panel ends. One panel at a time per tab: a second request for the same tab waits. The panel can open while the person types, so it takes the keys but drops them, with its field and OK off, until half a second passed without a key: a Return meant for the shell never answers it.
 
 The answer of a `pin`: `{"secret":"…","from_store":true|false}`, or `{"canceled":true}`. Of a `confirm`: `{"confirmed":true|false}` (false for `not_ok`), or `{"canceled":true}`. Of a `message`: `{}`. A request that the person closes with Escape is canceled.
 
@@ -129,6 +129,7 @@ Edit › Fill Password… (⌥⌘F) opens the panel over the tab in front with t
 11. Fill Password writes the secret and `\r` to its tab's pty, and nothing to another tab of a broadcast window. With a prompt at group 7 when the panel opened: no prompt, or a prompt of group 8, types nothing; with none seen at group 7: group 7 types, group 8 only at a prompt. A closed panel types nothing. A saved name needs Replace, Remove asks first, and Return twice replaces nothing.
 12. The environment: `SUDO_ASKPASS` and `SSH_ASKPASS` with `askpass` on; a person's own `SSH_ASKPASS` kept; neither with it off.
 13. Who asks: `tmux`, `zsh`, `git`, `gpg` shows `git › gpg`; more than four show the last four after `… ›`; `OPTION owner=4711/501 host` gives `pid` 4711; a program that is not the app's own binary is named itself, whatever its `pid` says; the check's reason ends with `, asked by git › gpg`.
+14. A panel that just opened: Return, Escape and a letter do nothing and go nowhere; after the pause Return answers and the field takes text.
 
 ## Where it stands
 
